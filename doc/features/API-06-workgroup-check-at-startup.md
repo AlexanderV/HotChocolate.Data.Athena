@@ -38,7 +38,8 @@ builder.Services.AddAthenaGateway(o =>
 });
 ```
 
-У режимі `Warn` кожна знахідка — попередження в журналі (категорія `AthenaWorkGroupChecker`), застосунок
+У режимі `Warn` кожна знахідка — попередження в журналі (категорія
+`HotChocolate.Data.Athena.AthenaStartupCheck`), застосунок
 запускається. У режимі `Fail` хост не стартує:
 
 ```text
@@ -72,6 +73,7 @@ var findings = await app.Services.GetRequiredService<AthenaWorkGroupChecker>().C
 
 ## Пов'язані пункти
 
+- [API-07](API-07-table-check-at-startup.md) — Звірка сутностей із таблицями під час старту
 - [OBS-04](OBS-04-health-check.md) — Health check
 - [COST-04](COST-04-scan-budget.md) — Бюджет сканування на GraphQL-запит
 - [API-01](API-01-query-lifecycle.md) — Життєвий цикл запиту

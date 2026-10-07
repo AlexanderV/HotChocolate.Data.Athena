@@ -166,41 +166,50 @@ public sealed partial class AthenaWorkGroupChecker(IAmazonAthena athenaClient, I
 }
 
 /// <summary>
-/// Runs <see cref="AthenaWorkGroupChecker"/> when the host starts.
+/// Runs <see cref="AthenaWorkGroupChecker"/> and <see cref="AthenaTableChecker"/> when the host starts.
 /// </summary>
 internal sealed class AthenaStartupCheck(
-    AthenaWorkGroupChecker checker,
+    AthenaWorkGroupChecker workGroups,
+    AthenaTableChecker tables,
     IOptions<AthenaOptions> options,
-    ILogger<AthenaWorkGroupChecker>? logger = null) : IHostedService
+    ILogger<AthenaStartupCheck>? logger = null) : IHostedService
 {
-    private readonly ILogger _logger = logger ?? NullLogger<AthenaWorkGroupChecker>.Instance;
+    private readonly ILogger _logger = logger ?? NullLogger<AthenaStartupCheck>.Instance;
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        var mode = options.Value.WorkGroupCheck.Mode;
+        await RunAsync("workgroup", options.Value.WorkGroupCheck.Mode, workGroups.CheckAsync, cancellationToken);
+        await RunAsync("table", options.Value.TableCheck.Mode, tables.CheckAsync, cancellationToken);
+    }
 
+    private async Task RunAsync(
+        string name,
+        AthenaStartupCheckMode mode,
+        Func<CancellationToken, Task<IReadOnlyList<string>>> check,
+        CancellationToken cancellationToken)
+    {
         if (mode == AthenaStartupCheckMode.Off)
         {
             return;
         }
 
-        var findings = await checker.CheckAsync(cancellationToken);
+        var findings = await check(cancellationToken);
 
         if (findings.Count == 0)
         {
-            _logger.LogInformation("The Athena workgroups are configured as required");
+            _logger.LogInformation("The Athena {Check} check found nothing", name);
             return;
         }
 
         if (mode == AthenaStartupCheckMode.Fail)
         {
             throw new InvalidOperationException(
-                "The Athena workgroup check failed:" + Environment.NewLine + string.Join(Environment.NewLine, findings));
+                $"The Athena {name} check failed:" + Environment.NewLine + string.Join(Environment.NewLine, findings));
         }
 
         foreach (var finding in findings)
         {
-            _logger.LogWarning("Athena workgroup check: {Finding}", finding);
+            _logger.LogWarning("Athena {Check} check: {Finding}", name, finding);
         }
     }
 

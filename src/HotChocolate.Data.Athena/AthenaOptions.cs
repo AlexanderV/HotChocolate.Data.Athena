@@ -33,6 +33,12 @@ public sealed class AthenaOptions
     public AthenaWorkGroupCheckOptions WorkGroupCheck { get; set; } = new();
 
     /// <summary>
+    /// Compares the entities registered with <c>AddAthenaTableCheck</c> with their tables when the host starts:
+    /// missing columns, types that do not fit, partition keys. Off by default.
+    /// </summary>
+    public AthenaTableCheckOptions TableCheck { get; set; } = new();
+
+    /// <summary>
     /// The <c>LIMIT</c> that is applied when the GraphQL request does not ask for one.
     /// </summary>
     public int DefaultLimit { get; set; } = 100;

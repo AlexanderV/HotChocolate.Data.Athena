@@ -30,6 +30,7 @@ public static class AthenaServiceCollectionExtensions
             sp.GetRequiredService<AthenaQueryRunner>(),
             sp.GetRequiredService<IOptions<AthenaOptions>>()));
         services.TryAddSingleton<AthenaWorkGroupChecker>();
+        services.TryAddSingleton<AthenaTableChecker>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, AthenaStartupCheck>());
         services.TryAddScoped<AthenaRequestScope>();
         services.TryAddScoped<IAthenaQueryFactory, AthenaQueryFactory>();
@@ -45,6 +46,20 @@ public static class AthenaServiceCollectionExtensions
         this IServiceCollection services,
         Action<AthenaRowFilter<T>, IServiceProvider> configure)
         => services.AddSingleton<IAthenaQueryInterceptor>(new AthenaRowFilterInterceptor<T>(configure));
+
+    /// <summary>
+    /// Registers <typeparamref name="T"/> and its table for the check at startup
+    /// (<see cref="AthenaOptions.TableCheck"/>): columns, types and partition keys are compared with the catalog.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="table">The table <typeparamref name="T"/> is read from.</param>
+    /// <param name="timeTravel">The table is read with <c>asOf</c> / <c>asOfVersion</c> and has to be an Iceberg table.</param>
+    public static IServiceCollection AddAthenaTableCheck<T>(
+        this IServiceCollection services,
+        AthenaTable table,
+        bool timeTravel = false)
+        where T : class
+        => services.AddSingleton(new AthenaTableRegistration(typeof(T), table, timeTravel));
 
     /// <summary>
     /// Adds a health check that reads the configured workgroup.
