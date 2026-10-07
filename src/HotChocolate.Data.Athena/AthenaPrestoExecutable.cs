@@ -191,14 +191,33 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
         var partitions = _query.PartitionColumns;
 
+        // Every partition column, or those that are marked as required.
+        var missing = (_options.RequireAllPartitionFilters ? partitions : _query.RequiredPartitionColumns)
+            .Where(column => !_query.RestrictedColumns.Contains(column))
+            .ToArray();
+
+        if (missing.Length > 0)
+        {
+            throw PartitionFilterRequired(
+                $"The query has to filter by {(missing.Length == 1 ? "the partition column" : "the partition columns")} {string.Join(", ", missing)}.");
+        }
+
+        var ranges = _query.EqualityPartitionColumns.Where(column => !_query.EqualityColumns.Contains(column)).ToArray();
+
+        if (ranges.Length > 0)
+        {
+            throw PartitionFilterRequired(
+                $"The partition column {string.Join(", ", ranges)} has to be compared with `eq` or `in`, a range is not enough.");
+        }
+
         if (partitions.Count > 0 && !partitions.Any(_query.RestrictedColumns.Contains))
         {
-            throw new GraphQLException(ErrorBuilder.New()
-                .SetMessage($"The query has to filter by a partition column: {string.Join(", ", partitions)}.")
-                .SetCode(AthenaErrorCodes.PartitionFilterRequired)
-                .Build());
+            throw PartitionFilterRequired($"The query has to filter by a partition column: {string.Join(", ", partitions)}.");
         }
     }
+
+    private static GraphQLException PartitionFilterRequired(string message)
+        => new(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.PartitionFilterRequired).Build());
 
     // OFFSET reads the rows it skips.
     private void EnsureOffset(AthenaQueryDefinition query)

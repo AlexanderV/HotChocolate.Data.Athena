@@ -102,6 +102,12 @@ public sealed class AthenaOptions
     public bool RequirePartitionFilter { get; set; } = true;
 
     /// <summary>
+    /// A query has to restrict every partition column of its table, not only one of them.
+    /// A single column is required with <c>[AthenaPartition(Required = true)]</c>.
+    /// </summary>
+    public bool RequireAllPartitionFilters { get; set; }
+
+    /// <summary>
     /// Keeps results in the memory of the gateway for this long. Off by default.
     /// </summary>
     public TimeSpan? CacheDuration { get; set; }

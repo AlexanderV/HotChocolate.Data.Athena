@@ -15,6 +15,11 @@ public class PrestoSqlContext
     public HashSet<string> RestrictedColumns { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The columns among <see cref="RestrictedColumns"/> that are restricted to single values: <c>eq</c> or <c>in</c>.
+    /// </summary>
+    public HashSet<string> EqualityColumns { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Called for every column of the entity the filter refers to, e.g. to check whether it may be used.
     /// </summary>
     public Action<Metadata.AthenaColumn>? ColumnUsed { get; init; }

@@ -84,7 +84,7 @@ public class PrestoFilterVisitor
         var predicates = VisitObject(
             filter,
             map,
-            context.RestrictedColumns,
+            new Restrictions(context.RestrictedColumns, context.EqualityColumns),
             new Budget(context.Limits ?? s_unlimited),
             columnUsed: context.ColumnUsed);
 
@@ -99,7 +99,7 @@ public class PrestoFilterVisitor
     private List<string> VisitObject(
         IFilterInfo filter,
         AthenaEntityMap map,
-        HashSet<string>? restricted,
+        Restrictions? restricted,
         Budget budget,
         string? prefix = null,
         int depth = 0,
@@ -146,7 +146,12 @@ public class PrestoFilterVisitor
 
                 if (prefix is null && IsNarrowing(operation))
                 {
-                    restricted?.Add(column.Name);
+                    restricted?.Columns.Add(column.Name);
+
+                    if (IsEquality(operation))
+                    {
+                        restricted?.Equalities.Add(column.Name);
+                    }
                 }
             }
         }
@@ -294,6 +299,20 @@ public class PrestoFilterVisitor
             : enumerable.GetGenericArguments()[0];
     }
 
+    // The columns a filter narrows for the whole query, and those of them it narrows to single values.
+    private sealed record Restrictions(HashSet<string> Columns, HashSet<string> Equalities);
+
+    // A list with a missing value also matches the rows without a value.
+    private static bool IsEquality(IFilterOperationInfo operation)
+        => operation.Field.Id switch
+        {
+            DefaultFilterOperations.Equals => true,
+            DefaultFilterOperations.In => operation.Value is IFilterValue { Value: IEnumerable values }
+                && values.Cast<object?>().ToArray() is { Length: > 0 } items
+                && items.All(item => item is not null),
+            _ => false
+        };
+
     private static bool IsNarrowing(IFilterOperationInfo operation)
         => operation.Field.Id is DefaultFilterOperations.Equals
                 or DefaultFilterOperations.In
@@ -308,7 +327,7 @@ public class PrestoFilterVisitor
         IFilterValueNode? value,
         AthenaEntityMap map,
         string combinator,
-        HashSet<string>? restricted,
+        Restrictions? restricted,
         Budget budget,
         string? prefix,
         int depth,

@@ -31,8 +31,17 @@ public sealed record AthenaQueryDefinition
     /// <summary>The partition columns of the table, at least one of them has to be restricted.</summary>
     public IReadOnlyList<string> PartitionColumns { get; init; } = [];
 
+    /// <summary>The partition columns every query has to restrict.</summary>
+    public IReadOnlyList<string> RequiredPartitionColumns { get; init; } = [];
+
+    /// <summary>The partition columns every query has to restrict with an equality or a list.</summary>
+    public IReadOnlyList<string> EqualityPartitionColumns { get; init; } = [];
+
     /// <summary>The columns that are narrowed for every row of the result.</summary>
     public IReadOnlySet<string> RestrictedColumns { get; init; } = new HashSet<string>();
+
+    /// <summary>The columns among <see cref="RestrictedColumns"/> that are narrowed to single values: <c>=</c> or <c>IN</c>.</summary>
+    public IReadOnlySet<string> EqualityColumns { get; init; } = new HashSet<string>();
 
     /// <summary>Skips the partition check.</summary>
     public bool AllowFullScan { get; init; }
@@ -93,35 +102,47 @@ public sealed record AthenaQueryDefinition
         {
             Table = table.ToSql(),
             Columns = map.Columns.Select(c => c.SelectSql).ToArray(),
-            PartitionColumns = map.Columns.Where(c => c.IsPartition).Select(c => c.Name).ToArray()
+            PartitionColumns = map.Columns.Where(c => c.IsPartition).Select(c => c.Name).ToArray(),
+            RequiredPartitionColumns = map.Columns.Where(c => c.IsRequiredPartition).Select(c => c.Name).ToArray(),
+            EqualityPartitionColumns = map.Columns.Where(c => c.IsEqualityPartition).Select(c => c.Name).ToArray()
         };
 
     /// <summary>
-    /// Adds a predicate. <paramref name="restrictedColumns"/> are the columns it narrows for the whole query.
+    /// Adds a predicate. <paramref name="restrictedColumns"/> are the columns it narrows for the whole query,
+    /// <paramref name="equalityColumns"/> those of them it narrows to single values.
     /// </summary>
-    public AthenaQueryDefinition AddPredicate(string predicate, IEnumerable<string>? restrictedColumns = null)
+    public AthenaQueryDefinition AddPredicate(
+        string predicate,
+        IEnumerable<string>? restrictedColumns = null,
+        IEnumerable<string>? equalityColumns = null)
         => this with
         {
             Predicates = [.. Predicates, predicate],
             RestrictedColumns = restrictedColumns is null
                 ? RestrictedColumns
-                : new HashSet<string>(RestrictedColumns.Concat(restrictedColumns), StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>(RestrictedColumns.Concat(restrictedColumns), StringComparer.OrdinalIgnoreCase),
+            EqualityColumns = equalityColumns is null
+                ? EqualityColumns
+                : new HashSet<string>(EqualityColumns.Concat(equalityColumns), StringComparer.OrdinalIgnoreCase)
         };
 
     /// <summary>Adds <c>column = value</c>, or <c>column IS NULL</c>.</summary>
     public AthenaQueryDefinition WhereEquals(AthenaColumn column, object? value)
         => value is null
             ? AddPredicate($"{column.Sql} IS NULL")
-            : AddPredicate(PrestoSqlFormatter.FormatEquals(column.Sql, value), [column.Name]);
+            : AddPredicate(PrestoSqlFormatter.FormatEquals(column.Sql, value), [column.Name], [column.Name]);
 
     /// <summary>
     /// Adds <c>column IN (values)</c>. Nothing is in an empty list, <c>null</c> in the list matches a missing value.
     /// </summary>
     public AthenaQueryDefinition WhereIn(AthenaColumn column, IReadOnlyCollection<object?> values)
-        => AddPredicate(PrestoSqlFormatter.FormatIn(column.Sql, values), [column.Name]) with
+        => AddPredicate(PrestoSqlFormatter.FormatIn(column.Sql, values), [column.Name], IsValueList(values) ? [column.Name] : null) with
         {
             InLists = [.. InLists, new AthenaInList(column, [.. values], Predicates.Count)]
         };
+
+    // A list with a missing value also matches the rows without a partition value, an empty one matches nothing.
+    private static bool IsValueList(IReadOnlyCollection<object?> values) => values.Count > 0 && values.All(v => v is not null);
 
     /// <summary>Renders <paramref name="list"/> with <paramref name="values"/> instead of its own values.</summary>
     public AthenaQueryDefinition WithValues(AthenaInList list, IReadOnlyCollection<object?> values)

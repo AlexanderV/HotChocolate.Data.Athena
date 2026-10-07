@@ -27,13 +27,15 @@ public sealed class AthenaEntityMap
                 && !p.IsDefined(typeof(AthenaRelationAttribute)))
             // The fields of a row without names are matched by the order of the properties in the class.
             .OrderBy(p => p.MetadataToken)
-            .Select(p => (p, a: p.GetCustomAttribute<AthenaColumnAttribute>()))
+            .Select(p => (p, a: p.GetCustomAttribute<AthenaColumnAttribute>(), partition: p.GetCustomAttribute<AthenaPartitionAttribute>()))
             .Select(x => new AthenaColumn(
                 x.p,
                 x.a?.Name ?? x.p.Name.ToLowerInvariant(),
-                x.p.IsDefined(typeof(AthenaPartitionAttribute)),
+                x.partition is not null,
                 AthenaRowMapper.GetKind(x.p.PropertyType))
             {
+                IsRequiredPartition = x.partition is { Required: true } or { Equality: true },
+                IsEqualityPartition = x.partition is { Equality: true },
                 IsFixedLength = x.a?.FixedLength == true,
                 NullHandling = x.a?.NullHandlingOverride,
                 InvalidValueHandling = x.a?.InvalidValueHandlingOverride,
@@ -90,6 +92,12 @@ public sealed class AthenaEntityMap
 
 public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPartition, AthenaColumnKind Kind)
 {
+    /// <summary>Every query has to restrict this partition column.</summary>
+    public bool IsRequiredPartition { get; init; }
+
+    /// <summary>Every query has to restrict this partition column with an equality or a list.</summary>
+    public bool IsEqualityPartition { get; init; }
+
     /// <summary>The column may contain <c>NULL</c>. Reference types without annotations count as nullable.</summary>
     public bool IsNullable { get; init; }
 

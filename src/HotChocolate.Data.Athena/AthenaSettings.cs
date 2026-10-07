@@ -29,6 +29,9 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.RequirePartitionFilter"/>
     public bool? RequirePartitionFilter { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.RequireAllPartitionFilters"/>
+    public bool? RequireAllPartitionFilters { get; set; }
+
     /// <inheritdoc cref="AthenaOptions.WorkGroup"/>
     public string? WorkGroup { get; set; }
 
@@ -87,6 +90,7 @@ public sealed class AthenaSettings
         options.MaxOffset = Limit(MaxOffset, options.MaxOffset);
         options.StoredResultMaxRows = StoredResultMaxRows ?? options.StoredResultMaxRows;
         options.RequirePartitionFilter = RequirePartitionFilter ?? options.RequirePartitionFilter;
+        options.RequireAllPartitionFilters = RequireAllPartitionFilters ?? options.RequireAllPartitionFilters;
         options.WorkGroup = WorkGroup ?? options.WorkGroup;
         options.TotalTimeout = TotalTimeout ?? options.TotalTimeout;
         options.QueryTimeout = QueryTimeout ?? options.QueryTimeout;
@@ -204,6 +208,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.RequirePartitionFilter ?? default;
         set => Settings.RequirePartitionFilter = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.RequireAllPartitionFilters"/>
+    public bool RequireAllPartitionFilters
+    {
+        get => Settings.RequireAllPartitionFilters ?? default;
+        set => Settings.RequireAllPartitionFilters = value;
     }
 
     /// <inheritdoc cref="AthenaSettings.WorkGroup"/>
