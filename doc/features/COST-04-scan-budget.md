@@ -23,14 +23,16 @@ builder.Services.AddAthenaGateway(o => o.MaxScannedBytesPerRequest = 10L * 1024 
 лічильник досяг ліміту, наступні запити Athena в цьому GraphQL-запиті не стартують і повертають
 помилку `ATHENA_SCAN_BUDGET_EXCEEDED`.
 
-- Athena не вміє зупиняти запит за обсягом з боку клієнта, тому бюджет діє між запитами, а не
-  всередині одного. Жорстку межу на окремий запит задає ліміт workgroup в AWS.
+- Сам лічильник оновлюється між запитами Athena. Запит, що виконується, шлюз зупиняє, коли той
+  просканував більше за залишок бюджету, — [COST-11](COST-11-stop-query-over-budget.md); це не миттєво й
+  не жорстко. Жорстку межу на окремий запит задає ліміт workgroup в AWS.
 - Результат із кешу шлюзу ([PERF-02](PERF-02-single-flight-and-cache.md)) і повторно використаний результат Athena ([API-02](API-02-idempotent-start-and-result-reuse.md)) бюджет не витрачають.
 - Лічильник живе в `AthenaRequestScope` — сервісі з областю дії запиту. У резолвері беріть його з
   `context.RequestServices`: поля `Query` мають власну DI-область, і звичайна ін'єкція дала б окремий лічильник.
 
 ## Пов'язані пункти
 
+- [COST-11](COST-11-stop-query-over-budget.md) — Зупинка запиту, що перевищив бюджет
 - [API-02](API-02-idempotent-start-and-result-reuse.md) — Ідемпотентний старт і повторне використання результатів
 - [PERF-02](PERF-02-single-flight-and-cache.md) — Об'єднання однакових запитів і кеш шлюзу
 

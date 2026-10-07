@@ -76,6 +76,12 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.MaxQueryLength"/>
     public int? MaxQueryLength { get; set; }
 
+    /// <summary>
+    /// The bytes one query may scan, see <see cref="AthenaOptions.MaxScannedBytesPerQuery"/>.
+    /// <see cref="long.MaxValue"/> lifts the limit.
+    /// </summary>
+    public long? MaxScannedBytesPerQuery { get; set; }
+
     /// <inheritdoc cref="AthenaOptions.NullHandling"/>
     public AthenaNullHandling? NullHandling { get; set; }
 
@@ -103,6 +109,12 @@ public sealed class AthenaSettings
         options.ResultReuseMaxAge = ResultReuseMaxAge ?? options.ResultReuseMaxAge;
         options.UseExecutionParameters = UseExecutionParameters ?? options.UseExecutionParameters;
         options.MaxQueryLength = MaxQueryLength ?? options.MaxQueryLength;
+        options.MaxScannedBytesPerQuery = MaxScannedBytesPerQuery switch
+        {
+            null => options.MaxScannedBytesPerQuery,
+            long.MaxValue => null,
+            var bytes => bytes
+        };
         options.NullHandling = NullHandling ?? options.NullHandling;
         options.InvalidValueHandling = InvalidValueHandling ?? options.InvalidValueHandling;
         options.NonFiniteNumberHandling = NonFiniteNumberHandling ?? options.NonFiniteNumberHandling;
@@ -275,6 +287,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.UseExecutionParameters ?? default;
         set => Settings.UseExecutionParameters = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.MaxScannedBytesPerQuery"/>
+    public long MaxScannedBytesPerQuery
+    {
+        get => Settings.MaxScannedBytesPerQuery ?? default;
+        set => Settings.MaxScannedBytesPerQuery = value;
     }
 
     /// <inheritdoc cref="AthenaSettings.MaxQueryLength"/>

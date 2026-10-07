@@ -34,6 +34,12 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     public TimeSpan? ResultReuseMaxAge { get; init; }
 
     /// <summary>
+    /// The bytes the query may scan instead of <see cref="AthenaOptions.MaxScannedBytesPerQuery"/>: the running
+    /// query is stopped when its statistics show more.
+    /// </summary>
+    public long? MaxScannedBytes { get; init; }
+
+    /// <summary>
     /// How long the gateway keeps the result in memory instead of <see cref="AthenaOptions.CacheDuration"/>;
     /// zero turns the cache off.
     /// </summary>

@@ -51,6 +51,30 @@ public sealed class AthenaRequestScope(IOptions<AthenaOptions> options)
         }
     }
 
+    /// <summary>
+    /// What is left of <see cref="AthenaOptions.MaxScannedBytesPerRequest"/>, <c>null</c> when there is no budget.
+    /// A query that starts now may scan this much.
+    /// </summary>
+    public long? RemainingScanBudget
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _options.MaxScannedBytesPerRequest is { } budget ? Math.Max(0, budget - DataScannedInBytes) : null;
+            }
+        }
+    }
+
+    /// <summary>Adds the bytes of a query that was stopped before it had a result.</summary>
+    internal void RecordScanned(long bytes)
+    {
+        lock (_sync)
+        {
+            DataScannedInBytes += bytes;
+        }
+    }
+
     /// <exception cref="GraphQLException">The request has used up <see cref="AthenaOptions.MaxScannedBytesPerRequest"/>.</exception>
     public void EnsureBudget()
     {

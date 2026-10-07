@@ -781,9 +781,13 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             QueryTimeout = _options.QueryTimeout,
             MaxRetries = _options.MaxRetries,
             ResultReuseMaxAge = _options.ResultReuseMaxAge,
-            CacheDuration = _options.CacheDuration
+            CacheDuration = _options.CacheDuration,
+            MaxScannedBytes = Smaller(_options.MaxScannedBytesPerQuery, _scope?.RemainingScanBudget)
         };
     }
+
+    private static long? Smaller(long? first, long? second)
+        => first is null ? second : second is null || first <= second ? first : second;
 
     private bool Fits(AthenaStatement statement) => Encoding.UTF8.GetByteCount(statement.Sql) <= _options.MaxQueryLength;
 
@@ -883,7 +887,20 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     {
         _scope?.EnsureBudget();
 
-        var result = await _runner.ExecuteAsync(statement, cancellationToken);
+        AthenaResultSet result;
+
+        try
+        {
+            result = await _runner.ExecuteAsync(statement, cancellationToken);
+        }
+        catch (GraphQLException ex) when (ex.Errors is [{ Code: AthenaErrorCodes.ScanBudgetExceeded, Extensions: { } extensions }]
+            && extensions.TryGetValue("dataScannedInBytes", out var scanned)
+            && scanned is long bytes)
+        {
+            // What the stopped query has scanned is paid for and counts against the request.
+            _scope?.RecordScanned(bytes);
+            throw;
+        }
 
         _scope?.Record(result);
         return result;

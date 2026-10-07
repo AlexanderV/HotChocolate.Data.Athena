@@ -300,7 +300,11 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
         try
         {
-            execution = await WaitForCompletionAsync(queryExecutionId, statement.QueryTimeout ?? _options.QueryTimeout, cancellationToken);
+            execution = await WaitForCompletionAsync(
+                queryExecutionId,
+                statement.QueryTimeout ?? _options.QueryTimeout,
+                statement.MaxScannedBytes ?? _options.MaxScannedBytesPerQuery,
+                cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -378,6 +382,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
     private async Task<QueryExecution> WaitForCompletionAsync(
         string queryExecutionId,
         TimeSpan queryTimeout,
+        long? maxScannedBytes,
         CancellationToken cancellationToken)
     {
         var request = new GetQueryExecutionRequest { QueryExecutionId = queryExecutionId };
@@ -404,6 +409,27 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
                 }
 
                 throw QueryFailed(queryExecutionId, status.StateChangeReason);
+            }
+
+            // The query is still running: stopping it now saves what it has not scanned yet.
+            if (maxScannedBytes is { } budget && response.QueryExecution.Statistics?.DataScannedInBytes is { } scanned && scanned > budget)
+            {
+                await StopAsync(queryExecutionId);
+
+                _logger.LogWarning(
+                    "Athena query {QueryExecutionId} was stopped after scanning {DataScannedInBytes} bytes, its budget is {Budget} bytes",
+                    queryExecutionId,
+                    scanned,
+                    budget);
+
+                AthenaDiagnostics.DataScanned.Add(scanned);
+
+                throw new GraphQLException(ErrorBuilder.New()
+                    .SetMessage($"The Athena query was stopped: it has scanned {scanned} bytes, its budget is {budget} bytes.")
+                    .SetCode(AthenaErrorCodes.ScanBudgetExceeded)
+                    .SetExtension("queryExecutionId", queryExecutionId)
+                    .SetExtension("dataScannedInBytes", scanned)
+                    .Build());
             }
 
             if (DateTime.UtcNow + delay > deadline)

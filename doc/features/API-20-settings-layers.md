@@ -34,6 +34,7 @@
 | `ResultReuseMaxAge` | повторне використання результатів Athena; нуль вимикає |
 | `UseExecutionParameters` | параметризоване виконання |
 | `MaxQueryLength` | межа довжини SQL |
+| `MaxScannedBytesPerQuery` | байти, які може просканувати один запит Athena ([COST-11](COST-11-stop-query-over-budget.md)); `long.MaxValue` знімає межу |
 | `MaxFilterPredicates`, `MaxFilterDepth`, `MaxFilterListSize`, `MaxFilterPatternLength` | складність фільтра ([SEC-05](SEC-05-filter-complexity-limits.md)); `Unlimited` знімає межу |
 | `NullHandling`, `InvalidValueHandling`, `NonFiniteNumberHandling` | читання значень ([BUG-04](BUG-04-null-in-non-null-fields.md), [BUG-05](BUG-05-invalid-values.md), [BUG-07](BUG-07-nan-and-infinity.md)) |
 
@@ -105,7 +106,8 @@ builder.Services.Configure<AthenaOptions>(builder.Configuration.GetSection("Athe
   поле, яке читає, — хоч би хто його зберіг. Запити з різними таймаутами, повторами чи строком повторного
   використання між собою не об'єднуються.
 - **Не входять у шари** й лишаються глобальними:
-  - бюджет сканування й кількість запитів на GraphQL-запит — вони стосуються всього запиту, а не поля
+  - бюджет сканування на GraphQL-запит (`MaxScannedBytesPerRequest`) і кількість запитів — вони
+    стосуються всього запиту, а не поля
     (COST-18, TEN-04);
   - паралелізм, черга, затримка повторів, інтервали опитування — це стан одного `AthenaQueryRunner`
     (TEN-06);

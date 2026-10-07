@@ -129,6 +129,12 @@ public sealed class AthenaOptions
     public long? MaxScannedBytesPerRequest { get; set; }
 
     /// <summary>
+    /// The bytes one Athena query may scan. The gateway watches the statistics of the running query and stops
+    /// it when it has scanned more; what was scanned until then is paid for. Not limited by default.
+    /// </summary>
+    public long? MaxScannedBytesPerQuery { get; set; }
+
+    /// <summary>
     /// How long the keys of a relation are collected before its query is started: the query waits until
     /// no new parent has asked for this long. An Athena query costs seconds and money, a split batch costs both twice.
     /// </summary>
