@@ -195,6 +195,19 @@ internal static class AthenaAggregateSchema
 
     public static string KeyAlias(AthenaColumn column) => $"k_{column.Name}";
 
+    /// <summary>The field of a group that holds the values of <paramref name="function"/>: <c>countDistinct</c>.</summary>
+    public static string FunctionFieldName(AthenaAggregateFunction function)
+    {
+        var name = function.ToString();
+        return char.ToLowerInvariant(name[0]) + name[1..];
+    }
+
+    public static AthenaAggregateFunction? FunctionOfField(string fieldName)
+        => Enum.GetValues<AthenaAggregateFunction>()
+            .Where(f => f != AthenaAggregateFunction.Count && FunctionFieldName(f) == fieldName)
+            .Cast<AthenaAggregateFunction?>()
+            .FirstOrDefault();
+
     public const double DefaultPercentile = 0.5;
 
     public static string Alias(AthenaAggregateFunction function, AthenaColumn? column, double percentile = DefaultPercentile)

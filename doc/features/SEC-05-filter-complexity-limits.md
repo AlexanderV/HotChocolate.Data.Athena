@@ -66,7 +66,7 @@ public IExecutable<Product> GetProducts(IResolverContext context)
 - Довжина рядка в `eq`, `neq`, `in`, `nin` та `ieq` не обмежується: це значення, а не шаблон. Текст запиту загалом обмежує сама Athena (262 144 байти).
 - Межі стосуються лише того, що надіслав клієнт. Серверні предикати ([SEC-02](SEC-02-server-predicates.md)), фільтри рядків ([SEC-03](SEC-03-row-filters.md)) і список ключів пакетного запиту зв'язку не рахуються.
 - Hot Chocolate має власний аналіз вартості запиту, який може відхилити великий фільтр раніше, зі своєю помилкою; ці межі діють після нього.
-- Межі на сутність задають шари налаштувань ([API-20](API-20-settings-layers.md)): `MaxFilterPredicates`, `MaxFilterDepth`, `MaxFilterListSize`, `MaxFilterPatternLength`; `[AthenaFilterLimits]` на полі сильніший за них. На користувача — ще ні (TEN-04). Обмеження сортування й групування (кількість ключів) — AGG-21.
+- Межі на сутність задають шари налаштувань ([API-20](API-20-settings-layers.md)): `MaxFilterPredicates`, `MaxFilterDepth`, `MaxFilterListSize`, `MaxFilterPatternLength`; `[AthenaFilterLimits]` на полі сильніший за них. На користувача — ще ні (TEN-04). Кількість ключів групування в агрегації обмежує `MaxGroupKeys` ([AGG-21](AGG-21-aggregation-settings.md)); кількість ключів сортування не обмежується.
 
 ## Пов'язані пункти
 

@@ -26,7 +26,7 @@
 
 - **Серверне керування майже все глобальне.** З 22 властивостей `AthenaOptions` на рівні окремого запиту можна змінити лише дві: workgroup (`.WithWorkGroup()`) і перевірку партицій (`.AllowFullScan()`). Ліміти, таймаут, кеш, повтори, бюджет — однакові для всіх полів і всіх користувачів. Рівні сутності й поля вже є — [API-20](features/API-20-settings-layers.md); рівень користувача — TEN-04.
 - **Сервер не має останнього слова.** `IAthenaQueryInterceptor` працює *до* аргументів клієнта, тому не може ні перевірити, ні змінити те, що клієнт вибрав. Потрібен другий етап — після аргументів (HC-17).
-- **Ручки клієнта не мають меж і типових значень.** `[UseAthenaArguments]` лише вмикає аргумент; `sample: 100` чи `asOf` десятирічної давнини нічим не обмежені (SRC-26). Агрегації не мають налаштувань узагалі: клієнтові доступні всі функції, всі ключі й `CUBE` (AGG-21).
+- **Ручки клієнта не мають меж і типових значень.** `[UseAthenaArguments]` лише вмикає аргумент; `sample: 100` чи `asOf` десятирічної давнини нічим не обмежені (SRC-26).
 - **Запитових ручок у клієнта немає.** Клієнт не може сказати «не чекаю довше 10 секунд», «не витрачай на мене понад 1 ГБ» чи «покажи статистику» — усе це безпечно, бо лише звужує серверні межі (GQL-25, OBS-12).
 - **Знайдено два дефекти** в чинному коді: BUG-22 і BUG-23 — обидва вже виправлено.
 
@@ -37,7 +37,7 @@
 | HC-17 | етап перехоплювача після аргументів клієнта: сервер бачить і змінює остаточний запит | 2 |
 | API-20 (розширено; зроблено для сутності й поля) | кожне налаштування `AthenaOptions` — на сутність, поле й запит | 2 |
 | SRC-26 (розширено, тепер високий) | типове значення, межі й дозвіл для кожного аргументу клієнта | 2 |
-| AGG-21 | налаштування `[UseAthenaAggregation]`: функції, ключі, режими, межі | 2 |
+| AGG-21 (зроблено) | налаштування `[UseAthenaAggregation]`: функції, ключі, режими, межі | 2 |
 | GQL-25 | директива операції `@athena(...)` для того, що діє на весь запит: дедлайн, бюджет, кількість запитів — лише в бік звуження | 1 |
 | GQL-26 | аргумент `fullScan: true` — явна згода клієнта там, де сервер дозволив | 1 |
 | OBS-12 | статистика у відповіді на вимогу клієнта і за рішенням сервера для кожного запиту | 1, 2 |
@@ -240,7 +240,7 @@
 | [SEC-04](features/SEC-04-column-authorization.md) авторизація колонок | на колонку, вид використання й користувача | успадкування вимог обчислюваними колонками (SEC-15) |
 | [SEC-10](features/SEC-10-column-masking.md) маскування колонок | нічого: клієнт читає, фільтрує, сортує й групує масковане значення як звичайне поле | `AddAthenaColumnMask<T>(властивість, маска, when)` або `IAthenaColumnMasker`; маски `Null`, `Sha256`, `KeepFirst`, `KeepLast`, `Replace`, `Sql` | маски в атрибуті; успадкування обчислюваними колонками (SEC-15) |
 | [SEC-17](features/SEC-17-column-authorization-in-factory-queries.md) колонки в запитах фабрики | той самий `IAthenaColumnAuthorizer`; `.Include()` читає колонку для самого сервера | один шлях створення запиту (ARCH-03) |
-| [SEC-05](features/SEC-05-filter-complexity-limits.md) складність фільтра | `FilterLimits` глобально (умови, глибина, список `in`, довжина шаблону); `[AthenaFilterLimits]` на поле, зв'язок і агрегацію; шари сутності й поля | на користувача (TEN-04); межі сортування й групування (AGG-21) |
+| [SEC-05](features/SEC-05-filter-complexity-limits.md) складність фільтра | `FilterLimits` глобально (умови, глибина, список `in`, довжина шаблону); `[AthenaFilterLimits]` на поле, зв'язок і агрегацію; шари сутності й поля | на користувача (TEN-04); межа кількості ключів сортування |
 | [SEC-06](features/SEC-06-values-in-logs-and-traces.md) значення в журналах | `IncludeValuesInDiagnostics` — глобально | |
 | [SEC-07](features/SEC-07-authorization.md) авторизація | засоби Hot Chocolate і серверні предикати | |
 | [SEC-08](features/SEC-08-signed-cursors.md) підписані курсори | `CursorSigningKey` — глобально | шифрування вмісту (SEC-13) |
@@ -268,9 +268,10 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [AGG-01](features/AGG-01-aggregations.md) агрегат у C# | вибір полів результату, `where`, `order` | ключі й функції фіксує код; варіант, яким керує клієнт, — AGG-02 | |
-| [AGG-02](features/AGG-02-client-shaped-aggregations.md) агрегація з GraphQL | `groupBy`, функції, `having`, `order`, `grouping`, `skip`, `take`, `where` | `.Where()`, `.AllowFullScan()`, `.WithWorkGroup()`; доступ до колонок — `IAthenaColumnAuthorizer` | жодних налаштувань атрибута: не обмежити функції, ключі, `CUBE`, кількість ключів (AGG-21) |
-| [AGG-03](features/AGG-03-percentiles-time-buckets-null-order.md) перцентилі, час, порядок `NULL` | `approxPercentile(percentile:)`, `APPROX_PERCENTILE` у `having` / `order`, `timeBuckets` (`unit`, `timeZone`), `nulls` в `order` | доступ до колонок — `IAthenaColumnAuthorizer` (`Group` для кошика, `Aggregate` для перцентиля) | не обмежити одиниці, часові пояси й сам перцентиль (AGG-21) |
+| [AGG-02](features/AGG-02-client-shaped-aggregations.md) агрегація з GraphQL | `groupBy`, функції, `having`, `order`, `grouping`, `skip`, `take`, `where` | `.Where()`, `.AllowFullScan()`, `.WithWorkGroup()`; доступ до колонок — `IAthenaColumnAuthorizer`; дозволене клієнтові — [AGG-21](features/AGG-21-aggregation-settings.md) | рішення на користувача щодо функцій і режимів (HC-17) |
+| [AGG-03](features/AGG-03-percentiles-time-buckets-null-order.md) перцентилі, час, порядок `NULL` | `approxPercentile(percentile:)`, `APPROX_PERCENTILE` у `having` / `order`, `timeBuckets` (`unit`, `timeZone`), `nulls` в `order` | доступ до колонок — `IAthenaColumnAuthorizer` (`Group` для кошика, `Aggregate` для перцентиля); одиниці й часові пояси — `TimeUnits`, `TimeZones`, `DefaultTimeZone` ([AGG-21](features/AGG-21-aggregation-settings.md)) | межі для самого перцентиля |
 | [AGG-04](features/AGG-04-having-approximate-rollup.md) `HAVING`, наближені, `ROLLUP` у C# | значення умови — якщо резолвер передасть аргумент | усе фіксує код | |
+| [AGG-21](features/AGG-21-aggregation-settings.md) дозволене в агрегації | бачить дозволене у схемі: звужені enum колонок, функцій, режимів, одиниць часу | `[UseAthenaAggregation<T>(Functions, GroupByFields, AggregateFields, Groupings, MaxGroupKeys, DefaultGroupBy, TimeUnits, TimeZones, DefaultTimeZone)]`, `descriptor.UseAthenaAggregation<T>(...)`; ліміти груп — `[AthenaSettings]` на полі | на користувача (HC-17); типові значення на сутність |
 
 ### SQL: джерела, зв'язки, формати таблиць
 
@@ -378,7 +379,7 @@
 
 | Область | Пункти |
 | --- | --- |
-| Рівні серверного керування | HC-17, SRC-26, AGG-21, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
+| Рівні серверного керування | HC-17, SRC-26, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
 | API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-13, COST-15, COST-16, COST-19, COST-21 |
 | Безпека, орендарі | SEC-12, SEC-13, SEC-15, SEC-16, TEN-03 – TEN-06 |

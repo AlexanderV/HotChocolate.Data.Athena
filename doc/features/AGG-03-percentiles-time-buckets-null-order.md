@@ -4,7 +4,7 @@
 | --- | --- |
 | Область | SQL: агрегації й аналітика |
 | Стан | реалізовано |
-| Хто керує | клієнт — у GraphQL-запиті; сервер — доступом до колонок |
+| Хто керує | клієнт — у GraphQL-запиті; сервер — доступом до колонок і налаштуваннями поля ([AGG-21](AGG-21-aggregation-settings.md)) |
 
 ## Призначення
 
@@ -12,7 +12,7 @@
 
 ## Використання
 
-Резолвер той самий, що в AGG-02, — нових налаштувань на сервері немає:
+Резолвер той самий, що в AGG-02:
 
 ```csharp
 [UseAthenaAggregation<Order>]
@@ -71,13 +71,14 @@ ORDER BY date_trunc('day', "created" AT TIME ZONE 'Europe/Kyiv') DESC NULLS LAST
 - Кошики стоять у `GROUP BY` перед ключами `groupBy`: з `grouping: ROLLUP` проміжні підсумки виходять за кошиком.
 - **`ROLLUP` і `CUBE` за виразом.** Рушій приймає в `ROLLUP` / `CUBE` лише посилання на колонки, тому ключ-вираз (кошик, обчислювана чи маскована колонка) рахується в похідній таблиці: `FROM (SELECT *, date_trunc('month', "created") AS "athena_g1" FROM "orders" WHERE ...) GROUP BY ROLLUP ("athena_g1", "customer")` ([BUG-32](BUG-32-rollup-by-expression.md)).
 - **`nulls`.** Без нього групи без значення йдуть останніми в обох напрямках — так сортує рушій. Підсумкові рядки `ROLLUP` / `CUBE` мають `NULL` у ключі й підкоряються тому самому правилу.
-- **Керування сервером.** Групування за кошиком вимагає того самого дозволу `Group` на колонку, що й `groupBy`, а перцентиль — дозволу `Aggregate` ([SEC-04](SEC-04-column-authorization.md)); маскована колонка ([SEC-10](SEC-10-column-masking.md)) групується за замаскованим значенням, і якщо маска змінює тип на нечасовий, запит із кошиком за нею впаде в Athena. Обмежити самі функції, одиниці чи кількість ключів поки не можна — це [AGG-21](../checklist.md).
+- **Керування сервером.** Групування за кошиком вимагає того самого дозволу `Group` на колонку, що й `groupBy`, а перцентиль — дозволу `Aggregate` ([SEC-04](SEC-04-column-authorization.md)); маскована колонка ([SEC-10](SEC-10-column-masking.md)) групується за замаскованим значенням, і якщо маска змінює тип на нечасовий, запит із кошиком за нею впаде в Athena. Чи доступний перцентиль, які одиниці кошиків і часові пояси дозволені, який пояс типовий — властивості `Functions`, `TimeUnits`, `TimeZones`, `DefaultTimeZone` атрибута ([AGG-21](AGG-21-aggregation-settings.md)).
 - Перевірено на Trino 435. На живій Athena не перевірено.
 
 ## Пов'язані пункти
 
 - [AGG-02](AGG-02-client-shaped-aggregations.md) — Агрегації, якими керує GraphQL-запит
 - [AGG-04](AGG-04-having-approximate-rollup.md) — `HAVING`, наближені агрегати, `ROLLUP` у C#
+- [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
 - [BUG-32](BUG-32-rollup-by-expression.md) — `ROLLUP` / `CUBE` за виразом
 - [BUG-33](BUG-33-percentile-of-decimal.md) — Перцентиль колонки `decimal`
 - [SEC-04](SEC-04-column-authorization.md) — Авторизація колонок

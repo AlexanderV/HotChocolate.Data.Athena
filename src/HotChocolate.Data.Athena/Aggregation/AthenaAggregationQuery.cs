@@ -104,15 +104,30 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         var byProperty = columns.ToDictionary(c => c.Property.Name);
         var byField = columns.ToDictionary(AthenaAggregateSchema.FieldName);
 
-        var plain = (context.ArgumentValue<IReadOnlyList<string>?>("groupBy") ?? [])
+        // What the server allows is in the schema of the field; the rest of its settings is applied here.
+        var model = context.Selection.Field.Features.Get<AthenaAggregationModel>()
+            ?? throw new InvalidOperationException(
+                $"The field `{context.Selection.Field.Name}` is not an aggregation: it needs [UseAthenaAggregation<{typeof(T).Name}>].");
+
+        var groupBy = Argument<IReadOnlyList<string>?>(context, "groupBy");
+        var buckets = Argument<IReadOnlyList<AthenaTimeBucket>?>(context, "timeBuckets");
+
+        // An empty `groupBy` asks for the totals, only a request that names no keys at all gets the default ones.
+        var plain = (groupBy is null && buckets is null ? model.DefaultKeys.Select(c => c.Property.Name) : groupBy ?? [])
             .Select(name => byProperty[name])
             .Distinct()
             .ToArray();
 
         // The buckets come first: with ROLLUP the subtotals are then per bucket.
-        var keys = GetBuckets(context, byProperty, plain)
+        var keys = GetBuckets(buckets ?? [], model, byProperty, plain)
             .Concat(plain.Select(column => new Key(column, column.ValueSql)))
             .ToArray();
+
+        if (model.MaxGroupKeys > 0 && keys.Length > model.MaxGroupKeys)
+        {
+            throw new GraphQLException(
+                $"The rows are grouped by {keys.Length} keys, `{context.Selection.Field.Name}` allows {model.MaxGroupKeys}.");
+        }
 
         foreach (var key in keys)
         {
@@ -128,7 +143,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             {
                 items.Add($"count(*) AS {Quote("count")}");
             }
-            else if (GetFunction(selected.Field.Name) is { } function)
+            else if (AthenaAggregateSchema.FunctionOfField(selected.Field.Name) is { } function)
             {
                 var percentile = function == AthenaAggregateFunction.ApproxPercentile
                     ? GetPercentile(context, selected.Selection)
@@ -151,7 +166,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             items.Add($"count(*) AS {Quote("count")}");
         }
 
-        var having = (context.ArgumentValue<IReadOnlyList<AthenaAggregateCondition>?>("having") ?? [])
+        var having = (Argument<IReadOnlyList<AthenaAggregateCondition>?>(context, "having") ?? [])
             .SelectMany(condition => GetConditions(condition, byProperty, guard))
             .ToArray();
 
@@ -161,7 +176,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             throw AthenaFilterLimits.TooComplex($"`having` has more than {maxPredicates} conditions.");
         }
 
-        var orderBy = (context.ArgumentValue<IReadOnlyList<AthenaAggregateOrder>?>("order") ?? [])
+        var orderBy = (Argument<IReadOnlyList<AthenaAggregateOrder>?>(context, "order") ?? [])
             .Select(order => GetOrder(order, byProperty, keys, guard))
             .ToArray();
 
@@ -169,7 +184,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         {
             Columns = items.Distinct().ToArray(),
             GroupBy = keys.Select(k => k.Sql).ToArray(),
-            GroupingMode = context.ArgumentValue<AthenaGroupingMode?>("grouping") ?? AthenaGroupingMode.Default,
+            GroupingMode = Argument<AthenaGroupingMode?>(context, "grouping") ?? AthenaGroupingMode.Default,
             Having = having,
             OrderByExpressions = orderBy,
             IsAggregate = true,
@@ -178,33 +193,20 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         };
     }
 
-    private static AthenaAggregateFunction? GetFunction(string fieldName)
-        => fieldName switch
-        {
-            "countDistinct" => AthenaAggregateFunction.CountDistinct,
-            "approxDistinct" => AthenaAggregateFunction.ApproxDistinct,
-            "sum" => AthenaAggregateFunction.Sum,
-            "avg" => AthenaAggregateFunction.Avg,
-            "min" => AthenaAggregateFunction.Min,
-            "max" => AthenaAggregateFunction.Max,
-            "approxPercentile" => AthenaAggregateFunction.ApproxPercentile,
-            _ => null
-        };
+    // An argument the server took away from the field is not there to be read.
+    private static TValue? Argument<TValue>(IResolverContext context, string name)
+        => context.Selection.Field.Arguments.ContainsField(name) ? context.ArgumentValue<TValue?>(name) : default;
 
     /// <summary>The keys of <c>timeBuckets</c>: the start of the bucket a value falls into.</summary>
     private static IEnumerable<Key> GetBuckets(
-        IResolverContext context,
+        IReadOnlyList<AthenaTimeBucket> buckets,
+        AthenaAggregationModel model,
         Dictionary<string, AthenaColumn> byProperty,
         AthenaColumn[] plain)
     {
-        if (!context.Selection.Field.Arguments.ContainsField("timeBuckets"))
-        {
-            yield break;
-        }
-
         var seen = new HashSet<AthenaColumn>();
 
-        foreach (var bucket in context.ArgumentValue<IReadOnlyList<AthenaTimeBucket>?>("timeBuckets") ?? [])
+        foreach (var bucket in buckets)
         {
             var column = byProperty[bucket.Field];
             var name = AthenaAggregateSchema.EnumName(column);
@@ -234,9 +236,17 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
                     throw new GraphQLException($"`timeBuckets`: a date has no time zone, `{name}` is a date.");
                 }
             }
-            else if (bucket.TimeZone is { } zone)
+            else if ((bucket.TimeZone ?? model.DefaultTimeZone) is { } zone)
             {
-                if (!AthenaTimeZone.IsKnown(zone))
+                if (model.TimeZones is { } allowed)
+                {
+                    if (!allowed.Contains(zone))
+                    {
+                        throw new GraphQLException(
+                            $"`timeBuckets`: the time zone is not allowed here. Use one of: {string.Join(", ", allowed)}.");
+                    }
+                }
+                else if (!AthenaTimeZone.IsKnown(zone))
                 {
                     throw new GraphQLException(
                         "`timeBuckets`: the time zone is not known. Use a name like `Europe/Kyiv`, an offset like `+02:00` or `UTC`.");

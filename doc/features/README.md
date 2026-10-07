@@ -112,6 +112,7 @@
 | [AGG-02](AGG-02-client-shaped-aggregations.md) | Агрегації, якими керує GraphQL-запит | клієнт |
 | [AGG-03](AGG-03-percentiles-time-buckets-null-order.md) | Перцентилі, групування за часом, порядок `NULL` в агрегаціях | клієнт |
 | [AGG-04](AGG-04-having-approximate-rollup.md) | `HAVING`, наближені агрегати, `ROLLUP` | сервер |
+| [AGG-21](AGG-21-aggregation-settings.md) | Що сервер дозволяє в агрегації з GraphQL | сервер |
 
 ### SQL: джерела, зв'язки, формати таблиць
 

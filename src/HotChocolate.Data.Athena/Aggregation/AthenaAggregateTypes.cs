@@ -1,263 +1,450 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using HotChocolate.Data.Athena.Metadata;
+using HotChocolate.Language;
 using HotChocolate.Types;
 using HotChocolate.Types.Descriptors;
+using HotChocolate.Types.Descriptors.Configurations;
 
 namespace HotChocolate.Data.Athena;
 
 /// <summary>
 /// Turns a field into an aggregation over <typeparamref name="T"/> that the client shapes with the
 /// arguments <c>where</c>, <c>groupBy</c>, <c>timeBuckets</c>, <c>having</c>, <c>order</c>, <c>grouping</c>,
-/// <c>skip</c> and <c>take</c>.
+/// <c>skip</c> and <c>take</c>. The properties say what the client may use; the rest is not in the schema.
 /// The resolver returns <c>context.AthenaAggregation&lt;T&gt;(table).ExecuteAsync()</c>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Property)]
 public sealed class UseAthenaAggregationAttribute<T> : ObjectFieldDescriptorAttribute where T : class, new()
 {
+    private readonly AthenaAggregationSettings _settings = new();
+
+    /// <inheritdoc cref="AthenaAggregationSettings.Name"/>
+    public string? Name
+    {
+        get => _settings.Name;
+        set => _settings.Name = value;
+    }
+
+    /// <inheritdoc cref="AthenaAggregationSettings.Functions"/>
+    public AthenaAggregateFunctions Functions
+    {
+        get => _settings.Functions;
+        set => _settings.Functions = value;
+    }
+
+    /// <inheritdoc cref="AthenaAggregationSettings.GroupByFields"/>
+    public string[]? GroupByFields
+    {
+        get => _settings.GroupByFields;
+        set => _settings.GroupByFields = value;
+    }
+
+    /// <inheritdoc cref="AthenaAggregationSettings.AggregateFields"/>
+    public string[]? AggregateFields
+    {
+        get => _settings.AggregateFields;
+        set => _settings.AggregateFields = value;
+    }
+
+    /// <inheritdoc cref="AthenaAggregationSettings.Groupings"/>
+    public AthenaGroupings Groupings
+    {
+        get => _settings.Groupings;
+        set => _settings.Groupings = value;
+    }
+
+    /// <inheritdoc cref="AthenaAggregationSettings.MaxGroupKeys"/>
+    public int MaxGroupKeys
+    {
+        get => _settings.MaxGroupKeys;
+        set => _settings.MaxGroupKeys = value;
+    }
+
+    /// <inheritdoc cref="AthenaAggregationSettings.DefaultGroupBy"/>
+    public string[]? DefaultGroupBy
+    {
+        get => _settings.DefaultGroupBy;
+        set => _settings.DefaultGroupBy = value;
+    }
+
+    /// <inheritdoc cref="AthenaAggregationSettings.TimeUnits"/>
+    public AthenaTimeUnits TimeUnits
+    {
+        get => _settings.TimeUnits;
+        set => _settings.TimeUnits = value;
+    }
+
+    /// <inheritdoc cref="AthenaAggregationSettings.TimeZones"/>
+    public string[]? TimeZones
+    {
+        get => _settings.TimeZones;
+        set => _settings.TimeZones = value;
+    }
+
+    /// <inheritdoc cref="AthenaAggregationSettings.DefaultTimeZone"/>
+    public string? DefaultTimeZone
+    {
+        get => _settings.DefaultTimeZone;
+        set => _settings.DefaultTimeZone = value;
+    }
+
     protected override void OnConfigure(
         IDescriptorContext context,
         IObjectFieldDescriptor descriptor,
         MemberInfo? member)
+        => AthenaAggregationField.Configure<T>(descriptor, context, _settings);
+}
+
+public static class AthenaAggregationFieldExtensions
+{
+    /// <summary>
+    /// Turns the field into an aggregation over <typeparamref name="T"/>, see
+    /// <see cref="UseAthenaAggregationAttribute{T}"/>. The resolver returns
+    /// <c>context.AthenaAggregation&lt;T&gt;(table).ExecuteAsync()</c>.
+    /// </summary>
+    public static IObjectFieldDescriptor UseAthenaAggregation<T>(
+        this IObjectFieldDescriptor descriptor,
+        Action<AthenaAggregationSettings>? configure = null)
+        where T : class, new()
     {
-        descriptor
-            .Type<NonNullType<ListType<NonNullType<AthenaAggregateType<T>>>>>()
-            .Argument("groupBy", a => a.Type<ListType<NonNullType<AthenaFieldEnumType<T>>>>());
+        ArgumentNullException.ThrowIfNull(descriptor);
+
+        var settings = new AthenaAggregationSettings();
+        configure?.Invoke(settings);
+
+        AthenaAggregationField.Configure<T>(descriptor, descriptor.Extend().Context, settings);
+        return descriptor;
+    }
+}
+
+internal static class AthenaAggregationField
+{
+    public static void Configure<T>(
+        IObjectFieldDescriptor descriptor,
+        IDescriptorContext context,
+        AthenaAggregationSettings settings)
+        where T : class, new()
+    {
+        AthenaAggregationModel model;
+
+        try
+        {
+            model = AthenaAggregationModel.Create(typeof(T), settings);
+        }
+        catch (ArgumentException ex)
+        {
+            throw AthenaAggregationTypes.Error($"The aggregation over `{typeof(T).Name}`: {ex.Message}");
+        }
+
+        var types = AthenaAggregationTypes.For(context);
+
+        var use = new AthenaTypeUse(descriptor.Extend().Configuration.Dependencies);
+
+        descriptor.Extend().Configuration.Type = use.NonNullList(types.Aggregate(model));
+
+        if (model.KeyColumns.Length > 0)
+        {
+            descriptor.Argument("groupBy", a => a.Extend().Configuration.Type = use.List(types.KeyEnum(model)));
+        }
 
         // An entity without a date or a time has nothing to put into buckets.
-        if (AthenaAggregateSchema.TimeColumns(typeof(T)).Any())
+        if (model.HasTimeBuckets)
         {
-            descriptor.Argument("timeBuckets", a => a.Type<ListType<NonNullType<AthenaTimeBucketInputType<T>>>>());
+            descriptor.Argument("timeBuckets", a => a.Extend().Configuration.Type = use.List(types.TimeBucketInput(model)));
+        }
+
+        if (model.HasFunctions)
+        {
+            descriptor.Argument("having", a => a.Extend().Configuration.Type = use.List(types.ConditionInput(model)));
+        }
+
+        if (model.HasFunctions || model.KeyColumns.Length > 0)
+        {
+            descriptor.Argument("order", a => a.Extend().Configuration.Type = use.List(types.OrderInput(model)));
+        }
+
+        if (model.HasGrouping)
+        {
+            descriptor.Argument("grouping", a => a.Extend().Configuration.Type = use.Nullable(types.GroupingEnum(model)));
         }
 
         descriptor
-            .Argument("having", a => a.Type<ListType<NonNullType<AthenaAggregateConditionInputType<T>>>>())
-            .Argument("order", a => a.Type<ListType<NonNullType<AthenaAggregateOrderInputType<T>>>>())
-            .Argument("grouping", a => a.Type<EnumType<AthenaGroupingMode>>())
             .Argument("skip", a => a.Type<IntType>())
             .Argument("take", a => a.Type<IntType>())
             .UseFiltering<T>();
+
+        descriptor.Extend().Configuration.Features.Set(model);
     }
 }
 
-/// <summary>The scalar columns of <typeparamref name="T"/>, e.g. <c>OrderField</c>.</summary>
-public sealed class AthenaFieldEnumType<T> : EnumType
+/// <summary>
+/// The types of the aggregation fields of one schema by name: fields that allow the same things share
+/// their types, fields that allow different things under one name are an error.
+/// </summary>
+internal sealed class AthenaAggregationTypes
 {
-    protected override void Configure(IEnumTypeDescriptor descriptor)
-    {
-        descriptor.Name($"{typeof(T).Name}Field");
+    private static readonly ConditionalWeakTable<IDescriptorContext, AthenaAggregationTypes> s_schemas = new();
 
-        foreach (var column in AthenaAggregateSchema.Columns(typeof(T)))
+    private readonly Dictionary<string, (string Signature, AthenaTypeRef Type)> _types = new(StringComparer.Ordinal);
+
+    public static AthenaAggregationTypes For(IDescriptorContext context) => s_schemas.GetValue(context, _ => new());
+
+    public static SchemaException Error(string message)
+        => new(SchemaErrorBuilder.New().SetMessage(message).Build());
+
+    // The resolvers of the fields below are plain delegates: from a typed one the schema would infer a type
+    // for the row class and prefer it to the named reference.
+    /// <summary>A group of the aggregation, e.g. <c>OrderAggregate</c>.</summary>
+    public AthenaTypeRef Aggregate(AthenaAggregationModel model)
+        => Get($"{model.Name}Aggregate", model.Signature, name => new ObjectType(descriptor =>
         {
-            descriptor.Value(column.Property.Name).Name(AthenaAggregateSchema.EnumName(column));
-        }
-    }
-}
+            var use = new AthenaTypeUse(descriptor.Extend().Configuration.Dependencies);
 
-/// <summary>The date and time columns of <typeparamref name="T"/>, e.g. <c>OrderTimeField</c>.</summary>
-public sealed class AthenaTimeFieldEnumType<T> : EnumType
-{
-    protected override void Configure(IEnumTypeDescriptor descriptor)
-    {
-        descriptor.Name($"{typeof(T).Name}TimeField");
+            descriptor.Name(name);
 
-        foreach (var column in AthenaAggregateSchema.TimeColumns(typeof(T)))
-        {
-            descriptor.Value(column.Property.Name).Name(AthenaAggregateSchema.EnumName(column));
-        }
-    }
-}
-
-/// <summary>An item of <c>timeBuckets</c>, e.g. <c>OrderTimeBucketInput</c>.</summary>
-public sealed class AthenaTimeBucketInputType<T> : InputObjectType<AthenaTimeBucket>
-{
-    protected override void Configure(IInputObjectTypeDescriptor<AthenaTimeBucket> descriptor)
-    {
-        descriptor.Name($"{typeof(T).Name}TimeBucketInput");
-        descriptor.Field(b => b.Field).Type<NonNullType<AthenaTimeFieldEnumType<T>>>();
-        descriptor.Field(b => b.TimeZone)
-            .Description("The zone the borders of the buckets are in: `Europe/Kyiv`, `+02:00`, `UTC`.");
-    }
-}
-
-/// <summary>A group of the aggregation, e.g. <c>OrderAggregate</c>.</summary>
-public sealed class AthenaAggregateType<T> : ObjectType
-{
-    protected override void Configure(IObjectTypeDescriptor descriptor)
-    {
-        descriptor.Name($"{typeof(T).Name}Aggregate");
-
-        descriptor.Field("keys")
-            .Description("The values of the `groupBy` fields, other fields are null.")
-            .Type<NonNullType<AthenaAggregateKeysType<T>>>()
-            .Resolve(context => context.Parent<AthenaAggregateRow>());
-
-        descriptor.Field("count")
-            .Description("The number of rows in the group.")
-            .Type<LongType>()
-            .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue("count", typeof(long)));
-
-        Add<AthenaFunctions.CountDistinct>(descriptor, "countDistinct");
-        Add<AthenaFunctions.ApproxDistinct>(descriptor, "approxDistinct");
-        Add<AthenaFunctions.Sum>(descriptor, "sum");
-        Add<AthenaFunctions.Avg>(descriptor, "avg");
-        Add<AthenaFunctions.Min>(descriptor, "min");
-        Add<AthenaFunctions.Max>(descriptor, "max");
-
-        if (AthenaAggregateSchema.Columns(typeof(T)).Any(c => AthenaAggregateSchema.Supports(AthenaAggregateFunction.ApproxPercentile, c)))
-        {
-            descriptor.Field("approxPercentile")
-                .Description("The value below which the given share of the values of the group lies, computed approximately.")
-                .Argument("percentile", a => a
-                    .Type<NonNullType<FloatType>>()
-                    .DefaultValue(AthenaAggregateSchema.DefaultPercentile)
-                    .Description("Within [0, 1]; 0.5 is the median."))
-                .Type<NonNullType<AthenaAggregatePercentileFieldsType<T>>>()
-                .Resolve(context => new AthenaPercentileRow(
-                    context.Parent<AthenaAggregateRow>(),
-                    context.ArgumentValue<double>("percentile")));
-        }
-    }
-
-    private static void Add<TFunction>(IObjectTypeDescriptor descriptor, string name)
-        where TFunction : IAthenaFunction
-    {
-        // An entity without numeric columns has neither sum nor avg.
-        if (!AthenaAggregateSchema.Columns(typeof(T)).Any(c => AthenaAggregateSchema.Supports(TFunction.Function, c)))
-        {
-            return;
-        }
-
-        descriptor.Field(name)
-            .Type<NonNullType<AthenaAggregateFieldsType<T, TFunction>>>()
-            .Resolve(context => context.Parent<AthenaAggregateRow>());
-    }
-}
-
-/// <summary>The group keys, e.g. <c>OrderAggregateKeys</c>.</summary>
-public sealed class AthenaAggregateKeysType<T> : ObjectType
-{
-    protected override void Configure(IObjectTypeDescriptor descriptor)
-    {
-        descriptor.Name($"{typeof(T).Name}AggregateKeys");
-
-        foreach (var column in AthenaAggregateSchema.Columns(typeof(T)))
-        {
-            var alias = AthenaAggregateSchema.KeyAlias(column);
-            var type = AthenaAggregateSchema.KeyType(column);
-
-            descriptor.Field(AthenaAggregateSchema.FieldName(column))
-                .Type(type)
-                .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(alias, type));
-        }
-    }
-}
-
-/// <summary>The values of one function per column, e.g. <c>OrderSumFields</c>.</summary>
-public sealed class AthenaAggregateFieldsType<T, TFunction> : ObjectType where TFunction : IAthenaFunction
-{
-    protected override void Configure(IObjectTypeDescriptor descriptor)
-    {
-        var function = TFunction.Function;
-
-        descriptor.Name($"{typeof(T).Name}{function}Fields");
-
-        foreach (var column in AthenaAggregateSchema.Columns(typeof(T)))
-        {
-            if (!AthenaAggregateSchema.Supports(function, column))
+            if (model.KeyColumns.Length > 0)
             {
-                continue;
+                descriptor.Field("keys")
+                    .Description("The values of the keys the rows are grouped by, other fields are null.")
+                    .Resolve(context => new ValueTask<object?>(context.Parent<AthenaAggregateRow>()))
+                    .Extend().Configuration.Type = use.NonNull(Keys(model));
             }
 
-            var alias = AthenaAggregateSchema.Alias(function, column);
-            var type = AthenaAggregateSchema.ResultType(function, column);
+            if (model.Functions.Contains(AthenaAggregateFunction.Count))
+            {
+                descriptor.Field("count")
+                    .Description("The number of rows in the group.")
+                    .Type<LongType>()
+                    .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue("count", typeof(long)));
+            }
 
-            descriptor.Field(AthenaAggregateSchema.FieldName(column))
-                .Type(type)
-                .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(alias, type));
-        }
-    }
-}
+            foreach (var function in model.ColumnFunctions)
+            {
+                var field = descriptor.Field(AthenaAggregateSchema.FunctionFieldName(function));
 
-/// <summary>The percentiles per numeric column, e.g. <c>OrderApproxPercentileFields</c>.</summary>
-public sealed class AthenaAggregatePercentileFieldsType<T> : ObjectType
-{
-    protected override void Configure(IObjectTypeDescriptor descriptor)
-    {
-        const AthenaAggregateFunction function = AthenaAggregateFunction.ApproxPercentile;
-
-        descriptor.Name($"{typeof(T).Name}{function}Fields");
-
-        foreach (var column in AthenaAggregateSchema.Columns(typeof(T)).Where(c => AthenaAggregateSchema.Supports(function, c)))
-        {
-            var type = AthenaAggregateSchema.ResultType(function, column);
-
-            descriptor.Field(AthenaAggregateSchema.FieldName(column))
-                .Type(type)
-                .Resolve(context =>
+                if (function == AthenaAggregateFunction.ApproxPercentile)
                 {
-                    var parent = context.Parent<AthenaPercentileRow>();
-                    return parent.Row.GetValue(AthenaAggregateSchema.PercentileAlias(column, parent.Percentile), type);
-                });
+                    field
+                        .Description("The value below which the given share of the values of the group lies, computed approximately.")
+                        .Argument("percentile", a => a
+                            .Type<NonNullType<FloatType>>()
+                            .DefaultValue(AthenaAggregateSchema.DefaultPercentile)
+                            .Description("Within [0, 1]; 0.5 is the median."))
+                        .Resolve(context => new ValueTask<object?>(new AthenaPercentileRow(
+                            context.Parent<AthenaAggregateRow>(),
+                            context.ArgumentValue<double>("percentile"))));
+                }
+                else
+                {
+                    field.Resolve(context => new ValueTask<object?>(context.Parent<AthenaAggregateRow>()));
+                }
+
+                field.Extend().Configuration.Type = use.NonNull(Fields(model, function));
+            }
+        }));
+
+    /// <summary>The group keys, e.g. <c>OrderAggregateKeys</c>.</summary>
+    private AthenaTypeRef Keys(AthenaAggregationModel model)
+        => Get($"{model.Name}AggregateKeys", model.Signature, name => new ObjectType(descriptor =>
+        {
+            descriptor.Name(name);
+
+            foreach (var column in model.KeyColumns)
+            {
+                var alias = AthenaAggregateSchema.KeyAlias(column);
+                var type = AthenaAggregateSchema.KeyType(column);
+
+                descriptor.Field(AthenaAggregateSchema.FieldName(column))
+                    .Type(type)
+                    .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(alias, type));
+            }
+        }));
+
+    /// <summary>The values of one function per column, e.g. <c>OrderSumFields</c>.</summary>
+    private AthenaTypeRef Fields(AthenaAggregationModel model, AthenaAggregateFunction function)
+        => Get($"{model.Name}{function}Fields", model.Signature, name => new ObjectType(descriptor =>
+        {
+            descriptor.Name(name);
+
+            foreach (var column in model.Columns(function))
+            {
+                var type = AthenaAggregateSchema.ResultType(function, column);
+                var field = descriptor.Field(AthenaAggregateSchema.FieldName(column)).Type(type);
+
+                if (function == AthenaAggregateFunction.ApproxPercentile)
+                {
+                    field.Resolve(context =>
+                    {
+                        var parent = context.Parent<AthenaPercentileRow>();
+                        return parent.Row.GetValue(AthenaAggregateSchema.PercentileAlias(column, parent.Percentile), type);
+                    });
+                }
+                else
+                {
+                    var alias = AthenaAggregateSchema.Alias(function, column);
+                    field.Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(alias, type));
+                }
+            }
+        }));
+
+    /// <summary>The columns the client may group by, e.g. <c>OrderField</c> or <c>SalesKeyField</c>.</summary>
+    public AthenaTypeRef KeyEnum(AthenaAggregationModel model) => ColumnEnum(model, model.KeyColumns, "Key");
+
+    /// <summary>The columns the client may apply a function to, e.g. <c>OrderField</c> or <c>SalesValueField</c>.</summary>
+    private AthenaTypeRef ValueEnum(AthenaAggregationModel model) => ColumnEnum(model, model.ValueColumns, "Value");
+
+    // The enum of all columns keeps the plain name, a narrowed one says what it is for.
+    private AthenaTypeRef ColumnEnum(AthenaAggregationModel model, AthenaColumn[] columns, string kind)
+        => Columns(
+            columns.Length == model.AllColumns.Length ? $"{model.Name}Field" : $"{model.Name}{kind}Field",
+            model.EntityType,
+            columns);
+
+    private AthenaTypeRef Columns(string name, Type entityType, AthenaColumn[] columns)
+        => Get(
+            name,
+            $"{entityType.FullName}|{string.Join(",", columns.Select(c => c.Property.Name))}",
+            _ => new EnumType(descriptor =>
+            {
+                descriptor.Name(name);
+
+                foreach (var column in columns)
+                {
+                    descriptor.Value(column.Property.Name).Name(AthenaAggregateSchema.EnumName(column));
+                }
+            }));
+
+    /// <summary>An item of <c>timeBuckets</c>, e.g. <c>OrderTimeBucketInput</c>.</summary>
+    public AthenaTypeRef TimeBucketInput(AthenaAggregationModel model)
+        => Get($"{model.Name}TimeBucketInput", model.Signature, name => new InputObjectType<AthenaTimeBucket>(descriptor =>
+        {
+            var use = new AthenaTypeUse(descriptor.Extend().Configuration.Dependencies);
+
+            descriptor.Name(name);
+            descriptor.Field(b => b.Field).Extend().Configuration.Type = use.NonNull(Columns($"{model.Name}TimeField", model.EntityType, model.TimeColumns));
+            descriptor.Field(b => b.Unit).Extend().Configuration.Type = use.NonNull(Values(model, "AthenaTimeUnit", "TimeUnit", model.TimeUnits));
+            descriptor.Field(b => b.TimeZone)
+                .Description("The zone the borders of the buckets are in: `Europe/Kyiv`, `+02:00`, `UTC`.");
+        }));
+
+    /// <summary>An item of <c>having</c>, e.g. <c>OrderAggregateConditionInput</c>.</summary>
+    public AthenaTypeRef ConditionInput(AthenaAggregationModel model)
+        => Get($"{model.Name}AggregateConditionInput", model.Signature, name => new InputObjectType<AthenaAggregateCondition>(descriptor =>
+        {
+            var use = new AthenaTypeUse(descriptor.Extend().Configuration.Dependencies);
+
+            descriptor.Name(name);
+            descriptor.Field(c => c.Function).Extend().Configuration.Type = use.NonNull(FunctionEnum(model));
+            descriptor.Field(c => c.Field).Extend().Configuration.Type = use.Nullable(ValueEnum(model));
+        }));
+
+    /// <summary>An item of <c>order</c>, e.g. <c>OrderAggregateOrderInput</c>.</summary>
+    public AthenaTypeRef OrderInput(AthenaAggregationModel model)
+        => Get($"{model.Name}AggregateOrderInput", model.Signature, name => new InputObjectType<AthenaAggregateOrder>(descriptor =>
+        {
+            var use = new AthenaTypeUse(descriptor.Extend().Configuration.Dependencies);
+
+            descriptor.Name(name);
+
+            if (model.KeyColumns.Length > 0)
+            {
+                descriptor.Field(o => o.Key).Extend().Configuration.Type = use.Nullable(KeyEnum(model));
+            }
+            else
+            {
+                descriptor.Field(o => o.Key).Ignore();
+            }
+
+            if (model.HasFunctions)
+            {
+                descriptor.Field(o => o.Function).Extend().Configuration.Type = use.Nullable(FunctionEnum(model));
+                descriptor.Field(o => o.Field).Extend().Configuration.Type = use.Nullable(ValueEnum(model));
+            }
+            else
+            {
+                descriptor.Field(o => o.Function).Ignore();
+                descriptor.Field(o => o.Field).Ignore();
+                descriptor.Field(o => o.Percentile).Ignore();
+            }
+
+            descriptor.Field(o => o.Direction).DefaultValue(AthenaSortDirection.Asc);
+        }));
+
+    public AthenaTypeRef GroupingEnum(AthenaAggregationModel model)
+        => Values(model, "AthenaGroupingMode", "GroupingMode", model.Groupings);
+
+    private AthenaTypeRef FunctionEnum(AthenaAggregationModel model)
+        => Values(
+            model,
+            "AthenaAggregateFunction",
+            "AggregateFunction",
+            model.Functions.Where(f => f == AthenaAggregateFunction.Count || model.Columns(f).Any()).ToArray());
+
+    // All values of an enum are one type for the whole schema, a part of them belongs to the aggregation.
+    private AthenaTypeRef Values<TEnum>(AthenaAggregationModel model, string fullName, string kind, TEnum[] values)
+        where TEnum : struct, Enum
+    {
+        var name = values.Length == Enum.GetValues<TEnum>().Length ? fullName : $"{model.Name}{kind}";
+
+        return Get(name, string.Join(",", values), _ => new EnumType<TEnum>(descriptor =>
+        {
+            descriptor.Name(name);
+            descriptor.BindValuesExplicitly();
+
+            foreach (var value in values)
+            {
+                descriptor.Value(value);
+            }
+        }));
+    }
+
+    private AthenaTypeRef Get(string name, string signature, Func<string, ITypeSystemMember> create)
+    {
+        lock (_types)
+        {
+            if (!_types.TryGetValue(name, out var existing))
+            {
+                var type = new AthenaTypeRef(name, create(name));
+                _types.Add(name, (signature, type));
+                return type;
+            }
+
+            if (existing.Signature != signature)
+            {
+                throw Error(
+                    $"Two aggregation fields need a type named `{name}` and allow different things. "
+                    + "Give one of them a name of its own: `[UseAthenaAggregation<T>(Name = \"...\")]`.");
+            }
+
+            return existing.Type;
         }
     }
 }
 
-/// <summary>An item of <c>having</c>, e.g. <c>OrderAggregateConditionInput</c>.</summary>
-public sealed class AthenaAggregateConditionInputType<T> : InputObjectType<AthenaAggregateCondition>
+/// <summary>A generated type and the name it is referred to by.</summary>
+internal sealed record AthenaTypeRef(string Name, ITypeSystemMember Type);
+
+/// <summary>
+/// Refers to generated types by name and makes the schema know the instances: wrappers around a type
+/// instance are not resolved, a named reference with a dependency on the instance is.
+/// </summary>
+internal sealed class AthenaTypeUse(IList<TypeDependency> dependencies)
 {
-    protected override void Configure(IInputObjectTypeDescriptor<AthenaAggregateCondition> descriptor)
-    {
-        descriptor.Name($"{typeof(T).Name}AggregateConditionInput");
-        descriptor.Field(c => c.Field).Type<AthenaFieldEnumType<T>>();
-    }
-}
+    public TypeReference Nullable(AthenaTypeRef type) => Use(type, new NamedTypeNode(type.Name));
 
-/// <summary>An item of <c>order</c>, e.g. <c>OrderAggregateOrderInput</c>.</summary>
-public sealed class AthenaAggregateOrderInputType<T> : InputObjectType<AthenaAggregateOrder>
-{
-    protected override void Configure(IInputObjectTypeDescriptor<AthenaAggregateOrder> descriptor)
-    {
-        descriptor.Name($"{typeof(T).Name}AggregateOrderInput");
-        descriptor.Field(o => o.Key).Type<AthenaFieldEnumType<T>>();
-        descriptor.Field(o => o.Field).Type<AthenaFieldEnumType<T>>();
-        descriptor.Field(o => o.Direction).DefaultValue(AthenaSortDirection.Asc);
-    }
-}
+    public TypeReference NonNull(AthenaTypeRef type) => Use(type, NonNullNode(type));
 
-/// <summary>Selects the function of an <see cref="AthenaAggregateFieldsType{T,TFunction}"/>.</summary>
-public interface IAthenaFunction
-{
-    static abstract AthenaAggregateFunction Function { get; }
-}
+    public TypeReference List(AthenaTypeRef type) => Use(type, new ListTypeNode(NonNullNode(type)));
 
-public static class AthenaFunctions
-{
-    public sealed class CountDistinct : IAthenaFunction
-    {
-        public static AthenaAggregateFunction Function => AthenaAggregateFunction.CountDistinct;
-    }
+    public TypeReference NonNullList(AthenaTypeRef type) => Use(type, new NonNullTypeNode(new ListTypeNode(NonNullNode(type))));
 
-    public sealed class ApproxDistinct : IAthenaFunction
-    {
-        public static AthenaAggregateFunction Function => AthenaAggregateFunction.ApproxDistinct;
-    }
+    private static NonNullTypeNode NonNullNode(AthenaTypeRef type) => new(new NamedTypeNode(type.Name));
 
-    public sealed class Sum : IAthenaFunction
+    // The type of a field is set as it is: `Type(ITypeNode)` keeps the type inferred from a member or a property.
+    private TypeReference Use(AthenaTypeRef type, ITypeNode node)
     {
-        public static AthenaAggregateFunction Function => AthenaAggregateFunction.Sum;
-    }
-
-    public sealed class Avg : IAthenaFunction
-    {
-        public static AthenaAggregateFunction Function => AthenaAggregateFunction.Avg;
-    }
-
-    public sealed class Min : IAthenaFunction
-    {
-        public static AthenaAggregateFunction Function => AthenaAggregateFunction.Min;
-    }
-
-    public sealed class Max : IAthenaFunction
-    {
-        public static AthenaAggregateFunction Function => AthenaAggregateFunction.Max;
+        dependencies.Add(new TypeDependency(TypeReference.Create(type.Type)));
+        return TypeReference.Create(node);
     }
 }

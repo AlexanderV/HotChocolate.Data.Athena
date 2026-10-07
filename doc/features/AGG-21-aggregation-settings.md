@@ -1,0 +1,113 @@
+# AGG-21. Що сервер дозволяє в агрегації з GraphQL
+
+| | |
+| --- | --- |
+| Область | SQL: агрегації й аналітика |
+| Стан | реалізовано |
+| Хто керує | сервер — властивостями `[UseAthenaAggregation<T>]`; клієнт бачить дозволене у схемі |
+
+## Призначення
+
+Без налаштувань поле агрегації ([AGG-02](AGG-02-client-shaped-aggregations.md), [AGG-03](AGG-03-percentiles-time-buckets-null-order.md)) віддає клієнтові все, що вміє бібліотека: будь-яку функцію над будь-якою колонкою, будь-які ключі, `CUBE`. Властивості атрибута звужують це для конкретного поля. Заборонене зникає зі схеми: клієнт бачить контракт в інтроспекції, а запит поза ним не проходить валідацію GraphQL і до Athena не доходить.
+
+## Використання
+
+```csharp
+[UseAthenaAggregation<Order>(
+    Name = "Sales",
+    Functions = AthenaAggregateFunctions.Count | AthenaAggregateFunctions.Sum | AthenaAggregateFunctions.Avg,
+    GroupByFields = [nameof(Order.Day), nameof(Order.Customer), nameof(Order.Created)],
+    AggregateFields = [nameof(Order.Amount)],
+    Groupings = AthenaGroupings.Rollup,
+    MaxGroupKeys = 2,
+    DefaultGroupBy = [nameof(Order.Day)],
+    TimeUnits = AthenaTimeUnits.Day | AthenaTimeUnits.Month,
+    TimeZones = ["UTC", "Europe/Kyiv"],
+    DefaultTimeZone = "Europe/Kyiv")]
+[AthenaSettings(DefaultLimit = 50, MaxLimit = 500)]
+public Task<IReadOnlyList<AthenaAggregateRow>> GetSalesAggregate(IResolverContext context, CancellationToken ct)
+    => context.AthenaAggregation<Order>("orders").ExecuteAsync(ct);
+```
+
+| Властивість | Що задає | Без неї |
+| --- | --- | --- |
+| `Name` | префікс згенерованих типів (`SalesAggregate`, `SalesKeyField`, …) | назва сутності |
+| `Functions` | функції, які клієнт може рахувати, а також називати в `having` та `order` | усі |
+| `GroupByFields` | властивості, за якими можна групувати (`groupBy`, `timeBuckets`, `order.key`) | усі скалярні колонки |
+| `AggregateFields` | властивості, до яких можна застосувати функцію | усі скалярні колонки |
+| `Groupings` | проміжні підсумки: `Rollup`, `Cube`, обидва або `None` | обидва |
+| `MaxGroupKeys` | найбільша кількість ключів, `groupBy` і `timeBuckets` разом | без межі |
+| `DefaultGroupBy` | ключі запиту, який не назвав жодного | підсумки без групування |
+| `TimeUnits` | одиниці кошиків `timeBuckets`; `None` прибирає аргумент | усі |
+| `TimeZones` | часові пояси, які приймає `timeBuckets` | будь-який відомий |
+| `DefaultTimeZone` | пояс кошика, для якого клієнт пояс не назвав | як зберігається значення |
+| `[AthenaSettings(DefaultLimit, MaxLimit)]` на полі | типова й найбільша кількість груп у відповіді ([API-20](API-20-settings-layers.md)) | глобальні `DefaultLimit` / `MaxLimit` |
+
+Схема поля з прикладу:
+
+```graphql
+enum SalesKeyField { DAY CUSTOMER CREATED }
+enum SalesValueField { AMOUNT }
+enum SalesTimeField { DAY CREATED }
+enum SalesAggregateFunction { COUNT SUM AVG }
+enum SalesGroupingMode { DEFAULT ROLLUP }
+enum SalesTimeUnit { DAY MONTH }
+
+type SalesAggregate {
+  keys: SalesAggregateKeys!
+  count: Long
+  sum: SalesSumFields!      # лише amount
+  avg: SalesAvgFields!
+}
+```
+
+```graphql
+{ salesAggregate { keys { day } count } }                    # типові ключі: GROUP BY "day"
+{ salesAggregate(groupBy: []) { count } }                    # порожній список — підсумки без групування
+{ salesAggregate(timeBuckets: [{ field: CREATED, unit: DAY }]) { count } }
+```
+
+```sql
+SELECT "day" AS "k_day", count(*) AS "count" FROM "orders" GROUP BY "day" LIMIT 50
+SELECT count(*) AS "count" FROM "orders" LIMIT 50
+SELECT date_trunc('day', "created" AT TIME ZONE 'Europe/Kyiv') AS "k_created", count(*) AS "count" FROM "orders" GROUP BY date_trunc('day', "created" AT TIME ZONE 'Europe/Kyiv') LIMIT 50
+```
+
+Те саме для поля, описаного в коді:
+
+```csharp
+descriptor.Field("report")
+    .UseAthenaAggregation<Order>(s =>
+    {
+        s.Name = "Report";
+        s.Functions = AthenaAggregateFunctions.Count | AthenaAggregateFunctions.Max;
+        s.GroupByFields = [nameof(Order.Region)];
+    })
+    .Resolve(async context => await context.AthenaAggregation<Order>("orders").ExecuteAsync(context.RequestAborted));
+```
+
+## Особливості й обмеження
+
+- **Що діє через схему, а що під час виконання.** Функції, колонки, режими `grouping` й одиниці часу звужують типи схеми — запит поза ними відхиляє валідація. `MaxGroupKeys`, `TimeZones`, `DefaultGroupBy` і `DefaultTimeZone` перевіряються й застосовуються під час виконання, до звернення до Athena.
+- **Назви типів.** Enum, що містить усі значення, зберігає загальну назву (`OrderField`, `AthenaAggregateFunction`, `AthenaGroupingMode`, `AthenaTimeUnit`); звужений отримує назву з префіксом поля й призначенням (`SalesKeyField`, `SalesValueField`, `SalesAggregateFunction`, `SalesGroupingMode`, `SalesTimeUnit`). Поле без налаштувань над сутністю з числовими колонками має ту саму схему, що й раніше; у сутності без них enum функцій тепер звужений до придатних (`NoteAggregateFunction` без `SUM`, `AVG`, `APPROX_PERCENTILE`).
+- **Два поля над однією сутністю.** Якщо вони дозволяють те саме, вони ділять типи. Якщо різне — одному з них потрібен `Name`, інакше схема не збирається з поясненням, який тип конфліктує.
+- Аргумент, у якому нема з чого вибирати, зникає: `grouping` — коли підсумки заборонені або нема ключів; `timeBuckets` — коли нема одиниць чи колонок дати й часу серед ключів; `groupBy` і поле `keys` — коли `GroupByFields` порожній; `having` — коли не лишилося жодної функції.
+- Функція, для якої серед `AggregateFields` нема придатної колонки (наприклад `Sum` без числових), зникає разом зі своїм полем і значенням enum.
+- `DefaultGroupBy` діє лише тоді, коли запит не назвав ні `groupBy`, ні `timeBuckets`. Типові ключі мають бути серед `GroupByFields` і не перевищувати `MaxGroupKeys`.
+- `DefaultTimeZone` до колонки дати (`DateOnly`) не застосовується. З `TimeZones` приймаються лише перелічені рядки буквально: `+02:00` і `Europe/Kyiv` — різні значення.
+- Помилка в налаштуваннях — невідома властивість, складна колонка (`array`, `map`, `row`) серед полів, невідомий часовий пояс, поле, якому не дозволено ні ключів, ні функцій — зупиняє побудову схеми з поясненням.
+- **Кого це не стосується.** Налаштування однакові для всіх користувачів поля. Доступ конкретного користувача до колонки вирішує `IAthenaColumnAuthorizer` ([SEC-04](SEC-04-column-authorization.md)); рішення для користувача щодо функцій і режимів — етап перехоплювача після аргументів клієнта (HC-17, ще не зроблено).
+- Кількість умов `having` обмежує `MaxPredicates` ([SEC-05](SEC-05-filter-complexity-limits.md)). Кількість елементів `order` не обмежується.
+- Узагальнені класи типів (`AthenaAggregateType<T>`, `AthenaFieldEnumType<T>`, `AthenaAggregateFieldsType<T, TFunction>` та інші) прибрано з публічного API: типи тепер будуються з налаштувань поля.
+
+## Пов'язані пункти
+
+- [AGG-02](AGG-02-client-shaped-aggregations.md) — Агрегації, якими керує GraphQL-запит
+- [AGG-03](AGG-03-percentiles-time-buckets-null-order.md) — Перцентилі, групування за часом, порядок `NULL`
+- [API-20](API-20-settings-layers.md) — Шари налаштувань: сутність, поле, запит
+- [SEC-04](SEC-04-column-authorization.md) — Авторизація колонок
+- [SEC-05](SEC-05-filter-complexity-limits.md) — Межі складності фільтра
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

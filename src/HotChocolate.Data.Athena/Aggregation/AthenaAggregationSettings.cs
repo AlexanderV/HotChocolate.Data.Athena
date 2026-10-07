@@ -1,0 +1,237 @@
+using HotChocolate.Data.Athena.Metadata;
+
+namespace HotChocolate.Data.Athena;
+
+/// <summary>The aggregate functions a client may use, see <see cref="AthenaAggregationSettings.Functions"/>.</summary>
+[Flags]
+public enum AthenaAggregateFunctions
+{
+    None = 0,
+    Count = 1,
+    CountDistinct = 2,
+    ApproxDistinct = 4,
+    Sum = 8,
+    Avg = 16,
+    Min = 32,
+    Max = 64,
+    ApproxPercentile = 128,
+    All = 255
+}
+
+/// <summary>The subtotals a client may ask for, see <see cref="AthenaAggregationSettings.Groupings"/>.</summary>
+[Flags]
+public enum AthenaGroupings
+{
+    None = 0,
+    Rollup = 1,
+    Cube = 2,
+    All = 3
+}
+
+/// <summary>The lengths of a time bucket a client may use, see <see cref="AthenaAggregationSettings.TimeUnits"/>.</summary>
+[Flags]
+public enum AthenaTimeUnits
+{
+    None = 0,
+    Minute = 1,
+    Hour = 2,
+    Day = 4,
+    Week = 8,
+    Month = 16,
+    Quarter = 32,
+    Year = 64,
+    All = 127
+}
+
+/// <summary>
+/// What a client may do with an aggregation field. Whatever is not allowed is not in the schema:
+/// the client sees the contract in the introspection and a request beyond it fails the validation.
+/// </summary>
+public sealed class AthenaAggregationSettings
+{
+    /// <summary>
+    /// The prefix of the generated types, the name of the entity when not set. Two fields over one entity
+    /// that allow different things need different names.
+    /// </summary>
+    public string? Name { get; set; }
+
+    /// <summary>The functions the client may compute, filter the groups by and sort by.</summary>
+    public AthenaAggregateFunctions Functions { get; set; } = AthenaAggregateFunctions.All;
+
+    /// <summary>The properties the client may group by; all scalar columns when <c>null</c>.</summary>
+    public string[]? GroupByFields { get; set; }
+
+    /// <summary>The properties the client may apply a function to; all scalar columns when <c>null</c>.</summary>
+    public string[]? AggregateFields { get; set; }
+
+    /// <summary>The subtotals the client may ask for with <c>grouping</c>.</summary>
+    public AthenaGroupings Groupings { get; set; } = AthenaGroupings.All;
+
+    /// <summary>The biggest number of keys, <c>groupBy</c> and <c>timeBuckets</c> together; not limited when 0.</summary>
+    public int MaxGroupKeys { get; set; }
+
+    /// <summary>
+    /// The keys of a request that names neither <c>groupBy</c> nor <c>timeBuckets</c>. An empty <c>groupBy</c>
+    /// still asks for the totals.
+    /// </summary>
+    public string[]? DefaultGroupBy { get; set; }
+
+    /// <summary>The lengths of a bucket of <c>timeBuckets</c>; <see cref="AthenaTimeUnits.None"/> removes the argument.</summary>
+    public AthenaTimeUnits TimeUnits { get; set; } = AthenaTimeUnits.All;
+
+    /// <summary>The time zones <c>timeBuckets</c> accepts; any known zone when <c>null</c>.</summary>
+    public string[]? TimeZones { get; set; }
+
+    /// <summary>The time zone of a bucket the client gave none for.</summary>
+    public string? DefaultTimeZone { get; set; }
+}
+
+/// <summary>
+/// <see cref="AthenaAggregationSettings"/> applied to an entity: the columns, functions and modes of one field.
+/// </summary>
+internal sealed class AthenaAggregationModel
+{
+    private static readonly AthenaAggregateFunction[] s_functions = Enum.GetValues<AthenaAggregateFunction>();
+
+    private AthenaAggregationModel(Type entityType, AthenaAggregationSettings settings)
+    {
+        EntityType = entityType;
+        Name = settings.Name ?? entityType.Name;
+
+        if (string.IsNullOrWhiteSpace(Name))
+        {
+            throw new ArgumentException("The name of an aggregation must not be empty.");
+        }
+
+        var columns = AthenaAggregateSchema.Columns(entityType).ToArray();
+
+        AllColumns = columns;
+        KeyColumns = Pick(columns, settings.GroupByFields, nameof(settings.GroupByFields));
+        ValueColumns = Pick(columns, settings.AggregateFields, nameof(settings.AggregateFields));
+        Functions = s_functions.Where(f => settings.Functions.HasFlag((AthenaAggregateFunctions)(1 << (int)f))).ToArray();
+        TimeUnits = Enum.GetValues<AthenaTimeUnit>().Where(u => settings.TimeUnits.HasFlag((AthenaTimeUnits)(1 << (int)u))).ToArray();
+        TimeColumns = TimeUnits.Length == 0 ? [] : KeyColumns.Where(AthenaAggregateSchema.IsTime).ToArray();
+
+        Groupings = KeyColumns.Length == 0
+            ? []
+            : new[] { AthenaGroupingMode.Rollup, AthenaGroupingMode.Cube }
+                .Where(m => settings.Groupings.HasFlag(m == AthenaGroupingMode.Rollup ? AthenaGroupings.Rollup : AthenaGroupings.Cube))
+                .Prepend(AthenaGroupingMode.Default)
+                .ToArray();
+
+        if (!HasFunctions && KeyColumns.Length == 0)
+        {
+            throw new ArgumentException("Neither a key nor a function is allowed, the field would have nothing to return.");
+        }
+
+        MaxGroupKeys = settings.MaxGroupKeys >= 0
+            ? settings.MaxGroupKeys
+            : throw new ArgumentException($"`{nameof(settings.MaxGroupKeys)}` must not be negative.");
+
+        DefaultKeys = Pick(KeyColumns, settings.DefaultGroupBy ?? [], nameof(settings.DefaultGroupBy));
+
+        if (MaxGroupKeys > 0 && DefaultKeys.Length > MaxGroupKeys)
+        {
+            throw new ArgumentException(
+                $"`{nameof(settings.DefaultGroupBy)}` has more keys than `{nameof(settings.MaxGroupKeys)}` allows.");
+        }
+
+        foreach (var zone in (settings.TimeZones ?? []).Append(settings.DefaultTimeZone).OfType<string>())
+        {
+            if (!AthenaTimeZone.IsKnown(zone))
+            {
+                throw new ArgumentException($"The time zone `{zone}` is not known.");
+            }
+        }
+
+        TimeZones = settings.TimeZones;
+        DefaultTimeZone = settings.DefaultTimeZone;
+
+        if (DefaultTimeZone is not null && TimeZones is not null && !TimeZones.Contains(DefaultTimeZone))
+        {
+            throw new ArgumentException(
+                $"`{nameof(settings.DefaultTimeZone)}` is not among `{nameof(settings.TimeZones)}`.");
+        }
+    }
+
+    public Type EntityType { get; }
+
+    /// <summary>The prefix of the generated types.</summary>
+    public string Name { get; }
+
+    public AthenaColumn[] AllColumns { get; }
+
+    public AthenaColumn[] KeyColumns { get; }
+
+    public AthenaColumn[] ValueColumns { get; }
+
+    /// <summary>The key columns <c>timeBuckets</c> can group by.</summary>
+    public AthenaColumn[] TimeColumns { get; }
+
+    public AthenaAggregateFunction[] Functions { get; }
+
+    public AthenaTimeUnit[] TimeUnits { get; }
+
+    /// <summary>The values of <c>grouping</c>; empty when there is nothing to group by.</summary>
+    public AthenaGroupingMode[] Groupings { get; }
+
+    public int MaxGroupKeys { get; }
+
+    public AthenaColumn[] DefaultKeys { get; }
+
+    public string[]? TimeZones { get; }
+
+    public string? DefaultTimeZone { get; }
+
+    /// <summary>The functions that have a field of their own with the columns they apply to.</summary>
+    public IEnumerable<AthenaAggregateFunction> ColumnFunctions
+        => Functions.Where(f => f != AthenaAggregateFunction.Count && Columns(f).Any());
+
+    /// <summary>Functions exist that <c>having</c> and <c>order</c> can name.</summary>
+    public bool HasFunctions => Functions.Contains(AthenaAggregateFunction.Count) || ColumnFunctions.Any();
+
+    public bool HasGrouping => Groupings.Length > 1;
+
+    public bool HasTimeBuckets => TimeColumns.Length > 0;
+
+    /// <summary>
+    /// Whatever shapes the generated types. Two fields whose types have the same name have to agree in it.
+    /// </summary>
+    public string Signature
+        => string.Join(
+            "|",
+            EntityType.FullName,
+            Names(KeyColumns),
+            Names(ValueColumns),
+            string.Join(",", Functions),
+            string.Join(",", TimeUnits),
+            string.Join(",", Groupings));
+
+    public static AthenaAggregationModel Create(Type entityType, AthenaAggregationSettings settings)
+        => new(entityType, settings);
+
+    /// <summary>The columns <paramref name="function"/> may be applied to.</summary>
+    public IEnumerable<AthenaColumn> Columns(AthenaAggregateFunction function)
+        => ValueColumns.Where(c => AthenaAggregateSchema.Supports(function, c));
+
+    private static AthenaColumn[] Pick(AthenaColumn[] columns, string[]? names, string setting)
+    {
+        if (names is null)
+        {
+            return columns;
+        }
+
+        foreach (var name in names)
+        {
+            if (columns.All(c => c.Property.Name != name))
+            {
+                throw new ArgumentException($"`{setting}` names `{name}`, which is not a column the aggregation can use.");
+            }
+        }
+
+        // The order of the entity, so that the same set always gives the same schema.
+        return columns.Where(c => names.Contains(c.Property.Name)).ToArray();
+    }
+
+    private static string Names(IEnumerable<AthenaColumn> columns) => string.Join(",", columns.Select(c => c.Property.Name));
+}
