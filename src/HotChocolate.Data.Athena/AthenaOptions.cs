@@ -27,6 +27,12 @@ public sealed class AthenaOptions
     public string? OutputLocation { get; set; }
 
     /// <summary>
+    /// Checks the workgroup when the host starts: its state, engine version, scan limit and result location.
+    /// Off by default, the gateway does not call Athena before the first query.
+    /// </summary>
+    public AthenaWorkGroupCheckOptions WorkGroupCheck { get; set; } = new();
+
+    /// <summary>
     /// The <c>LIMIT</c> that is applied when the GraphQL request does not ask for one.
     /// </summary>
     public int DefaultLimit { get; set; } = 100;

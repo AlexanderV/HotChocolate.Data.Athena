@@ -2,6 +2,7 @@ using Amazon.Athena;
 using HotChocolate.Data.Athena;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,8 @@ public static class AthenaServiceCollectionExtensions
         services.TryAddSingleton<IAthenaQueryRunner>(sp => new CachingAthenaQueryRunner(
             sp.GetRequiredService<AthenaQueryRunner>(),
             sp.GetRequiredService<IOptions<AthenaOptions>>()));
+        services.TryAddSingleton<AthenaWorkGroupChecker>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, AthenaStartupCheck>());
         services.TryAddScoped<AthenaRequestScope>();
         services.TryAddScoped<IAthenaQueryFactory, AthenaQueryFactory>();
 
