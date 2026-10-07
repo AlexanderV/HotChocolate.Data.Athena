@@ -4,6 +4,7 @@ public static class AthenaErrorCodes
 {
     public const string Busy = "ATHENA_BUSY";
     public const string ColumnForbidden = "ATHENA_COLUMN_FORBIDDEN";
+    public const string FilterTooComplex = "ATHENA_FILTER_TOO_COMPLEX";
     public const string InvalidCursor = "ATHENA_INVALID_CURSOR";
     public const string InvalidDistinct = "ATHENA_INVALID_DISTINCT";
     public const string InvalidValue = "ATHENA_INVALID_VALUE";

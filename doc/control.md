@@ -200,6 +200,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | `OutputLocation` | так | — | — | — (TEN-03) |
 | `DefaultLimit`, `MaxLimit` | так | — | — (API-20) | — (TEN-04) |
 | `MaxOffset` | так | — (API-20) | `.WithMaxOffset()` | — (TEN-04) |
+| Складність фільтра | `FilterLimits` | — (API-20) | `[AthenaFilterLimits]` | — (TEN-04) |
 | Перевірка партицій | `RequirePartitionFilter` | `[AthenaPartition]` | `.AllowFullScan()` | — (TEN-04) |
 | Бюджет сканування, ліміт запитів | так | — | — (COST-18) | — (TEN-04) |
 | Таймаут, опитування | так | — | — (API-20) | — |
@@ -262,6 +263,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | [SEC-02](features/SEC-02-server-predicates.md) серверні предикати | `.Where()`, `.WhereIn()` на поле | лише рівність та `IN` (SEC-09) |
 | [SEC-03](features/SEC-03-row-filters.md) фільтри рядків | на сутність, значення з сервісів запиту | ті самі оператори (SEC-09) |
 | [SEC-04](features/SEC-04-column-authorization.md) авторизація колонок | на колонку, вид використання й користувача | маскування замість відмови (SEC-10) |
+| [SEC-05](features/SEC-05-filter-complexity-limits.md) складність фільтра | `FilterLimits` глобально (умови, глибина, список `in`, довжина шаблону); `[AthenaFilterLimits]` на поле, зв'язок і агрегацію | на сутність і користувача (API-20, TEN-04); межі сортування й групування (AGG-21) |
 | [SEC-06](features/SEC-06-values-in-logs-and-traces.md) значення в журналах | `IncludeValuesInDiagnostics` — глобально | |
 | [SEC-07](features/SEC-07-authorization.md) авторизація | засоби Hot Chocolate і серверні предикати | |
 | [SEC-08](features/SEC-08-signed-cursors.md) підписані курсори | `CursorSigningKey` — глобально | шифрування вмісту (SEC-13) |
@@ -391,7 +393,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | Рівні серверного керування | API-20, HC-17, SRC-26, AGG-21, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
 | API Athena | API-04, API-06 – API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-06 – COST-11, COST-13, COST-15, COST-16, COST-19, COST-21 |
-| Безпека, орендарі | SEC-05, SEC-09 – SEC-16, TEN-01 – TEN-06 |
+| Безпека, орендарі | SEC-09 – SEC-16, TEN-01 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-09, GQL-21 – GQL-24, HC-01, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04 – PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-02, OBS-05 – OBS-11, DX-01 – DX-08 |

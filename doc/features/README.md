@@ -74,6 +74,7 @@
 | [SEC-02](SEC-02-server-predicates.md) | Серверні предикати | сервер |
 | [SEC-03](SEC-03-row-filters.md) | Глобальні фільтри рядків | сервер |
 | [SEC-04](SEC-04-column-authorization.md) | Авторизація колонок у фільтрах, сортуванні й групуванні | сервер |
+| [SEC-05](SEC-05-filter-complexity-limits.md) | Обмеження складності фільтра | сервер |
 | [SEC-06](SEC-06-values-in-logs-and-traces.md) | Значення в журналах і трасах | сервер |
 | [SEC-07](SEC-07-authorization.md) | Авторизація | сервер |
 | [SEC-08](SEC-08-signed-cursors.md) | Підписані курсори | сервер |

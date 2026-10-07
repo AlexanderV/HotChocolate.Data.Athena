@@ -44,6 +44,12 @@ public sealed class AthenaOptions
     public int? MaxOffset { get; set; } = 10_000;
 
     /// <summary>
+    /// The size of the <c>where</c> argument a client may send: conditions, nesting, lists and patterns.
+    /// <c>[AthenaFilterLimits]</c> replaces them for a field.
+    /// </summary>
+    public AthenaFilterLimits FilterLimits { get; set; } = new();
+
+    /// <summary>
     /// Rejects queries against entities with <see cref="AthenaPartitionAttribute"/> columns
     /// that do not restrict any of them.
     /// </summary>

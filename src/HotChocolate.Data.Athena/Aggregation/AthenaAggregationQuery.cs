@@ -123,6 +123,12 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             .SelectMany(condition => GetConditions(condition, byProperty, guard))
             .ToArray();
 
+        if (AthenaResolverContextExtensions.GetFilterLimits(context).MaxPredicates is { } maxPredicates
+            && having.Length > maxPredicates)
+        {
+            throw AthenaFilterLimits.TooComplex($"`having` has more than {maxPredicates} conditions.");
+        }
+
         var orderBy = (context.ArgumentValue<IReadOnlyList<AthenaAggregateOrder>?>("order") ?? [])
             .Select(order => GetOrder(order, byProperty, keys, guard))
             .ToArray();

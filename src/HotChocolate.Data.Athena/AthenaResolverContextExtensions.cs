@@ -180,6 +180,9 @@ public static class AthenaResolverContextExtensions
             AthenaQueryDefinition.Create(table, map),
             (query, interceptor) => interceptor.Apply(entityType, query, context.Services));
 
+    internal static AthenaFilterLimits GetFilterLimits(IResolverContext context)
+        => AthenaFilterLimits.For(context, context.Services.GetRequiredService<IOptions<AthenaOptions>>().Value);
+
     private static AthenaColumnGuard CreateGuard(IResolverContext context, Type entityType)
         => new(context.Services.GetService<IAthenaColumnAuthorizer>(), entityType);
 
@@ -293,7 +296,11 @@ public static class AthenaResolverContextExtensions
         // The filter is translated to SQL, the default middleware must not apply it again.
         filter.Handled(true);
 
-        var sql = new PrestoSqlContext { ColumnUsed = column => guard.Demand(column, AthenaColumnUsage.Filter) };
+        var sql = new PrestoSqlContext
+        {
+            ColumnUsed = column => guard.Demand(column, AthenaColumnUsage.Filter),
+            Limits = GetFilterLimits(context)
+        };
         var visitor = context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default;
         visitor.Visit(filter, map, sql);
 

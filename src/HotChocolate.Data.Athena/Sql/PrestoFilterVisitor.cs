@@ -12,13 +12,81 @@ public class PrestoFilterVisitor
 {
     public static readonly PrestoFilterVisitor Default = new();
 
+    private static readonly AthenaFilterLimits s_unlimited = new()
+    {
+        MaxPredicates = null,
+        MaxDepth = null,
+        MaxListSize = null,
+        MaxPatternLength = null
+    };
+
+    // What one filter has used up of its limits.
+    private sealed class Budget(AthenaFilterLimits limits)
+    {
+        private int _predicates;
+        private int _depth;
+
+        public void Enter()
+        {
+            if (++_depth > limits.MaxDepth)
+            {
+                throw AthenaFilterLimits.TooComplex(
+                    $"The filter is nested deeper than {limits.MaxDepth} level{(limits.MaxDepth == 1 ? "" : "s")} "
+                    + "of `and` / `or` / `some` / `all` / `none`.");
+            }
+        }
+
+        public void Leave() => _depth--;
+
+        public void Add(IFilterOperationInfo operation)
+        {
+            if (++_predicates > limits.MaxPredicates)
+            {
+                throw AthenaFilterLimits.TooComplex($"The filter has more than {limits.MaxPredicates} conditions.");
+            }
+
+            var value = (operation.Value as IFilterValue)?.Value;
+
+            if (value is string text)
+            {
+                if (IsPattern(operation.Field.Id) && text.Length > limits.MaxPatternLength)
+                {
+                    throw AthenaFilterLimits.TooComplex(
+                        $"The value of `{operation.Field.Name}` is {text.Length} characters long, "
+                        + $"at most {limits.MaxPatternLength} are allowed.");
+                }
+            }
+            else if (value is IEnumerable items && limits.MaxListSize is { } max)
+            {
+                var count = items is ICollection collection ? collection.Count : items.Cast<object?>().Count();
+
+                if (count > max)
+                {
+                    throw AthenaFilterLimits.TooComplex(
+                        $"The list of `{operation.Field.Name}` has {count} values, at most {max} are allowed.");
+                }
+            }
+        }
+
+        // These compare with a plain value. Everything else that takes text is a pattern, and a custom
+        // operator may do anything with its text.
+        private static bool IsPattern(int id)
+            => id is not (DefaultFilterOperations.Equals or DefaultFilterOperations.NotEquals
+                or DefaultFilterOperations.In or DefaultFilterOperations.NotIn or AthenaFilterOperations.IEquals);
+    }
+
     /// <summary>
     /// Appends the predicate of <paramref name="filter"/> to <paramref name="context"/>.
     /// Nothing is appended when the filter has no conditions.
     /// </summary>
     public void Visit(IFilterInfo filter, AthenaEntityMap map, PrestoSqlContext context)
     {
-        var predicates = VisitObject(filter, map, context.RestrictedColumns, columnUsed: context.ColumnUsed);
+        var predicates = VisitObject(
+            filter,
+            map,
+            context.RestrictedColumns,
+            new Budget(context.Limits ?? s_unlimited),
+            columnUsed: context.ColumnUsed);
 
         if (predicates.Count > 0)
         {
@@ -32,6 +100,7 @@ public class PrestoFilterVisitor
         IFilterInfo filter,
         AthenaEntityMap map,
         HashSet<string>? restricted,
+        Budget budget,
         string? prefix = null,
         int depth = 0,
         Action<AthenaColumn>? columnUsed = null)
@@ -58,7 +127,7 @@ public class PrestoFilterVisitor
             {
                 // A row: its fields are dereferenced.
                 var rowType = Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
-                predicates.AddRange(VisitObject(operations, AthenaEntityMap.For(rowType), null, expression, depth));
+                predicates.AddRange(VisitObject(operations, AthenaEntityMap.For(rowType), null, budget, expression, depth));
                 continue;
             }
 
@@ -66,10 +135,11 @@ public class PrestoFilterVisitor
             {
                 if (elementType is not null)
                 {
-                    predicates.Add(VisitListOperation(expression, elementType, operation, depth, column.IsFixedLength));
+                    predicates.Add(VisitListOperation(expression, elementType, operation, depth, column.IsFixedLength, budget));
                     continue;
                 }
 
+                budget.Add(operation);
                 predicates.Add(VisitOperation(
                     Operand(expression, operation, column.IsFixedLength),
                     Adapt(operation, column.Property.PropertyType)));
@@ -92,7 +162,7 @@ public class PrestoFilterVisitor
 
             var isAnd = operation.Field.Id == DefaultFilterOperations.And;
 
-            if (VisitCombinator(operation.Value, map, combinator, isAnd ? restricted : null, prefix, depth, columnUsed) is { } predicate)
+            if (VisitCombinator(operation.Value, map, combinator, isAnd ? restricted : null, budget, prefix, depth, columnUsed) is { } predicate)
             {
                 predicates.Add(predicate);
             }
@@ -107,10 +177,13 @@ public class PrestoFilterVisitor
         Type elementType,
         IFilterOperationInfo operation,
         int depth,
-        bool fixedLength)
+        bool fixedLength,
+        Budget budget)
     {
         if (operation.Field.Id == DefaultFilterOperations.Any)
         {
+            budget.Add(operation);
+
             return (operation.Value as IFilterValue)?.Value is false
                 ? $"cardinality({expression}) = 0"
                 : $"cardinality({expression}) > 0";
@@ -131,11 +204,19 @@ public class PrestoFilterVisitor
 
         var argument = depth switch { 0 => "x", 1 => "y", 2 => "z", _ => $"v{depth}" };
 
+        budget.Enter();
+
         var predicates = AthenaRowMapper.GetKind(elementType) == AthenaColumnKind.Scalar
             ? element.GetOperations()
-                .Select(o => VisitOperation(Operand(argument, o, fixedLength), Adapt(o, elementType)))
+                .Select(o =>
+                {
+                    budget.Add(o);
+                    return VisitOperation(Operand(argument, o, fixedLength), Adapt(o, elementType));
+                })
                 .ToList()
-            : VisitObject(element, AthenaEntityMap.For(elementType), null, argument, depth + 1);
+            : VisitObject(element, AthenaEntityMap.For(elementType), null, budget, argument, depth + 1);
+
+        budget.Leave();
 
         var body = predicates.Count == 0 ? "true" : string.Join(" AND ", predicates);
 
@@ -228,6 +309,7 @@ public class PrestoFilterVisitor
         AthenaEntityMap map,
         string combinator,
         HashSet<string>? restricted,
+        Budget budget,
         string? prefix,
         int depth,
         Action<AthenaColumn>? columnUsed)
@@ -237,11 +319,13 @@ public class PrestoFilterVisitor
             return null;
         }
 
+        budget.Enter();
+
         var operands = new List<string>();
 
         foreach (var item in items.OfType<IFilterInfo>())
         {
-            var predicates = VisitObject(item, map, restricted, prefix, depth, columnUsed);
+            var predicates = VisitObject(item, map, restricted, budget, prefix, depth, columnUsed);
 
             if (predicates.Count == 1)
             {
@@ -252,6 +336,8 @@ public class PrestoFilterVisitor
                 operands.Add($"({string.Join(" AND ", predicates)})");
             }
         }
+
+        budget.Leave();
 
         return operands.Count == 0 ? null : $"({string.Join(combinator, operands)})";
     }

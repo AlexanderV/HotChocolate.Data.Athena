@@ -19,6 +19,9 @@ public class PrestoSqlContext
     /// </summary>
     public Action<Metadata.AthenaColumn>? ColumnUsed { get; init; }
 
+    /// <summary>The size the filter may have, not limited when <c>null</c>.</summary>
+    public AthenaFilterLimits? Limits { get; init; }
+
     public bool IsEmpty => _queryBuilder.Length == 0;
 
     public PrestoSqlContext Append(string text)
