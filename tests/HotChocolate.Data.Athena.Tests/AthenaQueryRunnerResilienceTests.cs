@@ -308,6 +308,7 @@ public class AthenaQueryRunnerResilienceTests
             await WaitUntilAsync(() => _starts.Count > 0);
 
             using var start = new ManualResetEventSlim();
+            var entered = 0;
             var burst = Enumerable.Range(0, 64)
                 .Select(_ => Task.Run(async () =>
                 {
@@ -315,7 +316,9 @@ public class AthenaQueryRunnerResilienceTests
 
                     try
                     {
-                        await runner.ExecuteAsync("SELECT 1", caller.Token);
+                        var query = runner.ExecuteAsync("SELECT 1", caller.Token);
+                        Interlocked.Increment(ref entered);
+                        await query;
                         return false;
                     }
                     catch (GraphQLException)
@@ -332,6 +335,10 @@ public class AthenaQueryRunnerResilienceTests
                 .ToArray();
 
             start.Set();
+
+            // On a busy machine the thread pool starts the callers slowly; one that only starts after the
+            // cancellation would be counted as if it had waited in the queue.
+            await WaitUntilAsync(() => Volatile.Read(ref entered) == 64);
             await Task.Delay(50);
             caller.Cancel();
 

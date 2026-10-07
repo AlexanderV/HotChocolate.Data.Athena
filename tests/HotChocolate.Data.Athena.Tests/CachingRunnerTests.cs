@@ -101,7 +101,8 @@ public class CachingRunnerTests
     [Fact]
     public async Task Results_are_cached_for_the_configured_time()
     {
-        _options.CacheDuration = TimeSpan.FromMilliseconds(150);
+        // Long enough for the two calls to follow each other on a busy machine.
+        _options.CacheDuration = TimeSpan.FromMilliseconds(600);
         var runner = CreateRunner();
         _inner.Release();
 
@@ -112,7 +113,7 @@ public class CachingRunnerTests
         Assert.False(first.FromCache);
         Assert.True(second.FromCache);
 
-        await Task.Delay(250);
+        await Task.Delay(800);
         await runner.ExecuteAsync("SELECT 1");
 
         Assert.Equal(2, _inner.Calls);
