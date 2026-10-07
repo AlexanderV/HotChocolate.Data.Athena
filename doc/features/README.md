@@ -174,6 +174,7 @@
 | [BUG-27](BUG-27-synchronous-dispose.md) | Зупинка запитів при синхронному звільненні | бібліотека |
 | [BUG-28](BUG-28-relation-key-types.md) | Ключі зв'язку різних типів | сервер |
 | [BUG-29](BUG-29-strict-queue-limit.md) | Сувора межа черги | сервер |
+| [BUG-30](BUG-30-cursor-paging-over-nan.md) | Курсорна пагінація за колонкою з `NaN` | сервер |
 
 ## Як додати сторінку
 

@@ -9,6 +9,12 @@ namespace HotChocolate.Data.Athena.Sql;
 /// </summary>
 public static class AthenaCursor
 {
+    // JSON has no NaN and no infinity, they are written as strings.
+    private static readonly JsonSerializerOptions s_jsonOptions = new()
+    {
+        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals
+    };
+
     /// <param name="row">The entity the cursor points at.</param>
     /// <param name="orderBy">The sort order, its columns are stored in the cursor.</param>
     /// <param name="signingKey">Signs the cursor when set.</param>
@@ -20,7 +26,7 @@ public static class AthenaCursor
         string binding = "")
     {
         var values = orderBy.Select(o => o.Column.Property.GetValue(row)).ToArray();
-        var payload = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(values));
+        var payload = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(values, s_jsonOptions));
 
         return signingKey is null ? payload : $"{payload}.{Sign(payload, signingKey, binding)}";
     }
@@ -58,7 +64,7 @@ public static class AthenaCursor
             }
 
             return elements
-                .Select((element, i) => element.Deserialize(orderBy[i].Column.Property.PropertyType))
+                .Select((element, i) => element.Deserialize(orderBy[i].Column.Property.PropertyType, s_jsonOptions))
                 .ToArray();
         }
         catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException)
@@ -78,6 +84,10 @@ public static class AthenaCursor
     /// or precede it when <paramref name="backward"/> is set:
     /// <c>(k1 > v1) OR (k1 = v1 AND k2 > v2) OR ...</c>
     /// </summary>
+    /// <remarks>
+    /// The order of the engine is: numbers, <c>NaN</c>, <c>NULL</c>; descending: <c>NaN</c>, numbers, <c>NULL</c>.
+    /// A backward page is sorted by <see cref="AthenaSortItem.Reverse"/>, the exact reverse of that.
+    /// </remarks>
     public static string CreatePredicate(
         IReadOnlyList<AthenaSortItem> orderBy,
         IReadOnlyList<object?> values,
@@ -89,32 +99,55 @@ public static class AthenaCursor
 
         for (var i = 0; i < orderBy.Count; i++)
         {
-            var (column, descending) = orderBy[i];
+            var item = orderBy[i];
+            var key = item.KeySql;
             var value = values[i];
+            var isNan = item.MayBeNan && value is double.NaN or float.NaN;
 
             // Athena sorts NULL last in both directions: nothing follows a NULL but other NULLs,
             // every non-NULL value precedes it.
-            string? comparison;
-            var isComposite = false;
+            var alternatives = new List<string>();
 
             if (value is null)
             {
-                comparison = backward && column.IsNullable ? $"{column.Sql} IS NOT NULL" : null;
+                if (backward && item.IsNullable)
+                {
+                    alternatives.Add($"{key} IS NOT NULL");
+                }
             }
             else
             {
-                var greater = descending == backward;
-                comparison = $"{column.Sql} {(greater ? ">" : "<")} {PrestoSqlFormatter.FormatValue(value)}";
+                var greater = item.Descending == backward;
 
-                if (!backward && column.IsNullable)
+                // NaN is the greatest value, and no comparison is true for it.
+                if (isNan)
                 {
-                    comparison += $" OR {column.Sql} IS NULL";
-                    isComposite = true;
+                    if (!greater)
+                    {
+                        alternatives.Add($"NOT is_nan({key})");
+                    }
+                }
+                else
+                {
+                    alternatives.Add($"{key} {(greater ? ">" : "<")} {PrestoSqlFormatter.FormatValue(value)}");
+
+                    if (greater && item.MayBeNan)
+                    {
+                        alternatives.Add($"is_nan({key})");
+                    }
+                }
+
+                if (!backward && item.IsNullable)
+                {
+                    alternatives.Add($"{key} IS NULL");
                 }
             }
 
-            if (comparison is not null)
+            if (alternatives.Count > 0)
             {
+                var comparison = string.Join(" OR ", alternatives);
+                var isComposite = alternatives.Count > 1;
+
                 if (equalities.Count > 0)
                 {
                     comparison = $"{string.Join(" AND ", equalities)} AND {(isComposite ? $"({comparison})" : comparison)}";
@@ -125,8 +158,10 @@ public static class AthenaCursor
             }
 
             equalities.Add(value is null
-                ? $"{column.Sql} IS NULL"
-                : $"{column.Sql} = {PrestoSqlFormatter.FormatValue(value)}");
+                ? $"{key} IS NULL"
+                : isNan
+                    ? $"is_nan({key})"
+                    : $"{key} = {PrestoSqlFormatter.FormatValue(value)}");
         }
 
         return branches.Count switch

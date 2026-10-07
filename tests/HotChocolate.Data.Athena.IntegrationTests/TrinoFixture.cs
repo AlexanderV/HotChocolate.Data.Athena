@@ -102,6 +102,15 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('s-3', NULL, NULL, NULL)
             """);
 
+        // Every kind of value a double sorts by, each tie twice.
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.readings (id varchar, value double)");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.readings VALUES
+            ('r-1', 1.5e0), ('r-2', nan()), ('r-3', -infinity()), ('r-4', infinity()),
+            ('r-5', NULL), ('r-6', nan()), ('r-7', NULL), ('r-8', 1.5e0)
+            """);
+
         // A table and a schema with dots in their names.
         await Runner.ExecuteAsync("""CREATE SCHEMA memory."dotted.schema" """);
         await Runner.ExecuteAsync("""CREATE TABLE memory."dotted.schema"."daily.sales" AS SELECT 's-1' AS id, 'acme' AS customer""");

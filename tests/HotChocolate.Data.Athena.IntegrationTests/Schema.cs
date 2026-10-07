@@ -128,6 +128,17 @@ public class Query
     public IExecutable<Shape> GetShapes(IResolverContext context)
         => context.AthenaQuery<Shape>("memory.default.shapes");
 
+    [UsePaging]
+    [UseFiltering]
+    [UseSorting]
+    public Task<Connection<Reading>> GetReadings(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<Reading>("memory.default.readings").ToConnectionAsync(context, r => r.Id, ct);
+
+    [UsePaging]
+    [UseSorting]
+    public Task<Connection<Reading>> GetDistinctReadings(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<Reading>("memory.default.readings").Distinct().ToConnectionAsync(context, r => r.Id, ct);
+
     public IExecutable<Sale> GetSales(IResolverContext context)
         => context.AthenaQuery<Sale>(new AthenaTable("daily.sales", "dotted.schema", "memory"));
 
@@ -285,6 +296,17 @@ public class Price
     public decimal UnitPrice { get; set; }
 
     public string? Currency { get; set; }
+}
+
+public class Reading
+{
+    public string Id { get; set; } = string.Empty;
+
+    public double? Value { get; set; }
+
+    // Float cannot carry NaN, the text can.
+    [AthenaRequires(nameof(Value))]
+    public string GetLabel() => Value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null";
 }
 
 public class Sale

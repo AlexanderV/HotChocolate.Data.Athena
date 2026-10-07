@@ -208,8 +208,58 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
     /// <summary>Puts <c>NULL</c> first. Athena puts it last in both directions by default.</summary>
     public bool NullsFirst { get; init; }
 
+    /// <summary>
+    /// Sorts <c>NaN</c> and infinity as <c>NULL</c>. Set for keyset pages over a column whose non-finite
+    /// values are read as <c>null</c>: the cursor is built from the values that were read.
+    /// </summary>
+    public bool NonFiniteAsNull { get; init; }
+
+    /// <summary>The expression the rows are sorted by.</summary>
+    public string KeySql => NonFiniteAsNull ? $"IF(is_finite({Column.Sql}), {Column.Sql})" : Column.Sql;
+
+    /// <summary>The select item whose value equals <see cref="KeySql"/>.</summary>
+    public string SelectSql => NonFiniteAsNull ? $"{KeySql} AS {Column.Alias}" : Column.SelectSql;
+
+    /// <summary>
+    /// The query is <c>SELECT DISTINCT</c>: whatever the rows are sorted by has to be a select item,
+    /// see <see cref="SelectSql"/> and <see cref="NullRankSelectSql"/>.
+    /// </summary>
+    public bool IsDistinct { get; init; }
+
+    public bool IsNullable => Column.IsNullable || NonFiniteAsNull;
+
+    /// <summary>The key may be <c>NaN</c>, which the engine sorts after every number and compares to nothing.</summary>
+    public bool MayBeNan
+        => !NonFiniteAsNull
+            && (Nullable.GetUnderlyingType(Column.Property.PropertyType) ?? Column.Property.PropertyType) is var type
+            && (type == typeof(double) || type == typeof(float));
+
+    // With NULLS FIRST the engine moves NaN to the other end of the numbers (Trino 435), which is not the
+    // reverse of the default order. NULL is ranked by an expression of its own instead.
+    private bool HasNullRank => NullsFirst && IsNullable && MayBeNan;
+
+    /// <summary>The select item a distinct query needs to sort <c>NULL</c> first, or <c>null</c>.</summary>
+    public string? NullRankSelectSql => IsDistinct && HasNullRank ? $"{KeySql} IS NULL AS {NullRankAlias}" : null;
+
+    private string NullRankAlias => PrestoSqlFormatter.QuoteIdentifier(Column.Name + "$null");
+
     public string Sql
-        => $"{Column.Sql} {(Descending ? "DESC" : "ASC")}{(NullsFirst && Column.IsNullable ? " NULLS FIRST" : "")}";
+    {
+        get
+        {
+            var direction = Descending ? "DESC" : "ASC";
+
+            if (HasNullRank)
+            {
+                return $"{(IsDistinct ? NullRankAlias : $"{KeySql} IS NULL")} DESC, {KeySql} {direction}";
+            }
+
+            // Inside of ORDER BY the name of the column means the select item that replaced it.
+            var key = IsDistinct && NonFiniteAsNull ? Column.Alias : KeySql;
+
+            return $"{key} {direction}{(NullsFirst && IsNullable ? " NULLS FIRST" : "")}";
+        }
+    }
 
     /// <summary>The item that sorts the same rows in the opposite order.</summary>
     public AthenaSortItem Reverse() => this with { Descending = !Descending, NullsFirst = !NullsFirst };

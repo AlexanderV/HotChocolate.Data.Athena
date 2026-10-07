@@ -180,7 +180,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 + "columns it reads are not declared, so the rows cannot be compared by the selected fields.");
         }
 
-        if (query.OrderBy.FirstOrDefault(o => !query.Columns.Contains(o.Column.SelectSql)) is { } item)
+        if (query.OrderBy.FirstOrDefault(o => !query.Columns.Contains(o.SelectSql)) is { } item)
         {
             throw InvalidDistinct(
                 $"With `distinct` the rows can only be sorted by selected fields: select `{item.Column.Property.Name}` "
@@ -356,22 +356,31 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
         IReadOnlyList<AthenaSortItem> orderBy =
         [
-            .. _query.OrderBy,
+            .. _query.OrderBy.Select(ToCursorKey),
             .. keyColumns
                 .Where(column => _query.OrderBy.All(o => o.Column != column))
-                .Select(column => new AthenaSortItem(column, Descending: false))
+                .Select(column => ToCursorKey(new AthenaSortItem(column, Descending: false)))
         ];
 
         // A signed cursor is only valid for the sort order and the filter it was created for.
         var signingKey = _options.CursorSigningKey;
         var binding = string.Join('|', orderBy.Select(o => o.Sql).Concat(_query.Predicates));
 
+        // A backward page is read from its end and turned around afterwards.
+        IReadOnlyList<AthenaSortItem> pageOrder = backward ? [.. orderBy.Select(o => o.Reverse())] : orderBy;
+
         var page = _query with
         {
             // The cursor is built from the sort columns, they have to be read.
-            Columns = [.. _query.Columns.Union(orderBy.Select(o => o.Column.SelectSql))],
-            // A backward page is read from its end and turned around afterwards.
-            OrderBy = backward ? [.. orderBy.Select(o => o.Reverse())] : orderBy,
+            // Distinct rows have to be distinct in what is read, and the engine wants their sort keys selected.
+            Columns =
+            [
+                .. _query.Columns
+                    .Union(orderBy.Select(o => o.Column.SelectSql))
+                    .Select(c => _query.IsDistinct && orderBy.FirstOrDefault(o => o.Column.SelectSql == c) is { } key ? key.SelectSql : c),
+                .. pageOrder.Select(o => o.NullRankSelectSql).OfType<string>()
+            ],
+            OrderBy = pageOrder,
             Skip = null,
             Take = size + 1
         };
@@ -410,6 +419,32 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             edges.LastOrDefault()?.Cursor);
 
         return new Connection<T>(edges, pageInfo, countTask.Result);
+    }
+
+    // The cursor holds the values the rows were read with, so the rows are sorted by the same values.
+    private AthenaSortItem ToCursorKey(AthenaSortItem item)
+    {
+        item = item with { IsDistinct = _query.IsDistinct };
+
+        if (!item.MayBeNan
+            || (item.Column.NonFiniteNumberHandling ?? _options.NonFiniteNumberHandling) != AthenaNonFiniteHandling.UseNull)
+        {
+            return item;
+        }
+
+        if (!item.Column.IsNullable
+            && (item.Column.NullHandling ?? _options.NullHandling) == AthenaNullHandling.UseDefault)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage(
+                    $"Pages cannot be ordered by `{item.Column.Property.Name}`: NaN and infinity in it are replaced "
+                    + "with the default value of the property, which the order of the rows does not follow. "
+                    + "Make the property nullable or order by another field.")
+                .SetCode(AthenaErrorCodes.InvalidCursor)
+                .Build());
+        }
+
+        return item with { NonFiniteAsNull = true };
     }
 
     private AthenaColumn[] GetDistinctKey()
