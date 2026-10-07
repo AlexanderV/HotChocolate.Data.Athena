@@ -38,6 +38,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
     internal AthenaOptions Options => _options;
 
+    /// <summary>The columns the current user sees masked, see <see cref="AthenaQueryDefinition.MaskedColumns"/>.</summary>
+    internal IReadOnlyDictionary<string, AthenaColumn> MaskedColumns => _query.MaskedColumns;
+
     /// <summary>
     /// Skips the first <paramref name="count"/> rows. <c>null</c> keeps the current value.
     /// </summary>
@@ -481,6 +484,15 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         // Distinct rows are identified by all their columns; the key would make every row unique again.
         var keyColumns = _query.IsDistinct ? GetDistinctKey() : [AthenaEntityMap.For<T>().GetColumn(key)];
 
+        if (keyColumns.FirstOrDefault(column => !column.IsMasked && _query.MaskedColumns.ContainsKey(column.Name)) is { } maskedKey)
+        {
+            // The pages continue after the key of the last row, and the client must not get the real one.
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"The pages cannot be read: `{maskedKey.Property.Name}`, the key they are ordered by, is masked.")
+                .SetCode(AthenaErrorCodes.ColumnForbidden)
+                .Build());
+        }
+
         IReadOnlyList<AthenaSortItem> orderBy =
         [
             .. _query.OrderBy.Select(ToCursorKey),
@@ -727,7 +739,10 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
     private AthenaColumn[] GetDistinctKey()
     {
-        var selected = AthenaEntityMap.For<T>().Columns.Where(c => _query.Columns.Contains(c.SelectSql)).ToArray();
+        var selected = AthenaEntityMap.For<T>().Columns
+            .Select(c => _query.MaskedColumns.GetValueOrDefault(c.Name) ?? c)
+            .Where(c => _query.Columns.Contains(c.SelectSql))
+            .ToArray();
 
         if (selected.FirstOrDefault(c => c.Kind != AthenaColumnKind.Scalar) is { } complex)
         {

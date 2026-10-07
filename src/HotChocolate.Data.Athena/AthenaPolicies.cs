@@ -86,10 +86,55 @@ public interface IAthenaColumnAuthorizer
 /// <summary>
 /// Checks the columns of one entity against the registered <see cref="IAthenaColumnAuthorizer"/>.
 /// </summary>
-internal sealed class AthenaColumnGuard(IAthenaColumnAuthorizer? authorizer, Type entityType)
+internal sealed class AthenaColumnGuard(
+    IAthenaColumnAuthorizer? authorizer,
+    Type entityType,
+    IEnumerable<IAthenaColumnMasker>? maskers = null)
 {
+    private readonly IAthenaColumnMasker[] _maskers = maskers?.ToArray() ?? [];
+    private readonly Dictionary<string, AthenaColumn> _masked = new(StringComparer.Ordinal);
+
     public bool IsAllowed(AthenaColumn column, AthenaColumnUsage usage)
         => authorizer is null || authorizer.IsAllowed(entityType, column.Property, usage);
+
+    /// <summary>The columns the current user sees masked, by the name of the column.</summary>
+    public IReadOnlyDictionary<string, AthenaColumn> Masked => _masked;
+
+    /// <summary>Returns <paramref name="column"/> as the current user sees it: masked or as it is.</summary>
+    public AthenaColumn Mask(AthenaColumn column)
+    {
+        if (_maskers.Length == 0 || column.IsMasked)
+        {
+            return column;
+        }
+
+        if (_masked.TryGetValue(column.Name, out var masked))
+        {
+            return masked;
+        }
+
+        // The first masker that has a mask for the column decides.
+        var mask = _maskers.Select(m => m.GetMask(entityType, column.Property)).FirstOrDefault(m => m is not null);
+
+        if (mask is null)
+        {
+            return column;
+        }
+
+        _masked.Add(column.Name, masked = mask.Apply(column));
+        return masked;
+    }
+
+    /// <summary>Checks all columns of the entity, so that <see cref="Masked"/> is complete.</summary>
+    public AthenaColumnGuard MaskAll(AthenaEntityMap map)
+    {
+        foreach (var column in map.Columns)
+        {
+            Mask(column);
+        }
+
+        return this;
+    }
 
     /// <exception cref="GraphQLException">The column must not be used.</exception>
     public void Demand(AthenaColumn column, AthenaColumnUsage usage)

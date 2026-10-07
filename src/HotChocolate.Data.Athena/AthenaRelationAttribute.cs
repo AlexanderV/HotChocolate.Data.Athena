@@ -214,7 +214,18 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
 
     private RelationLoader CreateLoader(IResolverContext context)
     {
-        var query = context.AthenaQuery<TChild>(_relation.Table).Include(_childKey);
+        var query = context.AthenaQuery<TChild>(_relation.Table);
+
+        // The rows are matched to their parents by the real key, which the client could then read from them.
+        if (new[] { _childKey, _childPartition }.FirstOrDefault(c => c is not null && query.MaskedColumns.ContainsKey(c.Name)) is { } masked)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"The field `{context.Selection.Field.Name}` cannot be read: `{masked.Property.Name}`, which it is loaded by, is masked.")
+                .SetCode(AthenaErrorCodes.ColumnForbidden)
+                .Build());
+        }
+
+        query = query.Include(_childKey);
 
         if (_childPartition is not null)
         {

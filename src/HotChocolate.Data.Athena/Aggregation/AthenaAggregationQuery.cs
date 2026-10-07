@@ -97,7 +97,8 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         AthenaColumnGuard guard,
         AthenaOptions options)
     {
-        var columns = AthenaAggregateSchema.Columns(typeof(T)).ToArray();
+        // A masked column is grouped and aggregated by its masked value.
+        var columns = AthenaAggregateSchema.Columns(typeof(T)).Select(guard.Mask).ToArray();
         var byProperty = columns.ToDictionary(c => c.Property.Name);
         var byField = columns.ToDictionary(AthenaAggregateSchema.FieldName);
 

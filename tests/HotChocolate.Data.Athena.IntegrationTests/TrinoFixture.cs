@@ -232,9 +232,15 @@ public sealed class TrinoFixture : IAsyncLifetime
 
     public async Task DisposeAsync() => await _container.DisposeAsync();
 
-    public async Task<JsonElement> ExecuteAsync(string query, Action<AthenaOptions>? configure = null)
+    public async Task<JsonElement> ExecuteAsync(
+        string query,
+        Action<AthenaOptions>? configure = null,
+        Action<IServiceCollection>? configureServices = null)
     {
-        var executor = await new ServiceCollection()
+        var services = new ServiceCollection();
+        configureServices?.Invoke(services);
+
+        var executor = await services
             .AddSingleton<IAthenaQueryRunner>(Runner)
             .AddAthenaGateway(configure)
             .AddGraphQLServer()

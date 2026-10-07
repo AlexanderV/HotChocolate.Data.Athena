@@ -39,6 +39,7 @@ builder.Services.AddScoped<IAthenaColumnAuthorizer, SalaryAuthorizer>();
 ## Пов'язані пункти
 
 - [SEC-17](SEC-17-column-authorization-in-factory-queries.md) — Авторизація колонок у запитах фабрики
+- [SEC-10](SEC-10-column-masking.md) — Маскування колонок: показати поле без справжнього значення замість відмови
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 
 ---

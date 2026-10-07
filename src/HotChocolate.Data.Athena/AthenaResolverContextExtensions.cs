@@ -29,7 +29,7 @@ public static class AthenaResolverContextExtensions
     {
         var map = AthenaEntityMap.For<T>();
         var guard = CreateGuard(context, typeof(T));
-        var columns = GetSelectedColumns(context, map, typeof(T), out var undeclaredField);
+        var columns = GetSelectedColumns(context, map, typeof(T), guard, out var undeclaredField);
 
         if (columns is null)
         {
@@ -61,9 +61,10 @@ public static class AthenaResolverContextExtensions
         var options = GetOptions(context, typeof(T));
         var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options) with
         {
-            Columns = columns.Select(c => c.SelectSql).ToArray(),
+            Columns = columns.Select(c => guard.Mask(c).SelectSql).ToArray(),
             OrderBy = GetOrderBy(context, map, guard),
-            UndeclaredField = undeclaredField
+            UndeclaredField = undeclaredField,
+            MaskedColumns = guard.MaskAll(map).Masked
         };
 
         return ApplyArguments(context, CreateExecutable<T>(context, query, options));
@@ -156,7 +157,7 @@ public static class AthenaResolverContextExtensions
         configure(builder);
 
         var orderBy = GetOrderBy(context, resultMap);
-        var selected = GetSelectedColumns(context, resultMap, typeof(TResult), out _);
+        var selected = GetSelectedColumns(context, resultMap, typeof(TResult), null, out _);
 
         // Aggregates nobody asked for are not computed, they would only add scanned columns.
         var items = builder.Items
@@ -196,7 +197,10 @@ public static class AthenaResolverContextExtensions
         => AthenaSettings.Resolve(context.Services.GetRequiredService<IOptions<AthenaOptions>>().Value, entityType, context);
 
     private static AthenaColumnGuard CreateGuard(IResolverContext context, Type entityType)
-        => new(context.Services.GetService<IAthenaColumnAuthorizer>(), entityType);
+        => new(
+            context.Services.GetService<IAthenaColumnAuthorizer>(),
+            entityType,
+            context.Services.GetServices<IAthenaColumnMasker>());
 
     private static AthenaPrestoExecutable<T> CreateExecutable<T>(
         IResolverContext context,
@@ -227,6 +231,7 @@ public static class AthenaResolverContextExtensions
         IResolverContext context,
         AthenaEntityMap map,
         Type entityType,
+        AthenaColumnGuard? guard,
         out string? undeclaredField)
     {
         var columns = new List<AthenaColumn>();
@@ -243,12 +248,12 @@ public static class AthenaResolverContextExtensions
                 && map.Columns.FirstOrDefault(c => c.Property.Name == relation.ParentKey) is { } parentKey)
             {
                 // The related rows are loaded by the key of this row, and from its partition when the relation says so.
-                columns.Add(parentKey);
+                columns.Add(Unmasked(parentKey, guard, selectedField.Field.Name));
 
                 if (relation.ParentPartition is { } partition
                     && map.Columns.FirstOrDefault(c => c.Property.Name == partition) is { } parentPartition)
                 {
-                    columns.Add(parentPartition);
+                    columns.Add(Unmasked(parentPartition, guard, selectedField.Field.Name));
                 }
             }
             else if (selectedField.Field is ObjectField resolverField
@@ -275,6 +280,16 @@ public static class AthenaResolverContextExtensions
 
         return columns.Distinct().ToArray();
     }
+
+    // The key of a relation is read to find the related rows: with a masked key they would not be found,
+    // and with the real key the client could read it from the same object.
+    private static AthenaColumn Unmasked(AthenaColumn key, AthenaColumnGuard? guard, string field)
+        => guard is null || !guard.Mask(key).IsMasked
+            ? key
+            : throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"The field `{field}` cannot be read: `{key.Property.Name}`, which it is loaded by, is masked.")
+                .SetCode(AthenaErrorCodes.ColumnForbidden)
+                .Build());
 
     // The entity is selected directly or below the wrappers of a paging type: items, nodes, edges { node }.
     private static IEnumerable<ISelectedField> GetEntityFields(ISelectedField parent, Type entityType, int depth)
@@ -320,6 +335,7 @@ public static class AthenaResolverContextExtensions
         var sql = new PrestoSqlContext
         {
             ColumnUsed = column => guard.Demand(column, AthenaColumnUsage.Filter),
+            ColumnMapper = guard.Mask,
             Limits = AthenaFilterLimits.For(context, options)
         };
         var visitor = context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default;
@@ -353,7 +369,7 @@ public static class AthenaResolverContextExtensions
             }
 
             guard?.Demand(column, AthenaColumnUsage.Sort);
-            items.Add(new AthenaSortItem(column, direction.Value == "DESC"));
+            items.Add(new AthenaSortItem(guard?.Mask(column) ?? column, direction.Value == "DESC"));
         }
 
         return items;

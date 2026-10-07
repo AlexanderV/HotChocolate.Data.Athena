@@ -23,12 +23,13 @@ internal sealed class AthenaQueryFactory(
     IServiceProvider services,
     IEnumerable<IAthenaQueryInterceptor> interceptors,
     AthenaRequestScope? scope = null,
-    IAthenaColumnAuthorizer? authorizer = null) : IAthenaQueryFactory
+    IAthenaColumnAuthorizer? authorizer = null,
+    IEnumerable<IAthenaColumnMasker>? maskers = null) : IAthenaQueryFactory
 {
     public AthenaPrestoExecutable<T> Query<T>(AthenaTable table) where T : class, new()
     {
         var map = AthenaEntityMap.For<T>();
-        var guard = new AthenaColumnGuard(authorizer, typeof(T));
+        var guard = new AthenaColumnGuard(authorizer, typeof(T), maskers);
 
         // The same rule as for a field whose resolver needs the entity: what the user may not read is left out.
         var columns = map.Columns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)).ToArray();
@@ -46,7 +47,11 @@ internal sealed class AthenaQueryFactory(
             // Outside of a resolver there is no field: the settings of the entity apply.
             AthenaSettings.Resolve(options.Value, typeof(T)),
             interceptors.Aggregate(
-                AthenaQueryDefinition.Create(table, map) with { Columns = columns.Select(c => c.SelectSql).ToArray() },
+                AthenaQueryDefinition.Create(table, map) with
+                {
+                    Columns = columns.Select(c => guard.Mask(c).SelectSql).ToArray(),
+                    MaskedColumns = guard.Masked
+                },
                 (query, interceptor) => interceptor.Apply(typeof(T), query, services)),
             scope);
     }

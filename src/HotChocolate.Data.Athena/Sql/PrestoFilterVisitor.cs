@@ -86,7 +86,11 @@ public class PrestoFilterVisitor
             map,
             new Restrictions(context.RestrictedColumns, context.EqualityColumns, context.RangeBounds),
             new Budget(context.Limits ?? s_unlimited),
-            columnUsed: context.ColumnUsed);
+            columnUsed: column =>
+            {
+                context.ColumnUsed?.Invoke(column);
+                return context.ColumnMapper?.Invoke(column) ?? column;
+            });
 
         if (predicates.Count > 0)
         {
@@ -103,7 +107,7 @@ public class PrestoFilterVisitor
         Budget budget,
         string? prefix = null,
         int depth = 0,
-        Action<AthenaColumn>? columnUsed = null)
+        Func<AthenaColumn, AthenaColumn>? columnUsed = null)
     {
         var predicates = new List<string>();
 
@@ -118,7 +122,8 @@ public class PrestoFilterVisitor
                 ?? throw new GraphQLException($"The field `{field.Field.Name}` is not mapped to an Athena column.");
 
             // Nested fields belong to their root column, which was reported on the way down.
-            columnUsed?.Invoke(column);
+            // The caller may hand back another form of the column: the masked one.
+            column = columnUsed?.Invoke(column) ?? column;
 
             var expression = prefix is null ? column.Sql : map.FieldSql(prefix, column);
             var elementType = GetElementType(column.Property.PropertyType);
@@ -149,7 +154,8 @@ public class PrestoFilterVisitor
 
                 predicates.Add(stored ?? VisitOperation(Operand(expression, operation, column.IsFixedLength), adapted));
 
-                if (prefix is null && (column.Encoding is null || stored is not null) && IsNarrowing(operation))
+                // A masked value is computed from the column: comparing it prunes nothing.
+                if (prefix is null && !column.IsMasked && (column.Encoding is null || stored is not null) && IsNarrowing(operation))
                 {
                     restricted?.Columns.Add(column.Name);
 
@@ -387,7 +393,7 @@ public class PrestoFilterVisitor
         Budget budget,
         string? prefix,
         int depth,
-        Action<AthenaColumn>? columnUsed)
+        Func<AthenaColumn, AthenaColumn>? columnUsed)
     {
         if (value is not IFilterValueCollection items)
         {

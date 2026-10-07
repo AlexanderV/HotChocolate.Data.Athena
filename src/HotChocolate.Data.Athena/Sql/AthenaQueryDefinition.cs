@@ -55,6 +55,12 @@ public sealed record AthenaQueryDefinition
     /// <summary>The columns among <see cref="RestrictedColumns"/> that are narrowed to single values: <c>=</c> or <c>IN</c>.</summary>
     public IReadOnlySet<string> EqualityColumns { get; init; } = new HashSet<string>();
 
+    /// <summary>
+    /// The columns the current user sees masked, by the name of the column: whatever the client asks of them
+    /// is done with the masked value. The predicates of the server compare the real values.
+    /// </summary>
+    public IReadOnlyDictionary<string, AthenaColumn> MaskedColumns { get; init; } = new Dictionary<string, AthenaColumn>();
+
     /// <summary>Skips the partition check.</summary>
     public bool AllowFullScan { get; init; }
 
@@ -203,9 +209,10 @@ public sealed record AthenaQueryDefinition
 
         if (OrderBy.Count + OrderByExpressions.Count > 0)
         {
-            // A select item hides the column of its name in ORDER BY: the expression of a partition date that is
-            // selected would read its own result there, so the item is sorted by instead.
-            var items = OrderBy.Select(o => o.Column.Encoding is not null && Columns.Contains(o.SelectSql) ? (o with { UseAlias = true }).Sql : o.Sql);
+            // A select item hides the column of its name in ORDER BY: the expression of a partition date or of
+            // a mask that is selected would read its own result there, so the item is sorted by instead.
+            var items = OrderBy.Select(o
+                => (o.Column.Encoding is not null || o.Column.IsMasked) && Columns.Contains(o.SelectSql) ? (o with { UseAlias = true }).Sql : o.Sql);
 
             sql.Append($" ORDER BY {string.Join(", ", items.Concat(OrderByExpressions))}");
         }

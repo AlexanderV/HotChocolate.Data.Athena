@@ -76,6 +76,30 @@ public static class AthenaServiceCollectionExtensions
         => services.AddSingleton<IAthenaQueryInterceptor>(new AthenaRowFilterInterceptor<T>(configure));
 
     /// <summary>
+    /// Masks a column of <typeparamref name="T"/>: the engine computes the masked value, and everything the
+    /// client does with the column — reading, filtering, sorting, grouping — is done with it.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="property">The property of the column.</param>
+    /// <param name="mask">What is read instead of the value.</param>
+    /// <param name="when">
+    /// Decides for the current request whether the mask applies, from the services of that request;
+    /// without it the column is masked for everybody.
+    /// </param>
+    public static IServiceCollection AddAthenaColumnMask<T, TValue>(
+        this IServiceCollection services,
+        System.Linq.Expressions.Expression<Func<T, TValue>> property,
+        AthenaColumnMask mask,
+        Func<IServiceProvider, bool>? when = null)
+    {
+        ArgumentNullException.ThrowIfNull(mask);
+
+        var name = AthenaPropertyMasker.GetName(property);
+
+        return services.AddScoped<IAthenaColumnMasker>(sp => new AthenaPropertyMasker(typeof(T), name, mask, when, sp));
+    }
+
+    /// <summary>
     /// Registers <typeparamref name="T"/> and its table for the check at startup
     /// (<see cref="AthenaOptions.TableCheck"/>): columns, types and partition keys are compared with the catalog.
     /// </summary>

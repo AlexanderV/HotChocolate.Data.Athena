@@ -27,6 +27,12 @@ public class PrestoSqlContext
     /// </summary>
     public Action<Metadata.AthenaColumn>? ColumnUsed { get; init; }
 
+    /// <summary>
+    /// Replaces a column of the entity the filter refers to with the form the conditions are written against,
+    /// e.g. the masked value the current user sees.
+    /// </summary>
+    public Func<Metadata.AthenaColumn, Metadata.AthenaColumn>? ColumnMapper { get; init; }
+
     /// <summary>The size the filter may have, not limited when <c>null</c>.</summary>
     public AthenaFilterLimits? Limits { get; init; }
 

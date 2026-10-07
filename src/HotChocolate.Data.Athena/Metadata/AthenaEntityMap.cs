@@ -141,6 +141,12 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
     /// <summary><c>column IN (values)</c>, written against the stored form of a partition when it has one.</summary>
     internal string InSql(IReadOnlyCollection<object?> values) => Encoding?.In(values) ?? PrestoSqlFormatter.FormatIn(Sql, values);
 
+    /// <summary>
+    /// The current user sees the column masked (<see cref="AthenaColumnMask"/>): <see cref="Expression"/> is
+    /// the masked value, and every use of the column works with it.
+    /// </summary>
+    public bool IsMasked { get; init; }
+
     /// <summary>The quoted name of the column in the result.</summary>
     public string Alias { get; } = PrestoSqlFormatter.QuoteIdentifier(Name);
 
@@ -161,6 +167,12 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
         get
         {
             var value = Expression ?? Alias;
+
+            if (IsMasked)
+            {
+                // The mask is the whole value: there is nothing left to convert to JSON or to trim.
+                return $"{value} AS {Alias}";
+            }
 
             if (Kind == AthenaColumnKind.Json)
             {
