@@ -44,7 +44,8 @@ public class Event
 Серверний предикат ([SEC-02](SEC-02-server-predicates.md)) на колонку партиції теж зараховується.
 
 «Хоча б одна колонка» — типова вимога. Обов'язкову колонку, вимогу рівності й вимогу всіх колонок задає
-[COST-06](COST-06-partition-column-policy.md).
+[COST-06](COST-06-partition-column-policy.md), обидві межі й найбільшу ширину діапазону —
+[COST-07](COST-07-partition-range-width.md).
 
 ## Пов'язані пункти
 

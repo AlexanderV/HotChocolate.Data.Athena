@@ -25,7 +25,7 @@
 | `DefaultLimit`, `MaxLimit` | типова й найбільша кількість рядків |
 | `MaxOffset` | найбільший `skip`; `AthenaSettings.Unlimited` знімає межу |
 | `StoredResultMaxRows` | розмір збереженого результату ([API-04](API-04-stored-result-paging.md)) |
-| `RequirePartitionFilter`, `RequireAllPartitionFilters` | вимога фільтра по партиції: хоча б за однією колонкою або за всіма ([COST-06](COST-06-partition-column-policy.md)) |
+| `RequirePartitionFilter`, `RequireAllPartitionFilters`, `RequireBoundedPartitionRanges` | вимога фільтра по партиції: хоча б за однією колонкою або за всіма ([COST-06](COST-06-partition-column-policy.md)); обидві межі діапазону ([COST-07](COST-07-partition-range-width.md)) |
 | `WorkGroup` | workgroup запиту |
 | `TotalTimeout` | загальний дедлайн; `Timeout.InfiniteTimeSpan` знімає його |
 | `QueryTimeout` | час одного виконання в Athena |

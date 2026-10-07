@@ -18,4 +18,16 @@ public sealed class AthenaPartitionAttribute : Attribute
     /// Implies <see cref="Required"/>.
     /// </summary>
     public bool Equality { get; set; }
+
+    /// <summary>
+    /// A range counts as a filter by this column only when it has both ends: a lower bound
+    /// (<c>gt</c> / <c>gte</c>) and an upper one (<c>lt</c> / <c>lte</c>). <c>startsWith</c> does not count then.
+    /// </summary>
+    public bool BoundedRange { get; set; }
+
+    /// <summary>
+    /// The widest range that counts as a filter by this column: days for dates and for text that holds dates,
+    /// the difference of the bounds for numbers. Implies <see cref="BoundedRange"/>. Zero means no limit.
+    /// </summary>
+    public double MaxRange { get; set; }
 }

@@ -108,6 +108,12 @@ public sealed class AthenaOptions
     public bool RequireAllPartitionFilters { get; set; }
 
     /// <summary>
+    /// A range counts as a filter by a partition column only when it has both ends: <c>gt</c> alone still reads
+    /// everything above. A single column is bounded with <c>[AthenaPartition(BoundedRange = true)]</c>.
+    /// </summary>
+    public bool RequireBoundedPartitionRanges { get; set; }
+
+    /// <summary>
     /// Keeps results in the memory of the gateway for this long. Off by default.
     /// </summary>
     public TimeSpan? CacheDuration { get; set; }

@@ -319,7 +319,7 @@ public static class AthenaResolverContextExtensions
         var visitor = context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default;
         visitor.Visit(filter, map, sql);
 
-        return sql.IsEmpty ? query : query.AddPredicate(sql.GetSql(), sql.RestrictedColumns, sql.EqualityColumns);
+        return sql.IsEmpty ? query : query.AddPredicate(sql.GetSql(), sql.RestrictedColumns, sql.EqualityColumns, sql.RangeBounds);
     }
 
     private static List<AthenaSortItem> GetOrderBy(

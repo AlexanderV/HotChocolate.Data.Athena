@@ -19,6 +19,9 @@ public class PrestoSqlContext
     /// </summary>
     public HashSet<string> EqualityColumns { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The ends of the ranges the columns among <see cref="RestrictedColumns"/> are restricted to.</summary>
+    public Dictionary<string, AthenaRangeBounds> RangeBounds { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Called for every column of the entity the filter refers to, e.g. to check whether it may be used.
     /// </summary>

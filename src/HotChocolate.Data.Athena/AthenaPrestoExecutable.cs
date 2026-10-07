@@ -191,15 +191,52 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
         var partitions = _query.PartitionColumns;
 
+        // A range that is open at an end or too wide does not count as a filter by its column.
+        var open = new List<string>();
+        var restricted = new HashSet<string>(_query.RestrictedColumns, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var column in partitions.Where(restricted.Contains).Where(column => !_query.EqualityColumns.Contains(column)))
+        {
+            double? maxRange = null;
+
+            if (!_query.BoundedPartitionColumns.TryGetValue(column, out maxRange) && !_options.RequireBoundedPartitionRanges)
+            {
+                continue;
+            }
+
+            var bounds = _query.RangeBounds.GetValueOrDefault(column);
+
+            if (bounds?.Lower is null || bounds.Upper is null)
+            {
+                open.Add($"`{column}` needs both a lower and an upper bound, or `eq` / `in`");
+            }
+            else if (maxRange is { } max && bounds.Width is not { } width)
+            {
+                open.Add($"the range of `{column}` cannot be measured");
+            }
+            else if (maxRange is { } widest && bounds.Width > widest)
+            {
+                open.Add($"the range of `{column}` must not be wider than {widest.ToString(CultureInfo.InvariantCulture)}");
+            }
+            else
+            {
+                continue;
+            }
+
+            restricted.Remove(column);
+        }
+
+        var hint = open.Count == 0 ? string.Empty : $" A filter does not count: {string.Join("; ", open)}.";
+
         // Every partition column, or those that are marked as required.
         var missing = (_options.RequireAllPartitionFilters ? partitions : _query.RequiredPartitionColumns)
-            .Where(column => !_query.RestrictedColumns.Contains(column))
+            .Where(column => !restricted.Contains(column))
             .ToArray();
 
         if (missing.Length > 0)
         {
             throw PartitionFilterRequired(
-                $"The query has to filter by {(missing.Length == 1 ? "the partition column" : "the partition columns")} {string.Join(", ", missing)}.");
+                $"The query has to filter by {(missing.Length == 1 ? "the partition column" : "the partition columns")} {string.Join(", ", missing)}.{hint}");
         }
 
         var ranges = _query.EqualityPartitionColumns.Where(column => !_query.EqualityColumns.Contains(column)).ToArray();
@@ -210,9 +247,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 $"The partition column {string.Join(", ", ranges)} has to be compared with `eq` or `in`, a range is not enough.");
         }
 
-        if (partitions.Count > 0 && !partitions.Any(_query.RestrictedColumns.Contains))
+        if (partitions.Count > 0 && !partitions.Any(restricted.Contains))
         {
-            throw PartitionFilterRequired($"The query has to filter by a partition column: {string.Join(", ", partitions)}.");
+            throw PartitionFilterRequired($"The query has to filter by a partition column: {string.Join(", ", partitions)}.{hint}");
         }
     }
 

@@ -36,6 +36,8 @@ public sealed class AthenaEntityMap
             {
                 IsRequiredPartition = x.partition is { Required: true } or { Equality: true },
                 IsEqualityPartition = x.partition is { Equality: true },
+                IsBoundedPartition = x.partition is { BoundedRange: true } or { MaxRange: > 0 },
+                MaxPartitionRange = x.partition is { MaxRange: > 0 and var maxRange } ? maxRange : null,
                 IsFixedLength = x.a?.FixedLength == true,
                 NullHandling = x.a?.NullHandlingOverride,
                 InvalidValueHandling = x.a?.InvalidValueHandlingOverride,
@@ -97,6 +99,12 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
 
     /// <summary>Every query has to restrict this partition column with an equality or a list.</summary>
     public bool IsEqualityPartition { get; init; }
+
+    /// <summary>A range restricts this partition column only when it has both ends.</summary>
+    public bool IsBoundedPartition { get; init; }
+
+    /// <summary>The widest range that restricts this partition column, see <see cref="AthenaPartitionAttribute.MaxRange"/>.</summary>
+    public double? MaxPartitionRange { get; init; }
 
     /// <summary>The column may contain <c>NULL</c>. Reference types without annotations count as nullable.</summary>
     public bool IsNullable { get; init; }

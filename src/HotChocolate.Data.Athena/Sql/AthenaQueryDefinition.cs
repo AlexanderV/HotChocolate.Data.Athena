@@ -37,6 +37,15 @@ public sealed record AthenaQueryDefinition
     /// <summary>The partition columns every query has to restrict with an equality or a list.</summary>
     public IReadOnlyList<string> EqualityPartitionColumns { get; init; } = [];
 
+    /// <summary>
+    /// The partition columns a range restricts only when it has both ends, with the widest range that counts
+    /// (<c>null</c>: any width).
+    /// </summary>
+    public IReadOnlyDictionary<string, double?> BoundedPartitionColumns { get; init; } = new Dictionary<string, double?>();
+
+    /// <summary>The bounds the filter gives the columns of <see cref="RestrictedColumns"/> it restricts by a range.</summary>
+    public IReadOnlyDictionary<string, AthenaRangeBounds> RangeBounds { get; init; } = new Dictionary<string, AthenaRangeBounds>();
+
     /// <summary>The columns that are narrowed for every row of the result.</summary>
     public IReadOnlySet<string> RestrictedColumns { get; init; } = new HashSet<string>();
 
@@ -104,7 +113,10 @@ public sealed record AthenaQueryDefinition
             Columns = map.Columns.Select(c => c.SelectSql).ToArray(),
             PartitionColumns = map.Columns.Where(c => c.IsPartition).Select(c => c.Name).ToArray(),
             RequiredPartitionColumns = map.Columns.Where(c => c.IsRequiredPartition).Select(c => c.Name).ToArray(),
-            EqualityPartitionColumns = map.Columns.Where(c => c.IsEqualityPartition).Select(c => c.Name).ToArray()
+            EqualityPartitionColumns = map.Columns.Where(c => c.IsEqualityPartition).Select(c => c.Name).ToArray(),
+            BoundedPartitionColumns = map.Columns
+                .Where(c => c.IsBoundedPartition)
+                .ToDictionary(c => c.Name, c => c.MaxPartitionRange, StringComparer.OrdinalIgnoreCase)
         };
 
     /// <summary>
@@ -114,9 +126,11 @@ public sealed record AthenaQueryDefinition
     public AthenaQueryDefinition AddPredicate(
         string predicate,
         IEnumerable<string>? restrictedColumns = null,
-        IEnumerable<string>? equalityColumns = null)
+        IEnumerable<string>? equalityColumns = null,
+        IReadOnlyDictionary<string, AthenaRangeBounds>? rangeBounds = null)
         => this with
         {
+            RangeBounds = rangeBounds is null or { Count: 0 } ? RangeBounds : Merge(RangeBounds, rangeBounds),
             Predicates = [.. Predicates, predicate],
             RestrictedColumns = restrictedColumns is null
                 ? RestrictedColumns
@@ -140,6 +154,22 @@ public sealed record AthenaQueryDefinition
         {
             InLists = [.. InLists, new AthenaInList(column, [.. values], Predicates.Count)]
         };
+
+    private static Dictionary<string, AthenaRangeBounds> Merge(
+        IReadOnlyDictionary<string, AthenaRangeBounds> first,
+        IReadOnlyDictionary<string, AthenaRangeBounds> second)
+    {
+        var merged = new Dictionary<string, AthenaRangeBounds>(first, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (column, bounds) in second)
+        {
+            merged[column] = merged.TryGetValue(column, out var existing)
+                ? existing.Narrow(bounds.Lower, lower: true).Narrow(bounds.Upper, lower: false)
+                : bounds;
+        }
+
+        return merged;
+    }
 
     // A list with a missing value also matches the rows without a partition value, an empty one matches nothing.
     private static bool IsValueList(IReadOnlyCollection<object?> values) => values.Count > 0 && values.All(v => v is not null);
@@ -247,6 +277,63 @@ public sealed record AthenaQueryDefinition
             sql.Append($" HAVING {string.Join(" AND ", Having)}");
         }
     }
+}
+
+/// <summary>
+/// The ends of the range a filter restricts a column to; an end is <c>null</c> when the filter leaves it open.
+/// </summary>
+public sealed record AthenaRangeBounds(object? Lower, object? Upper)
+{
+    /// <summary>Takes <paramref name="value"/> as a bound when it is tighter than the one there is.</summary>
+    public AthenaRangeBounds Narrow(object? value, bool lower)
+    {
+        if (value is null)
+        {
+            return this;
+        }
+
+        var current = lower ? Lower : Upper;
+
+        if (current is IComparable comparable && current.GetType() == value.GetType())
+        {
+            var order = comparable.CompareTo(value);
+
+            if (lower ? order >= 0 : order <= 0)
+            {
+                return this;
+            }
+        }
+
+        return lower ? this with { Lower = value } : this with { Upper = value };
+    }
+
+    /// <summary>
+    /// The width of the range: days for dates and for text that holds dates, the difference for numbers.
+    /// <c>null</c> when an end is open or the width cannot be measured.
+    /// </summary>
+    public double? Width
+        => (Lower, Upper) switch
+        {
+            (DateOnly from, DateOnly to) => to.DayNumber - from.DayNumber,
+            (DateTime from, DateTime to) => (to - from).TotalDays,
+            (DateTimeOffset from, DateTimeOffset to) => (to - from).TotalDays,
+            (string from, string to) => ParseDate(from) is { } start && ParseDate(to) is { } end ? (end - start).TotalDays : null,
+            (IConvertible from, IConvertible to) when IsNumber(from) && IsNumber(to)
+                => to.ToDouble(System.Globalization.CultureInfo.InvariantCulture) - from.ToDouble(System.Globalization.CultureInfo.InvariantCulture),
+            _ => null
+        };
+
+    private static bool IsNumber(IConvertible value)
+        => value.GetTypeCode() is >= TypeCode.SByte and <= TypeCode.Decimal;
+
+    private static DateTime? ParseDate(string text)
+        => DateTime.TryParse(
+            text,
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+            out var date)
+                ? date
+                : null;
 }
 
 /// <summary>

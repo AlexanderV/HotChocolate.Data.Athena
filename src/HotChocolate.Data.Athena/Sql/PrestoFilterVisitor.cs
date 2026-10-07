@@ -84,7 +84,7 @@ public class PrestoFilterVisitor
         var predicates = VisitObject(
             filter,
             map,
-            new Restrictions(context.RestrictedColumns, context.EqualityColumns),
+            new Restrictions(context.RestrictedColumns, context.EqualityColumns, context.RangeBounds),
             new Budget(context.Limits ?? s_unlimited),
             columnUsed: context.ColumnUsed);
 
@@ -152,6 +152,8 @@ public class PrestoFilterVisitor
                     {
                         restricted?.Equalities.Add(column.Name);
                     }
+
+                    restricted?.AddBound(column.Name, operation);
                 }
             }
         }
@@ -300,7 +302,32 @@ public class PrestoFilterVisitor
     }
 
     // The columns a filter narrows for the whole query, and those of them it narrows to single values.
-    private sealed record Restrictions(HashSet<string> Columns, HashSet<string> Equalities);
+    private sealed record Restrictions(
+        HashSet<string> Columns,
+        HashSet<string> Equalities,
+        Dictionary<string, AthenaRangeBounds> Bounds)
+    {
+        // Several conditions on one column narrow each other: the tightest bound stays.
+        public void AddBound(string column, IFilterOperationInfo operation)
+        {
+            bool lower;
+
+            switch (operation.Field.Id)
+            {
+                case DefaultFilterOperations.GreaterThan or DefaultFilterOperations.GreaterThanOrEquals:
+                    lower = true;
+                    break;
+                case DefaultFilterOperations.LowerThan or DefaultFilterOperations.LowerThanOrEquals:
+                    lower = false;
+                    break;
+                default:
+                    return;
+            }
+
+            Bounds[column] = (Bounds.GetValueOrDefault(column) ?? new AthenaRangeBounds(null, null))
+                .Narrow((operation.Value as IFilterValue)?.Value, lower);
+        }
+    }
 
     // A list with a missing value also matches the rows without a value.
     private static bool IsEquality(IFilterOperationInfo operation)
