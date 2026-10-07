@@ -44,6 +44,17 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
     /// <summary>Lets the relation read a partitioned child table without a partition predicate.</summary>
     public bool AllowFullScan { get; set; }
 
+    /// <summary>
+    /// The property of the declaring class whose value is the partition of the related rows. Set together with
+    /// <see cref="ChildPartition"/>: the related rows are then read from the partitions of the parents only
+    /// (<c>WHERE day IN (...) AND fk IN (...)</c>), and a row belongs to a parent when both the key and the
+    /// partition value are equal.
+    /// </summary>
+    public string? ParentPartition { get; set; }
+
+    /// <summary>The partition property of the related entity that <see cref="ParentPartition"/> is compared with.</summary>
+    public string? ChildPartition { get; set; }
+
     protected override void OnConfigure(
         IDescriptorContext context,
         IObjectFieldDescriptor descriptor,
@@ -111,6 +122,8 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
     private readonly AthenaRelationAttribute _relation;
     private readonly PropertyInfo _parentKey;
     private readonly AthenaColumn _childKey;
+    private readonly PropertyInfo? _parentPartition;
+    private readonly AthenaColumn? _childPartition;
     private readonly bool _isMany;
 
     public AthenaRelationResolver(AthenaRelationAttribute relation, Type parentType, bool isMany)
@@ -124,18 +137,43 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         _childKey = AthenaEntityMap.For<TChild>().Columns.FirstOrDefault(c => c.Property.Name == relation.ChildKey)
             ?? throw new InvalidOperationException($"`{typeof(TChild).Name}` has no mapped property `{relation.ChildKey}`.");
 
-        var parentKeyType = Unwrap(_parentKey.PropertyType);
-        var childKeyType = Unwrap(_childKey.Property.PropertyType);
+        EnsureComparable(parentType, _parentKey, _childKey);
 
-        // Keys that can never be equal fail the schema, not the first request.
+        if (relation.ParentPartition is null && relation.ChildPartition is null)
+        {
+            return;
+        }
+
+        if (relation.ParentPartition is null || relation.ChildPartition is null)
+        {
+            throw new InvalidOperationException(
+                $"The relation to `{typeof(TChild).Name}` needs both {nameof(AthenaRelationAttribute.ParentPartition)} "
+                + $"and {nameof(AthenaRelationAttribute.ChildPartition)}.");
+        }
+
+        _parentPartition = parentType.GetProperty(relation.ParentPartition)
+            ?? throw new InvalidOperationException($"`{parentType.Name}` has no property `{relation.ParentPartition}`.");
+
+        _childPartition = AthenaEntityMap.For<TChild>().Columns.FirstOrDefault(c => c.Property.Name == relation.ChildPartition)
+            ?? throw new InvalidOperationException($"`{typeof(TChild).Name}` has no mapped property `{relation.ChildPartition}`.");
+
+        EnsureComparable(parentType, _parentPartition, _childPartition);
+    }
+
+    // Values that can never be equal fail the schema, not the first request.
+    private static void EnsureComparable(Type parentType, PropertyInfo parent, AthenaColumn child)
+    {
+        var parentKeyType = Unwrap(parent.PropertyType);
+        var childKeyType = Unwrap(child.Property.PropertyType);
+
         if (parentKeyType != childKeyType
             && !(parentKeyType == typeof(string) && AthenaRowMapper.GetKind(childKeyType) == AthenaColumnKind.Scalar)
             && !(childKeyType == typeof(string) && (IsNumber(parentKeyType) || parentKeyType == typeof(Guid)))
             && !(IsNumber(parentKeyType) && IsNumber(childKeyType)))
         {
             throw new InvalidOperationException(
-                $"The keys of a relation cannot be compared: `{parentType.Name}.{_parentKey.Name}` ({parentKeyType.Name}) "
-                + $"and `{typeof(TChild).Name}.{_childKey.Property.Name}` ({childKeyType.Name}).");
+                $"The keys of a relation cannot be compared: `{parentType.Name}.{parent.Name}` ({parentKeyType.Name}) "
+                + $"and `{typeof(TChild).Name}.{child.Property.Name}` ({childKeyType.Name}).");
         }
     }
 
@@ -152,9 +190,12 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
             context.GetFilterContext()?.Handled(true);
         }
 
-        var key = _parentKey.GetValue(context.Parent<object>());
+        var parent = context.Parent<object>();
+        var key = _parentKey.GetValue(parent);
+        var partition = _parentPartition?.GetValue(parent);
 
-        if (key is null)
+        // A parent without a key, or without the partition its rows are in, has no related rows.
+        if (key is null || (_parentPartition is not null && partition is null))
         {
             return _isMany ? new List<TChild>() : null;
         }
@@ -163,7 +204,10 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
 
         // Every parent of the page resolves the same selection and shares its loader.
         var loader = scope.GetOrAddLoader(context.Selection, () => CreateLoader(context));
-        var children = await loader.LoadAsync(Normalize(key), context.RequestAborted) ?? [];
+        var loaderKey = partition is null
+            ? Normalize(key, _parentKey, _childKey)
+            : (Normalize(key, _parentKey, _childKey), Normalize(partition, _parentPartition!, _childPartition!));
+        var children = await loader.LoadAsync(loaderKey, context.RequestAborted) ?? [];
 
         return _isMany ? children.ToList() : children.FirstOrDefault();
     }
@@ -171,6 +215,11 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
     private RelationLoader CreateLoader(IResolverContext context)
     {
         var query = context.AthenaQuery<TChild>(_relation.Table).Include(_childKey);
+
+        if (_childPartition is not null)
+        {
+            query = query.Include(_childPartition);
+        }
 
         if (_relation.AllowFullScan)
         {
@@ -183,14 +232,15 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         return new RelationLoader(
             query,
             _childKey,
+            _childPartition,
             options.MaxLimit,
             new AthenaBatchScheduler(options.RelationBatchWindow));
     }
 
-    // The keys of both sides are compared as the type of the child key.
-    private object Normalize(object key)
+    // The values of both sides are compared as the type of the child property.
+    private static object Normalize(object key, PropertyInfo parent, AthenaColumn child)
     {
-        var type = Unwrap(_childKey.Property.PropertyType);
+        var type = Unwrap(child.Property.PropertyType);
 
         if (key.GetType() == type)
         {
@@ -208,13 +258,14 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         }
         catch (Exception ex) when (AthenaRowMapper.IsConversionError(ex))
         {
-            throw AthenaRowMapper.InvalidValue(_parentKey.Name, type, ex);
+            throw AthenaRowMapper.InvalidValue(parent.Name, type, ex);
         }
     }
 
     private sealed class RelationLoader(
         AthenaPrestoExecutable<TChild> query,
         AthenaColumn childKey,
+        AthenaColumn? childPartition,
         int maxRows,
         IBatchScheduler scheduler)
         : GroupedDataLoader<object, TChild>(scheduler, new DataLoaderOptions())
@@ -223,6 +274,11 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
             IReadOnlyList<object> keys,
             CancellationToken cancellationToken)
         {
+            if (childPartition is not null)
+            {
+                return await LoadFromPartitionsAsync(keys.Cast<(object Key, object Partition)>().ToArray(), cancellationToken);
+            }
+
             var children = await query
                 .WhereIn(childKey, keys)
                 // The rows are grouped by the key right below.
@@ -234,6 +290,25 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
             return children
                 .Where(child => childKey.Property.GetValue(child) is not null)
                 .ToLookup(child => childKey.Property.GetValue(child)!);
+        }
+
+        // The partitions of the parents come first: without them the whole child table is scanned for the keys.
+        private async Task<ILookup<object, TChild>> LoadFromPartitionsAsync(
+            (object Key, object Partition)[] keys,
+            CancellationToken cancellationToken)
+        {
+            var children = await query
+                .WhereIn(childPartition!, keys.Select(k => k.Partition).Distinct())
+                .WhereIn(childKey, keys.Select(k => k.Key).Distinct())
+                .GroupedByInList()
+                .Take(maxRows)
+                .RequireComplete()
+                .ToListAsync(cancellationToken);
+
+            // A row belongs to the parent with both its key and its partition.
+            return children
+                .Where(child => childKey.Property.GetValue(child) is not null && childPartition!.Property.GetValue(child) is not null)
+                .ToLookup(child => (object)(childKey.Property.GetValue(child)!, childPartition!.Property.GetValue(child)!));
         }
     }
 }

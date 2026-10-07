@@ -242,8 +242,14 @@ public static class AthenaResolverContextExtensions
                 && member.GetCustomAttribute<AthenaRelationAttribute>() is { } relation
                 && map.Columns.FirstOrDefault(c => c.Property.Name == relation.ParentKey) is { } parentKey)
             {
-                // The related rows are loaded by the key of this row.
+                // The related rows are loaded by the key of this row, and from its partition when the relation says so.
                 columns.Add(parentKey);
+
+                if (relation.ParentPartition is { } partition
+                    && map.Columns.FirstOrDefault(c => c.Property.Name == partition) is { } parentPartition)
+                {
+                    columns.Add(parentPartition);
+                }
             }
             else if (selectedField.Field is ObjectField resolverField
                 // The field of a type extension has its method in ResolverMember only.

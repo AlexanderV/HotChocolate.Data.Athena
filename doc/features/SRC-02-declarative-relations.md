@@ -60,6 +60,7 @@ SELECT "name", "id" FROM "keepers" WHERE "id" IN ('k-1') LIMIT 1001
 
 ## Пов'язані пункти
 
+- [COST-10](COST-10-relation-partition-pushdown.md) — Партиції батьків у запиті зв'язку: дочірня таблиця не сканується повністю
 - [API-08](API-08-query-length-limit.md) — Межа довжини SQL: пакет ключів, що не вміщається в один запит, розбивається
 - [BUG-17](BUG-17-truncated-results.md) — Повнота пакетних читань
 - [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
