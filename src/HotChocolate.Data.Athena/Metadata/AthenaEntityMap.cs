@@ -37,6 +37,7 @@ public sealed class AthenaEntityMap
             {
                 IsRequiredPartition = x.partition is { Required: true } or { Equality: true },
                 IsEqualityPartition = x.partition is { Equality: true },
+                PartitionTransform = x.partition?.Transform ?? AthenaPartitionTransform.Identity,
                 IsBoundedPartition = x.partition is { BoundedRange: true } or { MaxRange: > 0 },
                 MaxPartitionRange = x.partition is { MaxRange: > 0 and var maxRange } ? maxRange : null,
                 IsFixedLength = x.a?.FixedLength == true,
@@ -101,6 +102,12 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
 
     /// <summary>Every query has to restrict this partition column with an equality or a list.</summary>
     public bool IsEqualityPartition { get; init; }
+
+    /// <summary>How an Iceberg table derives its partition from this column.</summary>
+    public AthenaPartitionTransform PartitionTransform { get; init; }
+
+    /// <summary>The partition is a hash bucket of this column: only equalities restrict it.</summary>
+    public bool IsBucketPartition => PartitionTransform == AthenaPartitionTransform.Bucket;
 
     /// <summary>A range restricts this partition column only when it has both ends.</summary>
     public bool IsBoundedPartition { get; init; }

@@ -154,6 +154,19 @@ public sealed class TrinoFixture : IAsyncLifetime
     {
         await Runner.ExecuteAsync("CREATE SCHEMA iceberg.lake");
         await Runner.ExecuteAsync("CREATE TABLE iceberg.lake.events (id varchar, kind varchar)");
+
+        // COST-09: hidden partitioning.
+        await Runner.ExecuteAsync(
+            "CREATE TABLE iceberg.lake.clicks (id varchar, ts timestamp(6), user_id bigint) "
+            + "WITH (partitioning = ARRAY['day(ts)', 'bucket(user_id, 4)'])");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO iceberg.lake.clicks VALUES
+            ('c-1', TIMESTAMP '2024-01-01 10:00:00', 1),
+            ('c-2', TIMESTAMP '2024-01-01 23:59:59.999999', 2),
+            ('c-3', TIMESTAMP '2024-01-02 00:00:00', 1),
+            ('c-4', TIMESTAMP '2024-02-10 12:00:00', 3)
+            """);
         await Runner.ExecuteAsync("INSERT INTO iceberg.lake.events VALUES ('e-1', 'view'), ('e-2', 'click'), ('e-3', 'view')");
 
         var snapshot = await Runner.ExecuteAsync(

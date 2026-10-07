@@ -94,6 +94,11 @@ public class Query
     public IExecutable<Metric> GetNanMetrics(IResolverContext context)
         => context.AthenaQuery<Metric>("memory.default.metrics").WhereIn(m => m.Score, [double.NaN, double.NegativeInfinity]);
 
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<HiddenClick> GetHiddenClicks(IResolverContext context)
+        => context.AthenaQuery<HiddenClick>("iceberg.lake.clicks");
+
     // The memory connector has no partitions: the check is lifted, the predicates are what is tested.
     [UseFiltering]
     [UseSorting]
@@ -264,6 +269,18 @@ public class Ticket
     public TicketStatus? Status { get; set; }
 
     public List<TicketStatus>? Labels { get; set; }
+}
+
+public class HiddenClick
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaPartition(Transform = AthenaPartitionTransform.Day)]
+    public DateTime? Ts { get; set; }
+
+    [AthenaPartition(Transform = AthenaPartitionTransform.Bucket)]
+    [AthenaColumn("user_id")]
+    public long? UserId { get; set; }
 }
 
 public class DailyFormatted

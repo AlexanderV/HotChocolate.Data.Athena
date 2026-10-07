@@ -46,6 +46,9 @@ public sealed record AthenaQueryDefinition
     /// <summary>The bounds the filter gives the columns of <see cref="RestrictedColumns"/> it restricts by a range.</summary>
     public IReadOnlyDictionary<string, AthenaRangeBounds> RangeBounds { get; init; } = new Dictionary<string, AthenaRangeBounds>();
 
+    /// <summary>The partition columns that are hashed into buckets: only an equality or a list restricts them.</summary>
+    public IReadOnlyList<string> BucketPartitionColumns { get; init; } = [];
+
     /// <summary>The columns that are narrowed for every row of the result.</summary>
     public IReadOnlySet<string> RestrictedColumns { get; init; } = new HashSet<string>();
 
@@ -114,6 +117,7 @@ public sealed record AthenaQueryDefinition
             PartitionColumns = map.Columns.Where(c => c.IsPartition).Select(c => c.Name).ToArray(),
             RequiredPartitionColumns = map.Columns.Where(c => c.IsRequiredPartition).Select(c => c.Name).ToArray(),
             EqualityPartitionColumns = map.Columns.Where(c => c.IsEqualityPartition).Select(c => c.Name).ToArray(),
+            BucketPartitionColumns = map.Columns.Where(c => c.IsBucketPartition).Select(c => c.Name).ToArray(),
             BoundedPartitionColumns = map.Columns
                 .Where(c => c.IsBoundedPartition)
                 .ToDictionary(c => c.Name, c => c.MaxPartitionRange, StringComparer.OrdinalIgnoreCase)

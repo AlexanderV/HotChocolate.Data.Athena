@@ -49,6 +49,7 @@ public class Event
 
 ## Пов'язані пункти
 
+- [COST-09](COST-09-iceberg-hidden-partitioning.md) — Приховане партиціювання Iceberg: атрибут на вихідній колонці
 - [COST-08](COST-08-partition-date-formats.md) — Дата в партиції: текст у форматі або рік, місяць і день в окремих колонках
 - [COST-06](COST-06-partition-column-policy.md) — Політика партицій на колонку: обов'язкові колонки, рівність, усі колонки
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати

@@ -147,6 +147,16 @@ public sealed partial class AthenaTableChecker(
             }
         }
 
+        if (!isIceberg)
+        {
+            foreach (var column in map.Columns.Where(c => c.PartitionTransform != AthenaPartitionTransform.Identity))
+            {
+                findings.Add(
+                    $"`{entity}.{column.Property.Name}` declares the partition transform {column.PartitionTransform}, "
+                    + $"but `{table}` is not an Iceberg table: only Iceberg tables have hidden partitions.");
+            }
+        }
+
         if (registration.TimeTravel && !isIceberg)
         {
             findings.Add($"The table `{table}` of `{entity}` is not an Iceberg table: `asOf` and `asOfVersion` do not work for it.");

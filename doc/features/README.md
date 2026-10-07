@@ -73,6 +73,7 @@
 | [COST-06](COST-06-partition-column-policy.md) | Політика партицій на колонку | сервер |
 | [COST-07](COST-07-partition-range-width.md) | Ширина діапазону партиції | сервер |
 | [COST-08](COST-08-partition-date-formats.md) | Дата в партиції: формат і складені партиції | сервер |
+| [COST-09](COST-09-iceberg-hidden-partitioning.md) | Приховане партиціювання Iceberg | сервер |
 
 ### Безпека й авторизація
 

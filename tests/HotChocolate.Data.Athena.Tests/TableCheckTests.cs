@@ -180,6 +180,26 @@ public class TableCheckTests
             await CheckAsync<Event>("events", timeTravel: true));
     }
 
+    // COST-09
+    [Fact]
+    public async Task A_partition_transform_needs_an_Iceberg_table()
+    {
+        TableMetadata Hidden(bool iceberg) => new()
+        {
+            Name = "clicks",
+            Columns = [new Column { Name = "id", Type = "string" }, new Column { Name = "ts", Type = "timestamp" }],
+            Parameters = new Dictionary<string, string> { ["table_type"] = iceberg ? "ICEBERG" : "EXTERNAL_TABLE" }
+        };
+
+        Returns(Hidden(iceberg: true));
+        Assert.Empty(await CheckAsync<Click>("clicks"));
+
+        Returns(Hidden(iceberg: false));
+        Assert.Contains(
+            "`Click.Ts` declares the partition transform Day, but `zoo.clicks` is not an Iceberg table: only Iceberg tables have hidden partitions.",
+            await CheckAsync<Click>("clicks"));
+    }
+
     // ---- at startup
 
     [Theory]
@@ -261,6 +281,14 @@ public class TableCheckTests
 
         change?.Invoke(table);
         return table;
+    }
+
+    public class Click
+    {
+        public string Id { get; set; } = string.Empty;
+
+        [AthenaPartition(Transform = AthenaPartitionTransform.Day)]
+        public DateTime Ts { get; set; }
     }
 
     public enum Kind

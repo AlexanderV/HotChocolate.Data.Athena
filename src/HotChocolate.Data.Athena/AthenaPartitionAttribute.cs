@@ -57,4 +57,40 @@ public sealed class AthenaPartitionAttribute : Attribute
     /// (<c>'2024'</c>, <c>'01'</c>, <c>'05'</c>), not numbers.
     /// </summary>
     public bool TextParts { get; set; }
+
+    /// <summary>
+    /// How an Iceberg table derives its partition from this column (hidden partitioning). The attribute goes
+    /// on the source column, the one queries filter by. It decides which filters narrow the scan.
+    /// </summary>
+    public AthenaPartitionTransform Transform { get; set; }
+}
+
+/// <summary>
+/// The partition transform of an Iceberg table: <c>PARTITIONED BY (day(ts), bucket(16, id))</c>.
+/// </summary>
+public enum AthenaPartitionTransform
+{
+    /// <summary>The partition is the value of the column itself.</summary>
+    Identity,
+
+    /// <summary><c>year(column)</c>: equalities and ranges narrow the scan.</summary>
+    Year,
+
+    /// <summary><c>month(column)</c>: equalities and ranges narrow the scan.</summary>
+    Month,
+
+    /// <summary><c>day(column)</c>: equalities and ranges narrow the scan.</summary>
+    Day,
+
+    /// <summary><c>hour(column)</c>: equalities and ranges narrow the scan.</summary>
+    Hour,
+
+    /// <summary><c>truncate(length, column)</c>: equalities, ranges and prefixes narrow the scan.</summary>
+    Truncate,
+
+    /// <summary>
+    /// <c>bucket(count, column)</c>: the values are spread over the buckets by a hash, so only <c>eq</c> and
+    /// <c>in</c> narrow the scan. A range reads every bucket and does not count as a partition filter.
+    /// </summary>
+    Bucket
 }

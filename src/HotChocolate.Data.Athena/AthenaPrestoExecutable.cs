@@ -199,6 +199,14 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         {
             double? maxRange = null;
 
+            // A range goes through every bucket of a hash.
+            if (_query.BucketPartitionColumns.Contains(column, StringComparer.OrdinalIgnoreCase))
+            {
+                open.Add($"`{column}` is spread over buckets, only `eq` and `in` narrow it");
+                restricted.Remove(column);
+                continue;
+            }
+
             if (!_query.BoundedPartitionColumns.TryGetValue(column, out maxRange) && !_options.RequireBoundedPartitionRanges)
             {
                 continue;
