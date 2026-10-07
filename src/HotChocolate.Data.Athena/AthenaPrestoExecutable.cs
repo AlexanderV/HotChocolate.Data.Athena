@@ -457,6 +457,157 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         return new Connection<T>(edges, pageInfo, countTask.Result);
     }
 
+    /// <summary>
+    /// Reads the page that the <c>first</c> / <c>after</c> arguments of an <c>[UsePaging]</c> field ask for
+    /// from the stored result of one query: the first page runs the query, the pages after it are read from
+    /// what Athena kept, without a new query and without scanning the table again.
+    /// Needs <see cref="AthenaOptions.CursorSigningKey"/>.
+    /// </summary>
+    public Task<Connection<T>> ToStoredResultConnectionAsync(
+        IResolverContext context,
+        CancellationToken cancellationToken = default)
+    {
+        var selection = context.GetSelectedField();
+        var arguments = context.Selection.Field.Arguments;
+
+        if ((arguments.ContainsField("last") && context.ArgumentValue<int?>("last") is not null)
+            || (arguments.ContainsField("before") && context.ArgumentValue<string?>("before") is not null))
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage("The pages of this field are read forward only: use `first` / `after`.")
+                .SetCode(AthenaErrorCodes.InvalidCursor)
+                .Build());
+        }
+
+        return ToStoredResultConnectionAsync(
+            context.ArgumentValue<int?>("first"),
+            context.ArgumentValue<string?>("after"),
+            includeItems: selection.IsSelected("edges") || selection.IsSelected("nodes") || selection.IsSelected("pageInfo"),
+            includeTotalCount: selection.IsSelected("totalCount"),
+            cancellationToken);
+    }
+
+    /// <inheritdoc cref="ToStoredResultConnectionAsync(IResolverContext, CancellationToken)"/>
+    public async Task<Connection<T>> ToStoredResultConnectionAsync(
+        int? first,
+        string? after,
+        bool includeItems = true,
+        bool includeTotalCount = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (_runner is not IAthenaStoredResultRunner reader)
+        {
+            throw new NotSupportedException(
+                $"{_runner.GetType().Name} cannot read stored results: it does not implement {nameof(IAthenaStoredResultRunner)}.");
+        }
+
+        // The cursor names a query of Athena: an unsigned one would let a client read the result of any query.
+        var signingKey = _options.CursorSigningKey
+            ?? throw new InvalidOperationException(
+                $"Stored-result paging needs {nameof(AthenaOptions)}.{nameof(AthenaOptions.CursorSigningKey)}.");
+
+        if (first is < 0)
+        {
+            throw new GraphQLException("`first` must not be negative.");
+        }
+
+        var size = Math.Min(first ?? _options.DefaultLimit, _options.MaxLimit);
+
+        // The query runs once for all pages.
+        var query = _query with { Take = Math.Min(_query.Take ?? _options.StoredResultMaxRows, _options.StoredResultMaxRows) };
+
+        EnsurePartitionFilter();
+        EnsureDistinct(query);
+        EnsureOffset(query);
+
+        // A cursor is valid for the statement it was issued for: the same columns, filter, row filters and order.
+        var statement = Prepare(query.ToSql());
+        var binding = string.Join('\u001f', [statement.Sql, .. statement.Parameters, statement.WorkGroup ?? string.Empty]);
+
+        var position = after is null ? null : AthenaStoredResultCursor.Decode(after, signingKey, binding);
+
+        if (position is not null
+            && _options.StoredResultLifetime is { } lifetime
+            && DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(position.Created) > lifetime)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage("The cursor has expired. Request the first page again.")
+                .SetCode(AthenaErrorCodes.InvalidCursor)
+                .Build());
+        }
+
+        var countTask = includeTotalCount ? CountAsync(cancellationToken).AsTask() : Task.FromResult(0);
+        var rows = new List<IReadOnlyList<string?>>();
+        var cursors = new List<AthenaStoredResultCursor>();
+        IReadOnlyList<string> columns = [];
+        var hasNextPage = false;
+
+        if (includeItems)
+        {
+            if (position is null)
+            {
+                _scope?.EnsureBudget();
+
+                var statistics = await reader.StartAsync(statement, cancellationToken);
+
+                _scope?.Record(new AthenaResultSet([], [], statistics));
+                position = new AthenaStoredResultCursor(
+                    statistics.QueryExecutionId,
+                    Token: null,
+                    Math.Clamp(size, 1, AthenaResultPage.MaxRows),
+                    Index: 0,
+                    DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            }
+
+            while (true)
+            {
+                var page = await reader.ReadAsync(position.QueryExecutionId, position.Token, position.MaxRows, cancellationToken);
+                var pageRows = page.Result.Rows;
+                var index = position.Index;
+
+                columns = page.Result.Columns;
+
+                for (; index < pageRows.Count && rows.Count < size; index++)
+                {
+                    rows.Add(pageRows[index]);
+
+                    // The cursor of a row is the place right after it. After the last row of a call that is
+                    // the next call, so that continuing there does not read this one again.
+                    cursors.Add(index == pageRows.Count - 1 && page.NextToken is not null
+                        ? Next(position, page.NextToken, size)
+                        : position with { Index = index + 1 });
+                }
+
+                if (rows.Count >= size)
+                {
+                    // After a call that ended exactly here Athena may still have nothing: the next page is empty then.
+                    hasNextPage = index < pageRows.Count || page.NextToken is not null;
+                    break;
+                }
+
+                if (page.NextToken is null)
+                {
+                    break;
+                }
+
+                position = Next(position, page.NextToken, size - rows.Count);
+            }
+        }
+
+        var items = AthenaRowMapper.Map<T>(new AthenaResultSet(columns, rows), _options);
+        var edges = items
+            .Select((item, i) => new Edge<T>(item, cursors[i].Encode(signingKey, binding)))
+            .ToArray();
+
+        return new Connection<T>(
+            edges,
+            new ConnectionPageInfo(hasNextPage, hasPreviousPage: after is not null, edges.FirstOrDefault()?.Cursor, edges.LastOrDefault()?.Cursor),
+            await countTask);
+    }
+
+    private static AthenaStoredResultCursor Next(AthenaStoredResultCursor position, string token, int rows)
+        => position with { Token = token, MaxRows = Math.Clamp(rows, 1, AthenaResultPage.MaxRows), Index = 0 };
+
     // The cursor holds the values the rows were read with, so the rows are sorted by the same values.
     private AthenaSortItem ToCursorKey(AthenaSortItem item)
     {

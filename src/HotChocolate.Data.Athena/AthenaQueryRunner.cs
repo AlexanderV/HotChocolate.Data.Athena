@@ -12,7 +12,7 @@ namespace HotChocolate.Data.Athena;
 /// <summary>
 /// Drives the asynchronous life cycle of an Athena query: start, poll, read the result pages.
 /// </summary>
-public sealed class AthenaQueryRunner : IAthenaQueryRunner, IDisposable, IAsyncDisposable
+public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultRunner, IDisposable, IAsyncDisposable
 {
     private readonly IAmazonAthena _athenaClient;
     private readonly AthenaOptions _options;
@@ -32,7 +32,67 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IDisposable, IAsyncD
         _concurrency = new SemaphoreSlim(Math.Max(1, _options.MaxConcurrentQueries));
     }
 
-    public async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
+    public Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
+        => ExecuteAsync(statement, readRows: true, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<AthenaQueryStatistics> StartAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
+        => (await ExecuteAsync(statement, readRows: false, cancellationToken)).Statistics!;
+
+    /// <inheritdoc />
+    public async Task<AthenaResultPage> ReadAsync(
+        string queryExecutionId,
+        string? pageToken,
+        int maxRows,
+        CancellationToken cancellationToken = default)
+    {
+        if (maxRows is < 1 or > AthenaResultPage.MaxRows)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxRows), $"A call reads 1 to {AthenaResultPage.MaxRows} rows.");
+        }
+
+        var request = new GetQueryResultsRequest
+        {
+            QueryExecutionId = queryExecutionId,
+            NextToken = pageToken,
+            // The first page begins with the header row.
+            MaxResults = maxRows + (pageToken is null ? 1 : 0)
+        };
+
+        GetQueryResultsResponse response;
+
+        try
+        {
+            response = await InvokeAsync(
+                () => _athenaClient.GetQueryResultsAsync(request, cancellationToken),
+                cancellationToken);
+        }
+        catch (InvalidRequestException ex)
+        {
+            // The query is unknown, its result was deleted, or the token is not accepted any more.
+            _logger.LogWarning("The result of Athena query {QueryExecutionId} cannot be read: {Reason}", queryExecutionId, ex.Message);
+
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage("The result this cursor points to is no longer available. Request the first page again.")
+                .SetCode(AthenaErrorCodes.InvalidCursor)
+                .Build());
+        }
+
+        var rows = (response.ResultSet?.Rows ?? [])
+            .Select(row => (IReadOnlyList<string?>)(row.Data ?? []).Select(d => d.VarCharValue).ToArray())
+            .ToList();
+
+        if (pageToken is null && rows.Count > 0)
+        {
+            rows.RemoveAt(0);
+        }
+
+        return new AthenaResultPage(
+            new AthenaResultSet((response.ResultSet?.ResultSetMetadata?.ColumnInfo ?? []).Select(c => c.Name).ToArray(), rows),
+            string.IsNullOrEmpty(response.NextToken) ? null : response.NextToken);
+    }
+
+    private async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, bool readRows, CancellationToken cancellationToken)
     {
         using var activity = AthenaDiagnostics.ActivitySource.StartActivity("athena.query", ActivityKind.Client);
         activity?.SetTag("db.system", "athena");
@@ -68,7 +128,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IDisposable, IAsyncD
 
         try
         {
-            var result = await ExecuteWithRestartsAsync(statement, cancellationToken);
+            var result = await ExecuteWithRestartsAsync(statement, readRows, cancellationToken);
 
             if (result.Statistics is { } statistics)
             {
@@ -180,13 +240,13 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IDisposable, IAsyncD
             .SetCode(AthenaErrorCodes.Busy)
             .Build());
 
-    private async Task<AthenaResultSet> ExecuteWithRestartsAsync(AthenaStatement statement, CancellationToken cancellationToken)
+    private async Task<AthenaResultSet> ExecuteWithRestartsAsync(AthenaStatement statement, bool readRows, CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                return await ExecuteOnceAsync(statement, cancellationToken);
+                return await ExecuteOnceAsync(statement, readRows, cancellationToken);
             }
             catch (RetryableQueryException ex) when (attempt < _options.MaxRetries)
             {
@@ -208,7 +268,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IDisposable, IAsyncD
     private string Describe(AthenaStatement statement)
         => _options.IncludeValuesInDiagnostics ? statement.Sql : PrestoSqlAntlrProcessor.Redact(statement.Sql);
 
-    private async Task<AthenaResultSet> ExecuteOnceAsync(AthenaStatement statement, CancellationToken cancellationToken)
+    private async Task<AthenaResultSet> ExecuteOnceAsync(AthenaStatement statement, bool readRows, CancellationToken cancellationToken)
     {
         // The token makes retries of the start call idempotent.
         var request = CreateRequest(statement, Guid.NewGuid().ToString("N"));
@@ -250,7 +310,10 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IDisposable, IAsyncD
             (long)statistics.TotalExecutionTime.TotalMilliseconds,
             statistics.ReusedPreviousResult);
 
-        return await ReadResultsAsync(statistics, execution.StatementType, cancellationToken);
+        // The rows of a stored result are read later, page by page.
+        return readRows
+            ? await ReadResultsAsync(statistics, execution.StatementType, cancellationToken)
+            : new AthenaResultSet([], [], statistics);
     }
 
     private StartQueryExecutionRequest CreateRequest(AthenaStatement statement, string clientRequestToken)

@@ -240,6 +240,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | [API-01](features/API-01-query-lifecycle.md) життєвий цикл | нічого | `QueryTimeout`, `PollInterval`, `MaxPollInterval` — глобально; загальний дедлайн `TotalTimeout` і `.WithTimeout()` на поле ([BUG-12](features/BUG-12-total-timeout.md)) | клієнт не може скоротити таймаут (GQL-25); таймаут на сутність і користувача (API-20) |
 | [API-02](features/API-02-idempotent-start-and-result-reuse.md) повторне використання результатів | нічого | `ResultReuseMaxAge` — глобально | `maxAge` клієнта і строк на поле (PERF-09) |
 | [API-03](features/API-03-execution-parameters.md) параметри виконання | не потрібно: на відповідь не впливає | `UseExecutionParameters` — глобально | на поле (API-20) |
+| [API-04](features/API-04-stored-result-paging.md) сторінки зі збереженого результату | `first`, `after`, вибір `totalCount` | вмикає метод у резолвері; `StoredResultMaxRows`, `StoredResultLifetime`, `CursorSigningKey` — глобально | межі на поле й користувача (API-20, TEN-04); прив'язка курсора до користувача (TEN-01) |
 | [API-05](features/API-05-stop-queries-on-shutdown.md) зупинка при зупинці хоста | не потрібно | завжди ввімкнено | вимикач (DX-09) |
 | [API-14](features/API-14-workgroup-per-query.md) workgroup, каталог, база | свідомо ні | глобально і `.WithWorkGroup()` на поле | на користувача (TEN-04) |
 
@@ -393,7 +394,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | Область | Пункти |
 | --- | --- |
 | Рівні серверного керування | API-20, HC-17, SRC-26, AGG-21, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
-| API Athena | API-04, API-06 – API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
+| API Athena | API-06 – API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-06 – COST-11, COST-13, COST-15, COST-16, COST-19, COST-21 |
 | Безпека, орендарі | SEC-09 – SEC-16, TEN-01 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |

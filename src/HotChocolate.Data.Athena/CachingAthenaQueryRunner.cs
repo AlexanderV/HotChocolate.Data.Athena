@@ -6,7 +6,8 @@ namespace HotChocolate.Data.Athena;
 /// Runs identical statements that arrive at the same time only once and, when
 /// <see cref="AthenaOptions.CacheDuration"/> is set, keeps the results in memory.
 /// </summary>
-public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<AthenaOptions> options) : IAthenaQueryRunner
+public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<AthenaOptions> options)
+    : IAthenaQueryRunner, IAthenaStoredResultRunner
 {
     private readonly AthenaOptions _options = options.Value;
     private readonly object _sync = new();
@@ -58,6 +59,21 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
             throw;
         }
     }
+
+    // A stored result is the cache of Athena itself: these calls are passed on as they are.
+    public Task<AthenaQueryStatistics> StartAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
+        => Stored.StartAsync(statement, cancellationToken);
+
+    public Task<AthenaResultPage> ReadAsync(
+        string queryExecutionId,
+        string? pageToken,
+        int maxRows,
+        CancellationToken cancellationToken = default)
+        => Stored.ReadAsync(queryExecutionId, pageToken, maxRows, cancellationToken);
+
+    private IAthenaStoredResultRunner Stored
+        => inner as IAthenaStoredResultRunner
+            ?? throw new NotSupportedException($"{inner.GetType().Name} cannot read stored results: it does not implement {nameof(IAthenaStoredResultRunner)}.");
 
     private async Task<AthenaResultSet> RunAsync(Key key, AthenaStatement statement, Flight flight)
     {

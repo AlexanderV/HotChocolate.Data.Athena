@@ -137,6 +137,19 @@ public sealed class AthenaOptions
     public byte[]? CursorSigningKey { get; set; }
 
     /// <summary>
+    /// The most rows a query keeps in Athena for stored-result paging (<c>ToStoredResultConnectionAsync</c>):
+    /// the <c>LIMIT</c> of the query that is run once. Pages end there.
+    /// </summary>
+    public int StoredResultMaxRows { get; set; } = 10_000;
+
+    /// <summary>
+    /// How long the pages of a stored result may be read after its query ran; later cursors are rejected.
+    /// The rows are as old as the query, and so are the access rules they were read with.
+    /// <c>null</c> lifts the limit.
+    /// </summary>
+    public TimeSpan? StoredResultLifetime { get; set; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>
     /// How often a throttled API call or a query that failed with a retryable error is repeated.
     /// </summary>
     public int MaxRetries { get; set; } = 3;

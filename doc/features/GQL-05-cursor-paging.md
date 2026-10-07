@@ -55,6 +55,7 @@ ORDER BY "kind" DESC, "id" ASC LIMIT 3
 
 ## Пов'язані пункти
 
+- [API-04](API-04-stored-result-paging.md) — Сторінки зі збереженого результату: наступна сторінка без нового запиту
 - [AGG-01](AGG-01-aggregations.md) — Агрегації
 
 ---

@@ -53,6 +53,7 @@
 | [API-01](API-01-query-lifecycle.md) | Життєвий цикл запиту | бібліотека |
 | [API-02](API-02-idempotent-start-and-result-reuse.md) | Ідемпотентний старт і повторне використання результатів | сервер |
 | [API-03](API-03-execution-parameters.md) | Параметризоване виконання | сервер |
+| [API-04](API-04-stored-result-paging.md) | Сторінки зі збереженого результату | клієнт і сервер |
 | [API-05](API-05-stop-queries-on-shutdown.md) | Зупинка запитів при зупинці хоста | бібліотека |
 | [API-14](API-14-workgroup-per-query.md) | Workgroup, каталог і база на рівні запиту | сервер |
 
