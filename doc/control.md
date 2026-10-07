@@ -290,11 +290,12 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 
 ### Багато орендарів
 
-Клієнт не обирає, від чийого імені виконується запит.
+Клієнт не обирає, від чийого імені виконується запит, і не задає власної квоти.
 
 | Пункт | На сервері | Бракує |
 | --- | --- | --- |
 | [TEN-01](features/TEN-01-client-per-principal.md) клієнт на суб'єкта | `AddAthenaPrincipal` — суб'єкт запиту; `AddAthenaClientFactory` — його клієнт; `MaxPrincipalClients`, `PrincipalClientLifetime`, `ResultReuseForPrincipals` — глобально | workgroup і межі на суб'єкта (TEN-04); черга на суб'єкта (TEN-06) |
+| [TEN-02](features/TEN-02-scan-quota.md) квота сканування | `DailyScanQuota`, `MonthlyScanQuota` — глобально; `AddAthenaScanQuota` — на суб'єкта; `IAthenaQuotaStore`, `AllowQueriesWithoutQuotaStore`; клієнт бачить стан квоти в `extensions.athena.quota`, коли статистику ввімкнено | квота за кількістю запитів і часом рушія; інший часовий пояс і ковзне вікно; атомарний лічильник для Redis |
 
 ### SQL: фільтри, сортування, оператори
 
@@ -422,7 +423,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | Рівні серверного керування | HC-17, SRC-26, AGG-21, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
 | API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-13, COST-15, COST-16, COST-19, COST-21 |
-| Безпека, орендарі | SEC-12, SEC-13, SEC-15, SEC-16, TEN-02 – TEN-06 |
+| Безпека, орендарі | SEC-12, SEC-13, SEC-15, SEC-16, TEN-03 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-09, GQL-21 – GQL-24, HC-01, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04 – PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-02, OBS-05 – OBS-11, DX-01 – DX-08 |

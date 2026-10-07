@@ -136,6 +136,25 @@ public sealed class AthenaOptions
     public long? MaxScannedBytesPerRequest { get; set; } = 10L * 1024 * 1024 * 1024;
 
     /// <summary>
+    /// The bytes a principal (<see cref="IAthenaPrincipalProvider"/>) may have Athena scan per calendar day (UTC);
+    /// requests without a principal share one counter. Once used up, the queries of the principal are refused
+    /// until the next day, and a running query is stopped when it has scanned what was left. No quota by default.
+    /// The counters are kept by <see cref="IAthenaQuotaStore"/>.
+    /// </summary>
+    public long? DailyScanQuota { get; set; }
+
+    /// <summary>
+    /// The bytes a principal may have Athena scan per calendar month (UTC), see <see cref="DailyScanQuota"/>.
+    /// </summary>
+    public long? MonthlyScanQuota { get; set; }
+
+    /// <summary>
+    /// Runs queries when the counters of the scan quota cannot be read (the cache is down). By default such
+    /// queries are refused: a quota that is not checked limits nothing.
+    /// </summary>
+    public bool AllowQueriesWithoutQuotaStore { get; set; }
+
+    /// <summary>
     /// The bytes one Athena query may scan. The gateway watches the statistics of the running query and stops
     /// it when it has scanned more; what was scanned until then is paid for. By default only what is left of
     /// <see cref="MaxScannedBytesPerRequest"/> limits a query.

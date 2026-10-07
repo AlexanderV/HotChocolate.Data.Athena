@@ -652,11 +652,11 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         {
             if (position is null)
             {
-                _scope?.EnsureBudget();
+                var statistics = (await GuardAsync(
+                    statement,
+                    async guarded => new AthenaResultSet([], [], await reader.StartAsync(guarded, cancellationToken)),
+                    cancellationToken)).Statistics!;
 
-                var statistics = await reader.StartAsync(statement, cancellationToken);
-
-                _scope?.Record(new AthenaResultSet([], [], statistics));
                 position = new AthenaStoredResultCursor(
                     statistics.QueryExecutionId,
                     Token: null,
@@ -935,26 +935,63 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         return AthenaRowMapper.Map<T>(await RunAsync(query, count: false, cancellationToken), _options);
     }
 
-    private async Task<AthenaResultSet> RunAsync(AthenaStatement statement, CancellationToken cancellationToken)
+    private Task<AthenaResultSet> RunAsync(AthenaStatement statement, CancellationToken cancellationToken)
+        => GuardAsync(statement, guarded => _runner.ExecuteAsync(guarded, cancellationToken), cancellationToken);
+
+    // Checks the budget of the request and the quota of the principal before the statement starts
+    // and counts what it has scanned against both.
+    private async Task<AthenaResultSet> GuardAsync(
+        AthenaStatement statement,
+        Func<AthenaStatement, Task<AthenaResultSet>> run,
+        CancellationToken cancellationToken)
     {
-        _scope?.EnsureBudget();
+        if (_scope is null)
+        {
+            return await run(statement);
+        }
+
+        _scope.EnsureBudget();
+
+        var quota = await _scope.EnsureQuotaAsync(cancellationToken);
+
+        // The running query is stopped when it has scanned what is left of the quota.
+        var stoppedByQuota = quota is not null && !(statement.MaxScannedBytes <= quota.RemainingBytes);
+
+        if (stoppedByQuota)
+        {
+            statement = statement with { MaxScannedBytes = quota!.RemainingBytes };
+        }
 
         AthenaResultSet result;
 
         try
         {
-            result = await _runner.ExecuteAsync(statement, cancellationToken);
+            result = await run(statement);
         }
         catch (GraphQLException ex) when (ex.Errors is [{ Code: AthenaErrorCodes.ScanBudgetExceeded, Extensions: { } extensions }]
             && extensions.TryGetValue("dataScannedInBytes", out var scanned)
             && scanned is long bytes)
         {
-            // What the stopped query has scanned is paid for and counts against the request.
-            _scope?.RecordScanned(bytes);
+            // What the stopped query has scanned is paid for and counts against the request and the quota.
+            _scope.RecordScanned(bytes);
+            await _scope.ChargeAsync(bytes, extensions.TryGetValue("queryExecutionId", out var id) ? id as string : null);
+
+            if (stoppedByQuota)
+            {
+                throw AthenaScanQuotaTracker.Exceeded(quota! with { UsedBytes = quota.UsedBytes + bytes });
+            }
+
             throw;
         }
 
-        _scope?.Record(result);
+        _scope.Record(result);
+
+        // A cached result did not touch Athena, a reused one did not scan anything.
+        if (result is { FromCache: false, Statistics: { ReusedPreviousResult: false } statistics })
+        {
+            await _scope.ChargeAsync(statistics.DataScannedInBytes, statistics.QueryExecutionId);
+        }
+
         return result;
     }
 }

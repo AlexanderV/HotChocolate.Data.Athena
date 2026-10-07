@@ -32,6 +32,8 @@ public static class AthenaServiceCollectionExtensions
         services.TryAddSingleton<AthenaWorkGroupChecker>();
         services.TryAddSingleton<AthenaTableChecker>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, AthenaStartupCheck>());
+        services.TryAddSingleton<IAthenaQuotaStore>(sp => new MemoryAthenaQuotaStore(sp.GetService<TimeProvider>()));
+        services.TryAddSingleton<AthenaScanQuotaTracker>();
         services.TryAddScoped<AthenaRequestScope>();
         services.TryAddScoped<IAthenaQueryFactory, AthenaQueryFactory>();
 
@@ -74,6 +76,31 @@ public static class AthenaServiceCollectionExtensions
 
         return services.AddSingleton<IAthenaClientFactory>(sp => new DelegateAthenaClientFactory(create, sp));
     }
+
+    /// <summary>
+    /// Gives principals scan quotas of their own instead of <see cref="AthenaOptions.DailyScanQuota"/> and
+    /// <see cref="AthenaOptions.MonthlyScanQuota"/>: a plan, a trial, an exempt service account.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="resolve">
+    /// Returns the quota of a principal (<c>null</c> for a request without one) from the services of the
+    /// request, or <c>null</c> to keep the quota of the options. It is called once per request.
+    /// </param>
+    public static IServiceCollection AddAthenaScanQuota(
+        this IServiceCollection services,
+        Func<string?, IServiceProvider, AthenaScanQuota?> resolve)
+    {
+        ArgumentNullException.ThrowIfNull(resolve);
+
+        return services.AddScoped<IAthenaScanQuotaProvider>(sp => new DelegateAthenaScanQuotaProvider(resolve, sp));
+    }
+
+    /// <summary>
+    /// Keeps the counters of the scan quotas in the registered <c>IDistributedCache</c>, so that the
+    /// instances of the gateway count together. Call it before or after <see cref="AddAthenaGateway"/>.
+    /// </summary>
+    public static IServiceCollection AddAthenaDistributedQuotaStore(this IServiceCollection services)
+        => services.Replace(ServiceDescriptor.Singleton<IAthenaQuotaStore, DistributedCacheAthenaQuotaStore>());
 
     /// <summary>
     /// Sets <see cref="AthenaSettings"/> for the queries against <typeparamref name="T"/>. They come after

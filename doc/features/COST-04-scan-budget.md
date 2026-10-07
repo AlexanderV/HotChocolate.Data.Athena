@@ -29,6 +29,8 @@ builder.Services.AddAthenaGateway(o => o.MaxScannedBytesPerRequest = 50L * 1024 
   просканував більше за залишок бюджету, — [COST-11](COST-11-stop-query-over-budget.md); це не миттєво й
   не жорстко. Жорстку межу на окремий запит задає ліміт workgroup в AWS.
 - Результат із кешу шлюзу ([PERF-02](PERF-02-single-flight-and-cache.md)) і повторно використаний результат Athena ([API-02](API-02-idempotent-start-and-result-reuse.md)) бюджет не витрачають.
+- Бюджет діє в межах одного GraphQL-запиту. Межу на добу й місяць для орендаря чи користувача задає
+  квота сканування — [TEN-02](TEN-02-scan-quota.md).
 - Лічильник живе в `AthenaRequestScope` — сервісі з областю дії запиту. У резолвері беріть його з
   `context.RequestServices`: поля `Query` мають власну DI-область, і звичайна ін'єкція дала б окремий лічильник.
 
