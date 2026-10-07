@@ -18,7 +18,9 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
     public async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
     {
         // Callers with different deadlines do not share a run: the shorter one would end it for both.
+        // Callers of different principals share nothing: what one may read the other may not.
         var key = new Key(
+            statement.Principal,
             statement.Sql,
             string.Join('\u001f', statement.Parameters),
             statement.WorkGroup,
@@ -77,8 +79,9 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         string queryExecutionId,
         string? pageToken,
         int maxRows,
+        string? principal = null,
         CancellationToken cancellationToken = default)
-        => Stored.ReadAsync(queryExecutionId, pageToken, maxRows, cancellationToken);
+        => Stored.ReadAsync(queryExecutionId, pageToken, maxRows, principal, cancellationToken);
 
     private IAthenaStoredResultRunner Stored
         => inner as IAthenaStoredResultRunner
@@ -138,6 +141,7 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
     }
 
     private sealed record Key(
+        string? Principal,
         string Sql,
         string Parameters,
         string? WorkGroup,

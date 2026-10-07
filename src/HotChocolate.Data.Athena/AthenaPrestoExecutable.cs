@@ -625,7 +625,10 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
         // A cursor is valid for the statement it was issued for: the same columns, filter, row filters and order.
         var statement = Prepare(query.ToSql());
-        var binding = string.Join('\u001f', [statement.Sql, .. statement.Parameters, statement.WorkGroup ?? string.Empty]);
+        // ... and for the principal it was issued to: with access by IAM two principals send the same text.
+        var binding = string.Join(
+            '\u001f',
+            [statement.Sql, .. statement.Parameters, statement.WorkGroup ?? string.Empty, .. Owner(statement.Principal)]);
 
         var position = after is null ? null : AthenaStoredResultCursor.Decode(after, signingKey, binding);
 
@@ -664,7 +667,12 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
             while (true)
             {
-                var page = await reader.ReadAsync(position.QueryExecutionId, position.Token, position.MaxRows, cancellationToken);
+                var page = await reader.ReadAsync(
+                    position.QueryExecutionId,
+                    position.Token,
+                    position.MaxRows,
+                    statement.Principal,
+                    cancellationToken);
                 var pageRows = page.Result.Rows;
                 var index = position.Index;
 
@@ -822,9 +830,13 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             MaxRetries = _options.MaxRetries,
             ResultReuseMaxAge = _options.ResultReuseMaxAge,
             CacheDuration = _options.CacheDuration,
-            MaxScannedBytes = Smaller(_options.MaxScannedBytesPerQuery, _scope?.RemainingScanBudget)
+            MaxScannedBytes = Smaller(_options.MaxScannedBytesPerQuery, _scope?.RemainingScanBudget),
+            Principal = _scope?.Principal
         };
     }
+
+    // Without a principal the binding of a cursor stays what it was.
+    private static string[] Owner(string? principal) => principal is null ? [] : [principal];
 
     private static long? Smaller(long? first, long? second)
         => first is null ? second : second is null || first <= second ? first : second;

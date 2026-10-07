@@ -39,6 +39,43 @@ public static class AthenaServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Names the tenant or user a request runs for. Requests of different principals never share a cached
+    /// result or a running query, and with <see cref="AddAthenaClientFactory"/> each principal's statements
+    /// run with a client of its own.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="resolve">
+    /// Returns the key of the principal from the services of the request, <c>null</c> for nobody in particular.
+    /// It is called once per request.
+    /// </param>
+    public static IServiceCollection AddAthenaPrincipal(this IServiceCollection services, Func<IServiceProvider, string?> resolve)
+    {
+        ArgumentNullException.ThrowIfNull(resolve);
+
+        return services.AddScoped<IAthenaPrincipalProvider>(sp => new DelegateAthenaPrincipalProvider(resolve, sp));
+    }
+
+    /// <summary>
+    /// Runs the statements of a principal (<see cref="AddAthenaPrincipal"/>) with a client of its own — its role,
+    /// session tags, region or account — so that IAM and Lake Formation apply the rights of that principal.
+    /// Statements without a principal, the startup checks and the health check use the registered
+    /// <see cref="IAmazonAthena"/>.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="create">
+    /// Creates the client of a principal. The gateway keeps it for the later requests of the principal and
+    /// disposes it; use credentials that renew themselves or set <see cref="AthenaOptions.PrincipalClientLifetime"/>.
+    /// </param>
+    public static IServiceCollection AddAthenaClientFactory(
+        this IServiceCollection services,
+        Func<string, IServiceProvider, IAmazonAthena> create)
+    {
+        ArgumentNullException.ThrowIfNull(create);
+
+        return services.AddSingleton<IAthenaClientFactory>(sp => new DelegateAthenaClientFactory(create, sp));
+    }
+
+    /// <summary>
     /// Sets <see cref="AthenaSettings"/> for the queries against <typeparamref name="T"/>. They come after
     /// <see cref="AthenaSettingsAttribute"/> on the class and before the settings of a field.
     /// </summary>

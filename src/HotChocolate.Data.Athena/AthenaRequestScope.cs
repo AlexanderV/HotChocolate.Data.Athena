@@ -5,7 +5,7 @@ namespace HotChocolate.Data.Athena;
 /// <summary>
 /// What the Athena queries of one GraphQL request cost so far. Registered as a scoped service.
 /// </summary>
-public sealed class AthenaRequestScope(IOptions<AthenaOptions> options)
+public sealed class AthenaRequestScope(IOptions<AthenaOptions> options, IAthenaPrincipalProvider? principalProvider = null)
 {
     /// <summary>The key the scope is stored with in the context data of the request.</summary>
     public const string ContextDataKey = "HotChocolate.Data.Athena.RequestScope";
@@ -17,6 +17,13 @@ public sealed class AthenaRequestScope(IOptions<AthenaOptions> options)
     private int _started;
 
     private readonly Dictionary<object, object> _loaders = [];
+    private readonly Lazy<string?> _principal = new(() => principalProvider?.GetPrincipal());
+
+    /// <summary>
+    /// The tenant or user the request runs for, <c>null</c> without an <see cref="IAthenaPrincipalProvider"/>.
+    /// It is asked once per request.
+    /// </summary>
+    public string? Principal => _principal.Value;
 
     /// <summary>
     /// Returns the loader that batches the relation behind <paramref name="key"/> for this request.

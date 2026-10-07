@@ -24,6 +24,10 @@ builder.Services.AddAthenaGateway(o => o.ResultReuseMaxAge = TimeSpan.FromMinute
 Повторне використання працює лише тоді, коли текст SQL збігається байт у байт; нормалізація SQL
 через ANTLR саме це й забезпечує для однакових GraphQL-запитів. Вимагає Athena engine v3.
 
+Athena шукає попередній результат у межах workgroup, не зважаючи на те, хто запускав запит. Тому для
+інструкцій, що виконуються клієнтом орендаря чи користувача ([TEN-01](TEN-01-client-per-principal.md)),
+повторне використання типово вимкнене; вмикає його `ResultReuseForPrincipals`.
+
 ---
 
 [Усі можливості](README.md) · [Чекліст](../checklist.md)

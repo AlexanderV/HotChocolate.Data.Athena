@@ -45,6 +45,12 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     /// </summary>
     public TimeSpan? CacheDuration { get; init; }
 
+    /// <summary>
+    /// The tenant or user the statement runs for (<see cref="IAthenaPrincipalProvider"/>). Statements of
+    /// different principals never share a run or a cached result, and each runs with the client of its principal.
+    /// </summary>
+    public string? Principal { get; init; }
+
     public static implicit operator AthenaStatement(string sql) => new(sql, []);
 }
 

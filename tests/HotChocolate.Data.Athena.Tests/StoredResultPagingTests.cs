@@ -439,6 +439,7 @@ public class StoredResultPagingTests
             string queryExecutionId,
             string? pageToken,
             int maxRows,
+            string? principal = null,
             CancellationToken cancellationToken = default)
         {
             Reads.Add((queryExecutionId, pageToken, maxRows));

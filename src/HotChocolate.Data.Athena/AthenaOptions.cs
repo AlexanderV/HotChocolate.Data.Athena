@@ -249,6 +249,25 @@ public sealed class AthenaOptions
     public TimeSpan? ResultReuseMaxAge { get; set; }
 
     /// <summary>
+    /// Lets Athena reuse results for statements that run with the client of a principal
+    /// (<see cref="IAthenaClientFactory"/>) too. Off by default: Athena looks for the earlier result in the
+    /// workgroup, whoever ran the query. Turn it on when every principal has a workgroup of its own.
+    /// </summary>
+    public bool ResultReuseForPrincipals { get; set; }
+
+    /// <summary>
+    /// The number of clients of principals the gateway keeps (<see cref="IAthenaClientFactory"/>); the client that
+    /// was idle longest is disposed first, a client that is in use stays.
+    /// </summary>
+    public int MaxPrincipalClients { get; set; } = 100;
+
+    /// <summary>
+    /// After this time a principal gets a new client, for credentials that do not renew themselves.
+    /// By default a client is kept as long as there is room for it.
+    /// </summary>
+    public TimeSpan? PrincipalClientLifetime { get; set; }
+
+    /// <summary>
     /// The delay before the first status poll. It grows by factor 1.5 up to <see cref="MaxPollInterval"/>.
     /// </summary>
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromMilliseconds(250);

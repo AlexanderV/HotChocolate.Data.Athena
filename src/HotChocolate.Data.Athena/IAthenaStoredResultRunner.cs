@@ -19,12 +19,16 @@ public interface IAthenaStoredResultRunner
     /// <see cref="AthenaResultPage.NextToken"/> of the page before, or <c>null</c> to read from the first row.
     /// </param>
     /// <param name="maxRows">The number of rows to read, up to <see cref="AthenaResultPage.MaxRows"/>.</param>
+    /// <param name="principal">
+    /// The principal that reads, see <see cref="AthenaStatement.Principal"/>: the result is read with its client.
+    /// </param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <exception cref="GraphQLException">Athena does not have the result or does not accept the token.</exception>
     Task<AthenaResultPage> ReadAsync(
         string queryExecutionId,
         string? pageToken,
         int maxRows,
+        string? principal = null,
         CancellationToken cancellationToken = default);
 }
 

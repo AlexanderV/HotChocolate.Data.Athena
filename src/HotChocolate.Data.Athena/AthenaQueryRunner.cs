@@ -14,20 +14,21 @@ namespace HotChocolate.Data.Athena;
 /// </summary>
 public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultRunner, IDisposable, IAsyncDisposable
 {
-    private readonly IAmazonAthena _athenaClient;
+    private readonly AthenaClientPool _clients;
     private readonly AthenaOptions _options;
     private readonly ILogger _logger;
     private readonly SemaphoreSlim _concurrency;
-    private readonly ConcurrentDictionary<string, byte> _running = new();
+    private readonly ConcurrentDictionary<string, IAmazonAthena> _running = new();
     private int _waiting;
 
     public AthenaQueryRunner(
         IAmazonAthena athenaClient,
         IOptions<AthenaOptions> options,
-        ILogger<AthenaQueryRunner>? logger = null)
+        ILogger<AthenaQueryRunner>? logger = null,
+        IAthenaClientFactory? clientFactory = null)
     {
-        _athenaClient = athenaClient;
         _options = options.Value;
+        _clients = new AthenaClientPool(athenaClient, clientFactory, _options);
         _logger = logger ?? NullLogger<AthenaQueryRunner>.Instance;
         _concurrency = new SemaphoreSlim(Math.Max(1, _options.MaxConcurrentQueries));
     }
@@ -44,12 +45,17 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         string queryExecutionId,
         string? pageToken,
         int maxRows,
+        string? principal = null,
         CancellationToken cancellationToken = default)
     {
         if (maxRows is < 1 or > AthenaResultPage.MaxRows)
         {
             throw new ArgumentOutOfRangeException(nameof(maxRows), $"A call reads 1 to {AthenaResultPage.MaxRows} rows.");
         }
+
+        // Whether this principal may read the result of that query is for IAM to decide.
+        using var lease = Rent(principal);
+        var client = lease.Client;
 
         var request = new GetQueryResultsRequest
         {
@@ -64,7 +70,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         try
         {
             response = await InvokeAsync(
-                () => _athenaClient.GetQueryResultsAsync(request, cancellationToken),
+                () => client.GetQueryResultsAsync(request, cancellationToken),
                 cancellationToken);
         }
         catch (InvalidRequestException ex)
@@ -143,7 +149,8 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
         try
         {
-            var result = await ExecuteWithRestartsAsync(statement, readRows, cancellationToken);
+            using var lease = Rent(statement.Principal);
+            var result = await ExecuteWithRestartsAsync(lease.Client, statement, readRows, cancellationToken);
 
             if (result.Statistics is { } statistics)
             {
@@ -205,13 +212,14 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         try
         {
             // The stop calls do not capture a context, so waiting for them here cannot deadlock.
-            Task.Run(() => Task.WhenAll(_running.Keys.Select(StopAsync))).Wait(TimeSpan.FromSeconds(5));
+            Task.Run(() => Task.WhenAll(_running.Select(q => StopAsync(q.Value, q.Key)))).Wait(TimeSpan.FromSeconds(5));
         }
         catch (AggregateException)
         {
             // Best effort, like every stop.
         }
 
+        _clients.Dispose();
         _concurrency.Dispose();
     }
 
@@ -220,7 +228,8 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
     /// </summary>
     public async ValueTask DisposeAsync()
     {
-        await Task.WhenAll(_running.Keys.Select(StopAsync));
+        await Task.WhenAll(_running.Select(q => StopAsync(q.Value, q.Key)));
+        _clients.Dispose();
         _concurrency.Dispose();
     }
 
@@ -258,13 +267,37 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             .SetCode(AthenaErrorCodes.Busy)
             .Build());
 
-    private async Task<AthenaResultSet> ExecuteWithRestartsAsync(AthenaStatement statement, bool readRows, CancellationToken cancellationToken)
+    // The client of the principal the statement runs for, or the client of the gateway.
+    private AthenaClientPool.Lease Rent(string? principal)
+    {
+        try
+        {
+            return _clients.Rent(principal);
+        }
+        catch (Exception ex) when (ex is not GraphQLException)
+        {
+            // The reason names roles and accounts.
+            _logger.LogError(ex, "No Athena client could be created for the principal of a request");
+
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage(Describe("Athena cannot be reached for this request", ex.Message))
+                .SetCode(AthenaErrorCodes.RequestFailed)
+                .SetException(new AthenaQueryException(ex.Message, ex))
+                .Build());
+        }
+    }
+
+    private async Task<AthenaResultSet> ExecuteWithRestartsAsync(
+        IAmazonAthena client,
+        AthenaStatement statement,
+        bool readRows,
+        CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                return await ExecuteOnceAsync(statement, readRows, cancellationToken);
+                return await ExecuteOnceAsync(client, statement, readRows, cancellationToken);
             }
             catch (RetryableQueryException ex) when (attempt < (statement.MaxRetries ?? _options.MaxRetries))
             {
@@ -286,7 +319,11 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
     private string Describe(AthenaStatement statement)
         => _options.IncludeValuesInDiagnostics ? statement.Sql : PrestoSqlAntlrProcessor.Redact(statement.Sql);
 
-    private async Task<AthenaResultSet> ExecuteOnceAsync(AthenaStatement statement, bool readRows, CancellationToken cancellationToken)
+    private async Task<AthenaResultSet> ExecuteOnceAsync(
+        IAmazonAthena client,
+        AthenaStatement statement,
+        bool readRows,
+        CancellationToken cancellationToken)
     {
         // The token makes retries of the start call idempotent.
         var request = CreateRequest(statement, Guid.NewGuid().ToString("N"));
@@ -297,16 +334,17 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         }
 
         var startResponse = await InvokeAsync(
-            () => _athenaClient.StartQueryExecutionAsync(request, cancellationToken),
+            () => client.StartQueryExecutionAsync(request, cancellationToken),
             cancellationToken);
         var queryExecutionId = startResponse.QueryExecutionId;
 
         QueryExecution execution;
-        _running.TryAdd(queryExecutionId, 0);
+        _running.TryAdd(queryExecutionId, client);
 
         try
         {
             execution = await WaitForCompletionAsync(
+                client,
                 queryExecutionId,
                 statement.QueryTimeout ?? _options.QueryTimeout,
                 statement.MaxScannedBytes ?? _options.MaxScannedBytesPerQuery,
@@ -315,7 +353,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         catch (OperationCanceledException)
         {
             // The client is gone, do not let the query burn money.
-            await StopAsync(queryExecutionId);
+            await StopAsync(client, queryExecutionId);
             throw;
         }
         finally
@@ -334,7 +372,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
         // The rows of a stored result are read later, page by page.
         return readRows
-            ? await ReadResultsAsync(statistics, execution.StatementType, cancellationToken)
+            ? await ReadResultsAsync(client, statistics, execution.StatementType, cancellationToken)
             : new AthenaResultSet([], [], statistics);
     }
 
@@ -370,7 +408,10 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             request.ResultConfiguration = new ResultConfiguration { OutputLocation = _options.OutputLocation };
         }
 
-        if ((statement.ResultReuseMaxAge ?? _options.ResultReuseMaxAge) is { } maxAge && maxAge > TimeSpan.Zero)
+        // Athena finds the earlier result by the text of the query in the workgroup, not by who ran it.
+        var reuse = statement.Principal is null || !_clients.HasFactory || _options.ResultReuseForPrincipals;
+
+        if (reuse && (statement.ResultReuseMaxAge ?? _options.ResultReuseMaxAge) is { } maxAge && maxAge > TimeSpan.Zero)
         {
             request.ResultReuseConfiguration = new ResultReuseConfiguration
             {
@@ -386,6 +427,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
     }
 
     private async Task<QueryExecution> WaitForCompletionAsync(
+        IAmazonAthena client,
         string queryExecutionId,
         TimeSpan queryTimeout,
         long? maxScannedBytes,
@@ -398,7 +440,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         while (true)
         {
             var response = await InvokeAsync(
-                () => _athenaClient.GetQueryExecutionAsync(request, cancellationToken),
+                () => client.GetQueryExecutionAsync(request, cancellationToken),
                 cancellationToken);
             var status = response.QueryExecution.Status;
 
@@ -420,7 +462,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             // The query is still running: stopping it now saves what it has not scanned yet.
             if (maxScannedBytes is { } budget && response.QueryExecution.Statistics?.DataScannedInBytes is { } scanned && scanned > budget)
             {
-                await StopAsync(queryExecutionId);
+                await StopAsync(client, queryExecutionId);
 
                 _logger.LogWarning(
                     "Athena query {QueryExecutionId} was stopped after scanning {DataScannedInBytes} bytes, its budget is {Budget} bytes",
@@ -440,7 +482,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
             if (DateTime.UtcNow + delay > deadline)
             {
-                await StopAsync(queryExecutionId);
+                await StopAsync(client, queryExecutionId);
 
                 _logger.LogWarning(
                     "Athena query {QueryExecutionId} was stopped after {Timeout}",
@@ -461,6 +503,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
     }
 
     private async Task<AthenaResultSet> ReadResultsAsync(
+        IAmazonAthena client,
         AthenaQueryStatistics statistics,
         StatementType? statementType,
         CancellationToken cancellationToken)
@@ -473,7 +516,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         do
         {
             var response = await InvokeAsync(
-                () => _athenaClient.GetQueryResultsAsync(request, cancellationToken),
+                () => client.GetQueryResultsAsync(request, cancellationToken),
                 cancellationToken);
             var pageRows = response.ResultSet?.Rows ?? [];
 
@@ -618,11 +661,11 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             statistics?.ResultReuseInformation?.ReusedPreviousResult ?? false);
     }
 
-    private async Task StopAsync(string queryExecutionId)
+    private static async Task StopAsync(IAmazonAthena client, string queryExecutionId)
     {
         try
         {
-            await _athenaClient.StopQueryExecutionAsync(
+            await client.StopQueryExecutionAsync(
                 new StopQueryExecutionRequest { QueryExecutionId = queryExecutionId },
                 CancellationToken.None);
         }
