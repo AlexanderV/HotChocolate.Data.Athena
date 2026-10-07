@@ -1,0 +1,313 @@
+using System.Reflection;
+using HotChocolate.Resolvers;
+using HotChocolate.Types;
+
+namespace HotChocolate.Data.Athena;
+
+/// <summary>
+/// The settings of <see cref="AthenaOptions"/> that can differ per entity and per field. Every value is
+/// optional: what a layer does not set comes from the layer before it. The order is global
+/// (<see cref="AthenaOptions"/>), entity, field; the narrower layer wins and may lower a value as well as raise it.
+/// </summary>
+public sealed class AthenaSettings
+{
+    /// <summary>Lifts a limit that is a number of rows, values or conditions.</summary>
+    public const int Unlimited = int.MaxValue;
+
+    /// <inheritdoc cref="AthenaOptions.DefaultLimit"/>
+    public int? DefaultLimit { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.MaxLimit"/>
+    public int? MaxLimit { get; set; }
+
+    /// <summary>The biggest <c>skip</c>, see <see cref="AthenaOptions.MaxOffset"/>. <see cref="Unlimited"/> lifts it.</summary>
+    public int? MaxOffset { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.StoredResultMaxRows"/>
+    public int? StoredResultMaxRows { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.RequirePartitionFilter"/>
+    public bool? RequirePartitionFilter { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.WorkGroup"/>
+    public string? WorkGroup { get; set; }
+
+    /// <summary>
+    /// The time a query may take altogether, see <see cref="AthenaOptions.TotalTimeout"/>.
+    /// <see cref="Timeout.InfiniteTimeSpan"/> lifts it.
+    /// </summary>
+    public TimeSpan? TotalTimeout { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.QueryTimeout"/>
+    public TimeSpan? QueryTimeout { get; set; }
+
+    /// <summary>How often a query that failed with a retryable error is started again, see <see cref="AthenaOptions.MaxRetries"/>.</summary>
+    public int? MaxRetries { get; set; }
+
+    /// <summary>How long the gateway keeps a result in memory, see <see cref="AthenaOptions.CacheDuration"/>. Zero turns the cache off.</summary>
+    public TimeSpan? CacheDuration { get; set; }
+
+    /// <summary>
+    /// How old a result Athena may reuse, see <see cref="AthenaOptions.ResultReuseMaxAge"/>. Zero turns the reuse off.
+    /// </summary>
+    public TimeSpan? ResultReuseMaxAge { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.UseExecutionParameters"/>
+    public bool? UseExecutionParameters { get; set; }
+
+    /// <summary>See <see cref="AthenaFilterLimits.MaxPredicates"/>. <see cref="Unlimited"/> lifts it.</summary>
+    public int? MaxFilterPredicates { get; set; }
+
+    /// <summary>See <see cref="AthenaFilterLimits.MaxDepth"/>. <see cref="Unlimited"/> lifts it.</summary>
+    public int? MaxFilterDepth { get; set; }
+
+    /// <summary>See <see cref="AthenaFilterLimits.MaxListSize"/>. <see cref="Unlimited"/> lifts it.</summary>
+    public int? MaxFilterListSize { get; set; }
+
+    /// <summary>See <see cref="AthenaFilterLimits.MaxPatternLength"/>. <see cref="Unlimited"/> lifts it.</summary>
+    public int? MaxFilterPatternLength { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.MaxQueryLength"/>
+    public int? MaxQueryLength { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.NullHandling"/>
+    public AthenaNullHandling? NullHandling { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.InvalidValueHandling"/>
+    public AthenaInvalidValueHandling? InvalidValueHandling { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.NonFiniteNumberHandling"/>
+    public AthenaNonFiniteHandling? NonFiniteNumberHandling { get; set; }
+
+    /// <summary>Writes what is set into <paramref name="options"/>, which is a copy that belongs to one query.</summary>
+    internal void ApplyTo(AthenaOptions options)
+    {
+        options.DefaultLimit = DefaultLimit ?? options.DefaultLimit;
+        options.MaxLimit = MaxLimit ?? options.MaxLimit;
+        options.MaxOffset = Limit(MaxOffset, options.MaxOffset);
+        options.StoredResultMaxRows = StoredResultMaxRows ?? options.StoredResultMaxRows;
+        options.RequirePartitionFilter = RequirePartitionFilter ?? options.RequirePartitionFilter;
+        options.WorkGroup = WorkGroup ?? options.WorkGroup;
+        options.TotalTimeout = TotalTimeout ?? options.TotalTimeout;
+        options.QueryTimeout = QueryTimeout ?? options.QueryTimeout;
+        options.MaxRetries = MaxRetries ?? options.MaxRetries;
+        options.CacheDuration = CacheDuration ?? options.CacheDuration;
+        options.ResultReuseMaxAge = ResultReuseMaxAge ?? options.ResultReuseMaxAge;
+        options.UseExecutionParameters = UseExecutionParameters ?? options.UseExecutionParameters;
+        options.MaxQueryLength = MaxQueryLength ?? options.MaxQueryLength;
+        options.NullHandling = NullHandling ?? options.NullHandling;
+        options.InvalidValueHandling = InvalidValueHandling ?? options.InvalidValueHandling;
+        options.NonFiniteNumberHandling = NonFiniteNumberHandling ?? options.NonFiniteNumberHandling;
+
+        options.FilterLimits.MaxPredicates = Limit(MaxFilterPredicates, options.FilterLimits.MaxPredicates);
+        options.FilterLimits.MaxDepth = Limit(MaxFilterDepth, options.FilterLimits.MaxDepth);
+        options.FilterLimits.MaxListSize = Limit(MaxFilterListSize, options.FilterLimits.MaxListSize);
+        options.FilterLimits.MaxPatternLength = Limit(MaxFilterPatternLength, options.FilterLimits.MaxPatternLength);
+    }
+
+    private static int? Limit(int? value, int? configured)
+        => value switch { null => configured, Unlimited => null, _ => value };
+
+    /// <summary>
+    /// The options of a query against <paramref name="entityType"/>: the global ones with the layers of the
+    /// entity and of the field that is being resolved on top. Without a layer these are the global options themselves.
+    /// </summary>
+    internal static AthenaOptions Resolve(AthenaOptions global, Type entityType, IResolverContext? context = null)
+    {
+        var layers = new List<AthenaSettings>(4);
+
+        // A setting in the configuration can be changed without a build, so it comes after the attribute.
+        Add(entityType.GetCustomAttribute<AthenaSettingsAttribute>()?.Settings);
+        Add(Find(global.Entities, entityType.Name));
+        Add(entityType.FullName is { } fullName ? Find(global.Entities, fullName) : null);
+
+        if (context is not null)
+        {
+            if (context.Selection.Field is ObjectField field)
+            {
+                // The field of a type extension has its method in ResolverMember only.
+                Add((field.ResolverMember ?? field.Member)?.GetCustomAttribute<AthenaSettingsAttribute>()?.Settings);
+            }
+
+            Add(Find(global.Fields, $"{context.Selection.DeclaringType.Name}.{context.Selection.Field.Name}"));
+        }
+
+        if (layers.Count == 0)
+        {
+            return global;
+        }
+
+        var options = global.Clone();
+
+        foreach (var layer in layers)
+        {
+            layer.ApplyTo(options);
+        }
+
+        return options;
+
+        void Add(AthenaSettings? layer)
+        {
+            if (layer is not null)
+            {
+                layers.Add(layer);
+            }
+        }
+    }
+
+    private static AthenaSettings? Find(IDictionary<string, AthenaSettings> layers, string key)
+        => layers.TryGetValue(key, out var layer) ? layer : null;
+}
+
+/// <summary>
+/// Sets <see cref="AthenaSettings"/> for an entity (on its class) or for a field (on the resolver method,
+/// or on a property with <see cref="AthenaRelationAttribute"/>). What is not set comes from the layer before.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method | AttributeTargets.Property)]
+public sealed class AthenaSettingsAttribute : Attribute
+{
+    /// <inheritdoc cref="AthenaSettings.Unlimited"/>
+    public const int Unlimited = AthenaSettings.Unlimited;
+
+    internal AthenaSettings Settings { get; } = new();
+
+    /// <inheritdoc cref="AthenaSettings.DefaultLimit"/>
+    public int DefaultLimit
+    {
+        get => Settings.DefaultLimit ?? default;
+        set => Settings.DefaultLimit = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.MaxLimit"/>
+    public int MaxLimit
+    {
+        get => Settings.MaxLimit ?? default;
+        set => Settings.MaxLimit = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.MaxOffset"/>
+    public int MaxOffset
+    {
+        get => Settings.MaxOffset ?? default;
+        set => Settings.MaxOffset = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.StoredResultMaxRows"/>
+    public int StoredResultMaxRows
+    {
+        get => Settings.StoredResultMaxRows ?? default;
+        set => Settings.StoredResultMaxRows = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.RequirePartitionFilter"/>
+    public bool RequirePartitionFilter
+    {
+        get => Settings.RequirePartitionFilter ?? default;
+        set => Settings.RequirePartitionFilter = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.WorkGroup"/>
+    public string? WorkGroup
+    {
+        get => Settings.WorkGroup;
+        set => Settings.WorkGroup = value;
+    }
+
+    /// <summary><see cref="AthenaSettings.TotalTimeout"/> in seconds; a negative number lifts the limit.</summary>
+    public double TotalTimeoutSeconds
+    {
+        get => Settings.TotalTimeout?.TotalSeconds ?? default;
+        set => Settings.TotalTimeout = value < 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(value);
+    }
+
+    /// <summary><see cref="AthenaSettings.QueryTimeout"/> in seconds.</summary>
+    public double QueryTimeoutSeconds
+    {
+        get => Settings.QueryTimeout?.TotalSeconds ?? default;
+        set => Settings.QueryTimeout = TimeSpan.FromSeconds(value);
+    }
+
+    /// <inheritdoc cref="AthenaSettings.MaxRetries"/>
+    public int MaxRetries
+    {
+        get => Settings.MaxRetries ?? default;
+        set => Settings.MaxRetries = value;
+    }
+
+    /// <summary><see cref="AthenaSettings.CacheDuration"/> in seconds; zero turns the cache off.</summary>
+    public double CacheSeconds
+    {
+        get => Settings.CacheDuration?.TotalSeconds ?? default;
+        set => Settings.CacheDuration = TimeSpan.FromSeconds(value);
+    }
+
+    /// <summary><see cref="AthenaSettings.ResultReuseMaxAge"/> in minutes; zero turns the reuse off.</summary>
+    public int ResultReuseMinutes
+    {
+        get => (int)(Settings.ResultReuseMaxAge?.TotalMinutes ?? default);
+        set => Settings.ResultReuseMaxAge = TimeSpan.FromMinutes(value);
+    }
+
+    /// <inheritdoc cref="AthenaSettings.UseExecutionParameters"/>
+    public bool UseExecutionParameters
+    {
+        get => Settings.UseExecutionParameters ?? default;
+        set => Settings.UseExecutionParameters = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.MaxQueryLength"/>
+    public int MaxQueryLength
+    {
+        get => Settings.MaxQueryLength ?? default;
+        set => Settings.MaxQueryLength = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.NullHandling"/>
+    public AthenaNullHandling NullHandling
+    {
+        get => Settings.NullHandling ?? default;
+        set => Settings.NullHandling = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.InvalidValueHandling"/>
+    public AthenaInvalidValueHandling InvalidValueHandling
+    {
+        get => Settings.InvalidValueHandling ?? default;
+        set => Settings.InvalidValueHandling = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.NonFiniteNumberHandling"/>
+    public AthenaNonFiniteHandling NonFiniteNumberHandling
+    {
+        get => Settings.NonFiniteNumberHandling ?? default;
+        set => Settings.NonFiniteNumberHandling = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.MaxFilterPredicates"/>
+    public int MaxFilterPredicates
+    {
+        get => Settings.MaxFilterPredicates ?? default;
+        set => Settings.MaxFilterPredicates = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.MaxFilterDepth"/>
+    public int MaxFilterDepth
+    {
+        get => Settings.MaxFilterDepth ?? default;
+        set => Settings.MaxFilterDepth = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.MaxFilterListSize"/>
+    public int MaxFilterListSize
+    {
+        get => Settings.MaxFilterListSize ?? default;
+        set => Settings.MaxFilterListSize = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.MaxFilterPatternLength"/>
+    public int MaxFilterPatternLength
+    {
+        get => Settings.MaxFilterPatternLength ?? default;
+        set => Settings.MaxFilterPatternLength = value;
+    }
+}

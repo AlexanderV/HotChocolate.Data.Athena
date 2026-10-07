@@ -39,6 +39,34 @@ public static class AthenaServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Sets <see cref="AthenaSettings"/> for the queries against <typeparamref name="T"/>. They come after
+    /// <see cref="AthenaSettingsAttribute"/> on the class and before the settings of a field.
+    /// </summary>
+    public static IServiceCollection ConfigureAthenaEntity<T>(this IServiceCollection services, Action<AthenaSettings> configure)
+        where T : class
+        => services.Configure<AthenaOptions>(options => configure(GetOrAdd(options.Entities, typeof(T).FullName ?? typeof(T).Name)));
+
+    /// <summary>
+    /// Sets <see cref="AthenaSettings"/> for the queries of one field. They come after
+    /// <see cref="AthenaSettingsAttribute"/> on its resolver and before <c>.WithSettings(...)</c>.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="field">The GraphQL type and field name: <c>Query.orders</c>.</param>
+    /// <param name="configure">Sets the values.</param>
+    public static IServiceCollection ConfigureAthenaField(this IServiceCollection services, string field, Action<AthenaSettings> configure)
+        => services.Configure<AthenaOptions>(options => configure(GetOrAdd(options.Fields, field)));
+
+    private static AthenaSettings GetOrAdd(IDictionary<string, AthenaSettings> layers, string key)
+    {
+        if (!layers.TryGetValue(key, out var layer))
+        {
+            layers.Add(key, layer = new AthenaSettings());
+        }
+
+        return layer;
+    }
+
+    /// <summary>
     /// Adds predicates to every query against <typeparamref name="T"/>: field queries, aggregations,
     /// counts and factory queries. The query is not executed when <paramref name="configure"/> throws.
     /// </summary>

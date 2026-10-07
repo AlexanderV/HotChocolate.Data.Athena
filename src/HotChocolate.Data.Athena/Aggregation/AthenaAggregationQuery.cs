@@ -14,13 +14,26 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
 {
     private readonly Func<AthenaQueryDefinition, AthenaPrestoExecutable<AthenaAggregateRow>> _createExecutable;
     private readonly AthenaQueryDefinition _query;
+    private readonly Action<AthenaSettings>? _settings;
 
     internal AthenaAggregationQuery(
         AthenaQueryDefinition query,
-        Func<AthenaQueryDefinition, AthenaPrestoExecutable<AthenaAggregateRow>> createExecutable)
+        Func<AthenaQueryDefinition, AthenaPrestoExecutable<AthenaAggregateRow>> createExecutable,
+        Action<AthenaSettings>? settings = null)
     {
         _query = query;
         _createExecutable = createExecutable;
+        _settings = settings;
+    }
+
+    /// <summary>
+    /// Changes the settings of this query: the last layer, after the settings of the entity and of the field.
+    /// </summary>
+    public AthenaAggregationQuery<T> WithSettings(Action<AthenaSettings> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+
+        return new AthenaAggregationQuery<T>(_query, _createExecutable, _settings + configure);
     }
 
     /// <summary>
@@ -56,6 +69,12 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
     public async Task<IReadOnlyList<AthenaAggregateRow>> ExecuteAsync(CancellationToken cancellationToken = default)
     {
         var executable = _createExecutable(_query);
+
+        if (_settings is not null)
+        {
+            executable = executable.WithSettings(_settings);
+        }
+
         var result = await executable.ToResultSetAsync(cancellationToken);
 
         return result.Rows
@@ -67,7 +86,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             .ToArray();
     }
 
-    private AthenaAggregationQuery<T> With(AthenaQueryDefinition query) => new(query, _createExecutable);
+    private AthenaAggregationQuery<T> With(AthenaQueryDefinition query) => new(query, _createExecutable, _settings);
 
     /// <summary>
     /// Adds the select items, the grouping, <c>HAVING</c>, <c>ORDER BY</c> and paging the request asks for.
@@ -75,7 +94,8 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
     internal static AthenaQueryDefinition Shape(
         IResolverContext context,
         AthenaQueryDefinition query,
-        AthenaColumnGuard guard)
+        AthenaColumnGuard guard,
+        AthenaOptions options)
     {
         var columns = AthenaAggregateSchema.Columns(typeof(T)).ToArray();
         var byProperty = columns.ToDictionary(c => c.Property.Name);
@@ -123,7 +143,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             .SelectMany(condition => GetConditions(condition, byProperty, guard))
             .ToArray();
 
-        if (AthenaResolverContextExtensions.GetFilterLimits(context).MaxPredicates is { } maxPredicates
+        if (AthenaFilterLimits.For(context, options).MaxPredicates is { } maxPredicates
             && having.Length > maxPredicates)
         {
             throw AthenaFilterLimits.TooComplex($"`having` has more than {maxPredicates} conditions.");

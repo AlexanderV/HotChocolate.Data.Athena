@@ -12,18 +12,27 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
     private readonly AthenaOptions _options = options.Value;
     private readonly object _sync = new();
     private readonly Dictionary<Key, Flight> _flights = [];
-    private readonly Dictionary<Key, (AthenaResultSet Result, DateTime Expires)> _cache = [];
+    private readonly Dictionary<Key, (AthenaResultSet Result, DateTime Stored)> _cache = [];
     private readonly Queue<Key> _cacheOrder = new();
 
     public async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
     {
         // Callers with different deadlines do not share a run: the shorter one would end it for both.
-        var key = new Key(statement.Sql, string.Join('\u001f', statement.Parameters), statement.WorkGroup, statement.Timeout);
+        var key = new Key(
+            statement.Sql,
+            string.Join('\u001f', statement.Parameters),
+            statement.WorkGroup,
+            statement.Timeout,
+            statement.QueryTimeout,
+            statement.MaxRetries,
+            statement.ResultReuseMaxAge);
+        var duration = statement.CacheDuration ?? _options.CacheDuration;
         Flight flight;
 
         lock (_sync)
         {
-            if (_cache.TryGetValue(key, out var cached) && cached.Expires > DateTime.UtcNow)
+            // A result is as fresh as the caller that reads it asks for, whoever stored it.
+            if (duration > TimeSpan.Zero && _cache.TryGetValue(key, out var cached) && cached.Stored + duration > DateTime.UtcNow)
             {
                 return cached.Result with { FromCache = true };
             }
@@ -33,7 +42,7 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
                 // The flight is registered before it starts: it removes itself when it is done.
                 flight = new Flight();
                 _flights.Add(key, flight);
-                flight.Task = RunAsync(key, statement, flight);
+                flight.Task = RunAsync(key, statement, flight, duration > TimeSpan.Zero);
             }
 
             flight.Waiters++;
@@ -75,7 +84,7 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         => inner as IAthenaStoredResultRunner
             ?? throw new NotSupportedException($"{inner.GetType().Name} cannot read stored results: it does not implement {nameof(IAthenaStoredResultRunner)}.");
 
-    private async Task<AthenaResultSet> RunAsync(Key key, AthenaStatement statement, Flight flight)
+    private async Task<AthenaResultSet> RunAsync(Key key, AthenaStatement statement, Flight flight, bool store)
     {
         // Leaves the lock of the caller before the query starts.
         await Task.Yield();
@@ -84,9 +93,9 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         {
             var result = await inner.ExecuteAsync(statement, flight.Cancellation.Token);
 
-            if (_options.CacheDuration is { } duration && duration > TimeSpan.Zero)
+            if (store)
             {
-                Store(key, result, DateTime.UtcNow + duration);
+                Store(key, result, DateTime.UtcNow);
             }
 
             return result;
@@ -110,7 +119,7 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         }
     }
 
-    private void Store(Key key, AthenaResultSet result, DateTime expires)
+    private void Store(Key key, AthenaResultSet result, DateTime stored)
     {
         lock (_sync)
         {
@@ -119,7 +128,7 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
                 _cacheOrder.Enqueue(key);
             }
 
-            _cache[key] = (result, expires);
+            _cache[key] = (result, stored);
 
             while (_cache.Count > Math.Max(1, _options.CacheMaxEntries))
             {
@@ -128,7 +137,14 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         }
     }
 
-    private sealed record Key(string Sql, string Parameters, string? WorkGroup, TimeSpan? Timeout);
+    private sealed record Key(
+        string Sql,
+        string Parameters,
+        string? WorkGroup,
+        TimeSpan? Timeout,
+        TimeSpan? QueryTimeout,
+        int? MaxRetries,
+        TimeSpan? ResultReuseMaxAge);
 
     private sealed class Flight
     {

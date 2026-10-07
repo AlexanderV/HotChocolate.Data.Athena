@@ -43,7 +43,8 @@ internal sealed class AthenaQueryFactory(
 
         return new(
             runner,
-            options.Value,
+            // Outside of a resolver there is no field: the settings of the entity apply.
+            AthenaSettings.Resolve(options.Value, typeof(T)),
             interceptors.Aggregate(
                 AthenaQueryDefinition.Create(table, map) with { Columns = columns.Select(c => c.SelectSql).ToArray() },
                 (query, interceptor) => interceptor.Apply(typeof(T), query, services)),

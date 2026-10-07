@@ -58,14 +58,15 @@ public static class AthenaResolverContextExtensions
             ];
         }
 
-        var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard) with
+        var options = GetOptions(context, typeof(T));
+        var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options) with
         {
             Columns = columns.Select(c => c.SelectSql).ToArray(),
             OrderBy = GetOrderBy(context, map, guard),
             UndeclaredField = undeclaredField
         };
 
-        return ApplyArguments(context, CreateExecutable<T>(context, query));
+        return ApplyArguments(context, CreateExecutable<T>(context, query, options));
     }
 
     /// <summary>
@@ -77,11 +78,12 @@ public static class AthenaResolverContextExtensions
     {
         var map = AthenaEntityMap.For<T>();
         var guard = CreateGuard(context, typeof(T));
-        var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard);
+        var options = GetOptions(context, typeof(T));
+        var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options);
 
         return new AthenaAggregationQuery<T>(
-            AthenaAggregationQuery<T>.Shape(context, query, guard),
-            definition => CreateExecutable<AthenaAggregateRow>(context, definition));
+            AthenaAggregationQuery<T>.Shape(context, query, guard, options),
+            definition => CreateExecutable<AthenaAggregateRow>(context, definition, options));
     }
 
     // Applies the arguments of UseAthenaArguments, or arguments with the same names that were declared by hand.
@@ -167,7 +169,8 @@ public static class AthenaResolverContextExtensions
         var guard = CreateGuard(context, typeof(TSource));
         var source = builder.Apply(CreateBase(context, table, sourceMap, typeof(TSource)));
 
-        var query = ApplyWhere(context, sourceMap, source, guard) with
+        var options = GetOptions(context, typeof(TSource));
+        var query = ApplyWhere(context, sourceMap, source, guard, options) with
         {
             Columns = items.Select(i => $"{i.Sql} AS {i.Target.Alias}").ToArray(),
             GroupBy = items.Where(i => i.IsKey).Select(i => i.Sql).ToArray(),
@@ -175,7 +178,7 @@ public static class AthenaResolverContextExtensions
             OrderBy = orderBy
         };
 
-        return CreateExecutable<TResult>(context, query);
+        return CreateExecutable<TResult>(context, query, options);
     }
 
     // Row filters and other interceptors come first, the client cannot get in front of them.
@@ -188,16 +191,19 @@ public static class AthenaResolverContextExtensions
             AthenaQueryDefinition.Create(table, map),
             (query, interceptor) => interceptor.Apply(entityType, query, context.Services));
 
-    internal static AthenaFilterLimits GetFilterLimits(IResolverContext context)
-        => AthenaFilterLimits.For(context, context.Services.GetRequiredService<IOptions<AthenaOptions>>().Value);
+    // The global options with the settings of the entity and of the field on top.
+    private static AthenaOptions GetOptions(IResolverContext context, Type entityType)
+        => AthenaSettings.Resolve(context.Services.GetRequiredService<IOptions<AthenaOptions>>().Value, entityType, context);
 
     private static AthenaColumnGuard CreateGuard(IResolverContext context, Type entityType)
         => new(context.Services.GetService<IAthenaColumnAuthorizer>(), entityType);
 
-    private static AthenaPrestoExecutable<T> CreateExecutable<T>(IResolverContext context, AthenaQueryDefinition query)
+    private static AthenaPrestoExecutable<T> CreateExecutable<T>(
+        IResolverContext context,
+        AthenaQueryDefinition query,
+        AthenaOptions options)
         where T : class, new()
     {
-        var options = context.Services.GetRequiredService<IOptions<AthenaOptions>>().Value;
         // Query fields get a service scope of their own, the statistics belong to the whole request.
         var scope = context.RequestServices.GetService<AthenaRequestScope>();
 
@@ -294,7 +300,8 @@ public static class AthenaResolverContextExtensions
         IResolverContext context,
         AthenaEntityMap map,
         AthenaQueryDefinition query,
-        AthenaColumnGuard guard)
+        AthenaColumnGuard guard,
+        AthenaOptions options)
     {
         if (!HasFilterArgument(context) || context.GetFilterContext() is not { } filter)
         {
@@ -307,7 +314,7 @@ public static class AthenaResolverContextExtensions
         var sql = new PrestoSqlContext
         {
             ColumnUsed = column => guard.Demand(column, AthenaColumnUsage.Filter),
-            Limits = GetFilterLimits(context)
+            Limits = AthenaFilterLimits.For(context, options)
         };
         var visitor = context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default;
         visitor.Visit(filter, map, sql);

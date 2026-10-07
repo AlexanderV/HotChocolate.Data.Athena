@@ -46,7 +46,8 @@ public IExecutable<Event> GetLatest(IResolverContext context)
 
 ## Особливості й обмеження
 
-- Діє коротший із двох дедлайнів — глобального й заданого на полі. Поле не може подовжити глобальний.
+- `.WithTimeout(…)` лише скорочує: діє коротший із нього й `TotalTimeout`. Подовжити дедлайн для сутності чи
+  поля понад глобальний можна шаром налаштувань — [API-20](API-20-settings-layers.md).
 - Типово `TotalTimeout` не заданий, і поведінка лишається попередньою.
 - Коли дедлайн минає, запит, що саме виконується в Athena, зупиняється (`StopQueryExecution`) і далі
   нічого не сканує.
@@ -57,14 +58,15 @@ public IExecutable<Event> GetLatest(IResolverContext context)
   ([PERF-02](PERF-02-single-flight-and-cache.md)): коротший дедлайн обірвав би його для обох.
 - `.WithTimeout(…)` є і в агрегацій (`AthenaAggregation<T>`).
 - Клієнт дедлайн поки не скорочує: аргумент директиви `@athena(timeout: …)` — пункт GQL-25. Дедлайн
-  для сутності й користувача — API-20.
+  для користувача — TEN-04.
 
 ## Пов'язані пункти
 
 - [API-01](API-01-query-lifecycle.md) — Життєвий цикл запиту
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
 - [PERF-03](PERF-03-bounded-queue.md) — Обмежена черга шлюзу
-- GQL-25, API-20 — відкриті пункти [чекліста](../checklist.md)
+- [API-20](API-20-settings-layers.md) — Шари серверних налаштувань
+- GQL-25, TEN-04 — відкриті пункти [чекліста](../checklist.md)
 
 ---
 

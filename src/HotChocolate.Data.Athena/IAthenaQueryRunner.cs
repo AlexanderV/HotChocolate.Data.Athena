@@ -17,10 +17,27 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     public string? WorkGroup { get; init; }
 
     /// <summary>
-    /// The time the statement may take altogether; the shorter of it and
-    /// <see cref="AthenaOptions.TotalTimeout"/> applies.
+    /// The time the statement may take altogether instead of <see cref="AthenaOptions.TotalTimeout"/>;
+    /// <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> lifts the limit.
     /// </summary>
     public TimeSpan? Timeout { get; init; }
+
+    /// <summary>The time one run in Athena may take instead of <see cref="AthenaOptions.QueryTimeout"/>.</summary>
+    public TimeSpan? QueryTimeout { get; init; }
+
+    /// <summary>How often a run that failed with a retryable error is started again instead of <see cref="AthenaOptions.MaxRetries"/>.</summary>
+    public int? MaxRetries { get; init; }
+
+    /// <summary>
+    /// How old a result Athena may reuse instead of <see cref="AthenaOptions.ResultReuseMaxAge"/>; zero turns the reuse off.
+    /// </summary>
+    public TimeSpan? ResultReuseMaxAge { get; init; }
+
+    /// <summary>
+    /// How long the gateway keeps the result in memory instead of <see cref="AthenaOptions.CacheDuration"/>;
+    /// zero turns the cache off.
+    /// </summary>
+    public TimeSpan? CacheDuration { get; init; }
 
     public static implicit operator AthenaStatement(string sql) => new(sql, []);
 }

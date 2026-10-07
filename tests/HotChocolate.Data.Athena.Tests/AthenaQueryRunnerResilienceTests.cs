@@ -220,21 +220,37 @@ public class AthenaQueryRunnerResilienceTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
     }
 
-    [Theory]
-    [InlineData(60_000, 60)]
-    [InlineData(60, 60_000)]
-    public async Task The_shorter_of_the_gateway_and_the_statement_timeout_applies(int gateway, int statement)
+    [Fact]
+    public async Task The_timeout_of_the_statement_replaces_the_one_of_the_gateway()
     {
-        _options.TotalTimeout = TimeSpan.FromMilliseconds(gateway);
+        _options.TotalTimeout = TimeSpan.FromMinutes(1);
         SetStarts(Started("q-1"));
         SetStates(Status(QueryExecutionState.RUNNING));
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var exception = await Assert.ThrowsAsync<GraphQLException>(
-            () => CreateRunner().ExecuteAsync(new AthenaStatement("SELECT 1", []) { Timeout = TimeSpan.FromMilliseconds(statement) }));
+            () => CreateRunner().ExecuteAsync(new AthenaStatement("SELECT 1", []) { Timeout = TimeSpan.FromMilliseconds(60) }));
 
         Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
+    }
+
+    // API-20: a narrower layer may raise a limit as well as lower it.
+    [Theory]
+    [InlineData(60_000)]
+    [InlineData(-1)]
+    public async Task A_statement_may_take_longer_than_the_gateway_allows_by_default(int statement)
+    {
+        _options.TotalTimeout = TimeSpan.FromMilliseconds(60);
+        SetStarts(Started("q-1"));
+        SetStates(Status(QueryExecutionState.RUNNING));
+
+        using var caller = new CancellationTokenSource(TimeSpan.FromMilliseconds(600));
+
+        // It is the caller who gives up, not the deadline of the gateway.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateRunner().ExecuteAsync(
+            new AthenaStatement("SELECT 1", []) { Timeout = TimeSpan.FromMilliseconds(statement) },
+            caller.Token));
     }
 
     [Fact]

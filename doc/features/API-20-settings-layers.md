@@ -1,0 +1,130 @@
+# API-20. Шари серверних налаштувань
+
+| | |
+| --- | --- |
+| Область | API Athena і життєвий цикл запиту |
+| Стан | реалізовано (шар користувача — TEN-04) |
+| Хто керує | сервер — атрибутом, кодом або конфігурацією |
+
+## Призначення
+
+Більшість налаштувань шлюзу була лише глобальною: одна межа рядків, один таймаут, один строк кешу для
+всіх таблиць і всіх полів. Поле експорту потребує більшої межі й довшого таймауту, таблиця журналів —
+іншого workgroup, довідник — довшого кешу. Тепер є один тип `AthenaSettings`, у якому кожне значення
+необов'язкове, і шари, що накладаються один на один:
+
+```text
+глобально (AthenaOptions) → сутність → поле → код резолвера
+```
+
+Вужчий шар має перевагу й може значення як зменшити, так і збільшити. Чого шар не задав, те береться з
+попереднього.
+
+| Налаштування | Що означає |
+| --- | --- |
+| `DefaultLimit`, `MaxLimit` | типова й найбільша кількість рядків |
+| `MaxOffset` | найбільший `skip`; `AthenaSettings.Unlimited` знімає межу |
+| `StoredResultMaxRows` | розмір збереженого результату ([API-04](API-04-stored-result-paging.md)) |
+| `RequirePartitionFilter` | вимога фільтра по партиції |
+| `WorkGroup` | workgroup запиту |
+| `TotalTimeout` | загальний дедлайн; `Timeout.InfiniteTimeSpan` знімає його |
+| `QueryTimeout` | час одного виконання в Athena |
+| `MaxRetries` | перезапуски запиту після помилки, яку можна повторити |
+| `CacheDuration` | кеш шлюзу; нуль вимикає |
+| `ResultReuseMaxAge` | повторне використання результатів Athena; нуль вимикає |
+| `UseExecutionParameters` | параметризоване виконання |
+| `MaxQueryLength` | межа довжини SQL |
+| `MaxFilterPredicates`, `MaxFilterDepth`, `MaxFilterListSize`, `MaxFilterPatternLength` | складність фільтра ([SEC-05](SEC-05-filter-complexity-limits.md)); `Unlimited` знімає межу |
+| `NullHandling`, `InvalidValueHandling`, `NonFiniteNumberHandling` | читання значень ([BUG-04](BUG-04-null-in-non-null-fields.md), [BUG-05](BUG-05-invalid-values.md), [BUG-07](BUG-07-nan-and-infinity.md)) |
+
+## Використання
+
+**Сутність** — атрибутом на класі, кодом під час старту або конфігурацією:
+
+```csharp
+[AthenaSettings(WorkGroup = "logs", DefaultLimit = 50, MaxLimit = 500, CacheSeconds = 0)]
+public class AccessLog { … }
+
+builder.Services
+    .AddAthenaGateway()
+    .ConfigureAthenaEntity<Country>(s => s.CacheDuration = TimeSpan.FromHours(1));
+```
+
+**Поле** — атрибутом на резолвері (або на властивості зі зв'язком `[AthenaRelation]`), кодом під час
+старту, конфігурацією або в самому резолвері:
+
+```csharp
+[AthenaSettings(MaxLimit = 100_000, TotalTimeoutSeconds = 600, MaxOffset = AthenaSettingsAttribute.Unlimited)]
+public IExecutable<Order> GetOrdersForExport(IResolverContext context)
+    => context.AthenaQuery<Order>("orders");
+
+public IExecutable<Order> GetOrders(IResolverContext context)
+    => context.AthenaQuery<Order>("orders").WithSettings(s => s.ResultReuseMaxAge = TimeSpan.FromMinutes(30));
+
+builder.Services.ConfigureAthenaField("Query.orders", s => s.DefaultLimit = 25);
+```
+
+**Конфігурація** — ті самі шари без перекомпіляції; ключ сутності — ім'я класу (або повне ім'я з
+простором імен), ключ поля — `ТипGraphQL.поле`:
+
+```json
+{
+  "Athena": {
+    "DefaultLimit": 100,
+    "Entities": { "AccessLog": { "MaxLimit": 500, "RequirePartitionFilter": true } },
+    "Fields": { "Query.ordersForExport": { "MaxLimit": 100000, "TotalTimeout": "00:10:00" } }
+  }
+}
+```
+
+```csharp
+builder.Services.Configure<AthenaOptions>(builder.Configuration.GetSection("Athena"));
+```
+
+Порядок накладання повністю:
+
+1. `AthenaOptions` — глобально;
+2. `[AthenaSettings]` на класі сутності;
+3. `AthenaOptions.Entities` (конфігурація, `ConfigureAthenaEntity<T>`);
+4. `[AthenaSettings]` на резолвері поля;
+5. `AthenaOptions.Fields` (конфігурація, `ConfigureAthenaField`);
+6. `.WithSettings(...)` у резолвері.
+
+## Особливості й обмеження
+
+- На одному рівні конфігурація йде після атрибута: значення з файлу можна змінити без збірки. Але атрибут
+  поля сильніший за конфігурацію сутності — поле вужче.
+- Запит поза резолвером (`IAthenaQueryFactory`, DataLoader) має лише шари сутності й `.WithSettings(...)`.
+- Для агрегації сутністю є та, чиї рядки агрегуються; для зв'язку — дочірня сутність, а полем — властивість
+  зі зв'язком. Пакет ключів зв'язку обмежує `MaxLimit` цих шарів.
+- `.WithTimeout(...)` ([BUG-12](BUG-12-total-timeout.md)) лишається «не довше ніж»: діє коротший із нього
+  й `TotalTimeout` шарів. Подовжити дедлайн понад глобальний можна шаром `TotalTimeout`.
+- `.WithWorkGroup(...)`, `.WithMaxOffset(...)`, `.AllowFullScan()` і `[AthenaFilterLimits]` діють, як і
+  раніше, і мають перевагу над шарами.
+- Кеш шлюзу ([PERF-02](PERF-02-single-flight-and-cache.md)) віддає результат не старший, ніж дозволяє
+  поле, яке читає, — хоч би хто його зберіг. Запити з різними таймаутами, повторами чи строком повторного
+  використання між собою не об'єднуються.
+- **Не входять у шари** й лишаються глобальними:
+  - бюджет сканування й кількість запитів на GraphQL-запит — вони стосуються всього запиту, а не поля
+    (COST-18, TEN-04);
+  - паралелізм, черга, затримка повторів, інтервали опитування — це стан одного `AthenaQueryRunner`
+    (TEN-06);
+  - ключ підпису курсорів, `OutputLocation`, база й каталог, вікно пакетування зв'язків (SRC-29).
+- Власний `IAthenaQueryRunner` дістає значення шарів у `AthenaStatement` (`WorkGroup`, `Timeout`,
+  `QueryTimeout`, `MaxRetries`, `ResultReuseMaxAge`, `CacheDuration`); `null` означає глобальне значення.
+- Помилка в ключі конфігурації (`Query.order` замість `Query.orders`) мовчки нічого не змінює; перевірка
+  ключів під час старту — DX-01.
+- Шар користувача (значення залежно від ролі чи орендаря) — TEN-04.
+
+## Пов'язані пункти
+
+- [COST-01](COST-01-row-limit.md) — Ліміт рядків
+- [COST-03](COST-03-offset-limit.md) — Межа для `skip`
+- [SEC-05](SEC-05-filter-complexity-limits.md) — Обмеження складності фільтра
+- [BUG-12](BUG-12-total-timeout.md) — Загальний дедлайн запиту
+- [API-14](API-14-workgroup-per-query.md) — Workgroup, каталог і база на запит
+- [PERF-02](PERF-02-single-flight-and-cache.md) — Об'єднання однакових запитів і кеш шлюзу
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

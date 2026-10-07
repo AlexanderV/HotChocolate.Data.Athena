@@ -33,6 +33,34 @@ public sealed class AthenaOptions
     public AthenaWorkGroupCheckOptions WorkGroupCheck { get; set; } = new();
 
     /// <summary>
+    /// The settings of single entities, by the name of the class (<c>Order</c>) or its full name. They come
+    /// after <see cref="AthenaSettingsAttribute"/> on the class and before the settings of the field.
+    /// </summary>
+    public IDictionary<string, AthenaSettings> Entities { get; } = new Dictionary<string, AthenaSettings>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The settings of single fields, by the GraphQL type and field name: <c>Query.orders</c>. They come
+    /// after <see cref="AthenaSettingsAttribute"/> on the resolver and before <c>.WithSettings(...)</c>.
+    /// </summary>
+    public IDictionary<string, AthenaSettings> Fields { get; } = new Dictionary<string, AthenaSettings>(StringComparer.Ordinal);
+
+    /// <summary>A copy for one query, which the layers of <see cref="AthenaSettings"/> are written into.</summary>
+    internal AthenaOptions Clone()
+    {
+        var clone = (AthenaOptions)MemberwiseClone();
+
+        clone.FilterLimits = new AthenaFilterLimits
+        {
+            MaxPredicates = FilterLimits.MaxPredicates,
+            MaxDepth = FilterLimits.MaxDepth,
+            MaxListSize = FilterLimits.MaxListSize,
+            MaxPatternLength = FilterLimits.MaxPatternLength
+        };
+
+        return clone;
+    }
+
+    /// <summary>
     /// The longest statement that is sent, in bytes of UTF-8. Athena accepts 262 144 bytes. A longer statement
     /// with a server-side <c>WhereIn</c> is split into several queries, any other one is rejected.
     /// </summary>

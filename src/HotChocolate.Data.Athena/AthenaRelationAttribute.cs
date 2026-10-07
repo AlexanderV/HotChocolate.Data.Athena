@@ -177,7 +177,8 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
             query = query.AllowFullScan();
         }
 
-        var options = context.Services.GetRequiredService<IOptions<AthenaOptions>>().Value;
+        // The settings of the child entity and of the relation field.
+        var options = query.Options;
 
         return new RelationLoader(
             query,

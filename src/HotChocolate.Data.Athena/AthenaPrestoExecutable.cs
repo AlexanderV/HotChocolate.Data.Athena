@@ -133,6 +133,22 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             : throw new ArgumentOutOfRangeException(nameof(maxOffset), "The limit must not be negative.");
 
     /// <summary>
+    /// Changes the settings of this query: the last layer, after the settings of the entity and of the field.
+    /// </summary>
+    public AthenaPrestoExecutable<T> WithSettings(Action<AthenaSettings> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+
+        var settings = new AthenaSettings();
+        configure(settings);
+
+        var options = _options.Clone();
+        settings.ApplyTo(options);
+
+        return new AthenaPrestoExecutable<T>(_runner, options, _query, _scope);
+    }
+
+    /// <summary>
     /// Selects a column in addition to the selected ones. <see cref="IAthenaColumnAuthorizer"/> is not asked:
     /// the server reads the column for itself, e.g. the key a loader groups the rows by.
     /// </summary>
@@ -691,7 +707,18 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             throw TooLarge(statement);
         }
 
-        return statement with { WorkGroup = _query.WorkGroup, Timeout = _query.Timeout };
+        // The runner has the global options only: what the layers of this query say travels with the statement.
+        return statement with
+        {
+            WorkGroup = _query.WorkGroup ?? _options.WorkGroup,
+            Timeout = _query.Timeout is { } timeout && !(_options.TotalTimeout is { } total && total != Timeout.InfiniteTimeSpan && total < timeout)
+                ? timeout
+                : _options.TotalTimeout,
+            QueryTimeout = _options.QueryTimeout,
+            MaxRetries = _options.MaxRetries,
+            ResultReuseMaxAge = _options.ResultReuseMaxAge,
+            CacheDuration = _options.CacheDuration
+        };
     }
 
     private bool Fits(AthenaStatement statement) => Encoding.UTF8.GetByteCount(statement.Sql) <= _options.MaxQueryLength;

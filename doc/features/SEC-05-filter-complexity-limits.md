@@ -78,7 +78,9 @@ public IExecutable<Product> GetProducts(IResolverContext context)
   фільтри рядків ([SEC-03](SEC-03-row-filters.md)) і список ключів пакетного запиту зв'язку не рахуються.
 - Hot Chocolate має власний аналіз вартості запиту, який може відхилити великий фільтр раніше, зі своєю
   помилкою; ці межі діють після нього.
-- Межі на сутність чи користувача задати ще не можна — API-20, TEN-04. Обмеження сортування й
+- Межі на сутність задають шари налаштувань ([API-20](API-20-settings-layers.md)): `MaxFilterPredicates`,
+  `MaxFilterDepth`, `MaxFilterListSize`, `MaxFilterPatternLength`; `[AthenaFilterLimits]` на полі сильніший за
+  них. На користувача — ще ні (TEN-04). Обмеження сортування й
   групування (кількість ключів) — AGG-21.
 
 ## Пов'язані пункти

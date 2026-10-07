@@ -35,7 +35,7 @@
 - **Серверне керування майже все глобальне.** З 22 властивостей `AthenaOptions` на рівні окремого
   запиту можна змінити лише дві: workgroup (`.WithWorkGroup()`) і перевірку партицій
   (`.AllowFullScan()`). Ліміти, таймаут, кеш, повтори, бюджет — однакові для всіх полів і всіх
-  користувачів. Це закривають [API-20](checklist.md) (рівень сутності й поля) і TEN-04 (рівень користувача).
+  користувачів. Рівні сутності й поля вже є — [API-20](features/API-20-settings-layers.md); рівень користувача — TEN-04.
 - **Сервер не має останнього слова.** `IAthenaQueryInterceptor` працює *до* аргументів клієнта,
   тому не може ні перевірити, ні змінити те, що клієнт вибрав. Потрібен другий етап — після
   аргументів (HC-17).
@@ -52,7 +52,7 @@
 | Пункт | Суть | Правило |
 | --- | --- | --- |
 | HC-17 | етап перехоплювача після аргументів клієнта: сервер бачить і змінює остаточний запит | 2 |
-| API-20 (розширено, тепер високий) | кожне налаштування `AthenaOptions` — на сутність, поле й запит | 2 |
+| API-20 (розширено; зроблено для сутності й поля) | кожне налаштування `AthenaOptions` — на сутність, поле й запит | 2 |
 | SRC-26 (розширено, тепер високий) | типове значення, межі й дозвіл для кожного аргументу клієнта | 2 |
 | AGG-21 | налаштування `[UseAthenaAggregation]`: функції, ключі, режими, межі | 2 |
 | GQL-25 | директива операції `@athena(...)` для того, що діє на весь запит: дедлайн, бюджет, кількість запитів — лише в бік звуження | 1 |
@@ -104,7 +104,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 перетворює на код. Чому не В окремо: іменований набір — це просто готовий шар; його можна додати
 пізніше поверх Г без зміни моделі.
 
-Пункти чекліста: API-20 (модель і рівні сутності та поля), TEN-04 (шар користувача), HC-17.
+Пункти чекліста: [API-20](features/API-20-settings-layers.md) (модель і рівні сутності та поля — зроблено), TEN-04 (шар користувача), HC-17.
 
 ### 2. Як клієнт передає запитові налаштування
 
@@ -196,17 +196,19 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | Що | Глобально | Сутність | Поле | Запит користувача |
 | --- | --- | --- | --- | --- |
 | База, каталог | `Database`, `Catalog` | — | ім'я таблиці з префіксом | — |
-| Workgroup | `WorkGroup` | — | `.WithWorkGroup()` | — |
+| Workgroup | `WorkGroup` | `AthenaSettings` | `AthenaSettings`, `.WithWorkGroup()` | — (TEN-04) |
 | `OutputLocation` | так | — | — | — (TEN-03) |
-| `DefaultLimit`, `MaxLimit` | так | — | — (API-20) | — (TEN-04) |
-| `MaxOffset` | так | — (API-20) | `.WithMaxOffset()` | — (TEN-04) |
-| Складність фільтра | `FilterLimits` | — (API-20) | `[AthenaFilterLimits]` | — (TEN-04) |
-| Перевірка партицій | `RequirePartitionFilter` | `[AthenaPartition]` | `.AllowFullScan()` | — (TEN-04) |
+| `DefaultLimit`, `MaxLimit` | так | `AthenaSettings` | `AthenaSettings` | — (TEN-04) |
+| `MaxOffset` | так | `AthenaSettings` | `AthenaSettings`, `.WithMaxOffset()` | — (TEN-04) |
+| Складність фільтра | `FilterLimits` | `AthenaSettings` | `AthenaSettings`, `[AthenaFilterLimits]` | — (TEN-04) |
+| Перевірка партицій | `RequirePartitionFilter` | `[AthenaPartition]`, `AthenaSettings` | `AthenaSettings`, `.AllowFullScan()` | — (TEN-04) |
 | Бюджет сканування, ліміт запитів | так | — | — (COST-18) | — (TEN-04) |
-| Таймаут, опитування | так | — | — (API-20) | — |
-| Повтори, паралелізм, черга | так | — | — | — (TEN-06) |
-| Кеш шлюзу, повторне використання | так | — | — (PERF-09) | — |
-| Параметри виконання | так | — | — (API-20) | — |
+| Таймаут (`TotalTimeout`, `QueryTimeout`) | так | `AthenaSettings` | `AthenaSettings`, `.WithTimeout()` | — (TEN-04) |
+| Інтервали опитування | так | — | — | — |
+| Перезапуски запиту (`MaxRetries`) | так | `AthenaSettings` | `AthenaSettings` | — (TEN-04) |
+| Паралелізм, черга, затримка повторів | так | — | — | — (TEN-06) |
+| Кеш шлюзу, повторне використання | так | `AthenaSettings` | `AthenaSettings` | — (TEN-04) |
+| Параметри виконання, довжина SQL, читання значень | так | `AthenaSettings` | `AthenaSettings` | — (TEN-04) |
 | Вікно пакетування зв'язків | так | — | — (SRC-29) | — |
 | Фільтри рядків | — | `AddAthenaRowFilter<T>` | `.Where()`, `.WhereIn()` | значення беруться із сервісів запиту |
 | Доступ до колонок | — | `IAthenaColumnAuthorizer` | той самий | той самий |
@@ -237,22 +239,23 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
-| [API-01](features/API-01-query-lifecycle.md) життєвий цикл | нічого | `QueryTimeout`, `PollInterval`, `MaxPollInterval` — глобально; загальний дедлайн `TotalTimeout` і `.WithTimeout()` на поле ([BUG-12](features/BUG-12-total-timeout.md)) | клієнт не може скоротити таймаут (GQL-25); таймаут на сутність і користувача (API-20) |
+| [API-01](features/API-01-query-lifecycle.md) життєвий цикл | нічого | `QueryTimeout`, `PollInterval`, `MaxPollInterval` — глобально; загальний дедлайн `TotalTimeout` і `.WithTimeout()` на поле ([BUG-12](features/BUG-12-total-timeout.md)) | клієнт не може скоротити таймаут (GQL-25); таймаут на користувача (TEN-04) |
 | [API-02](features/API-02-idempotent-start-and-result-reuse.md) повторне використання результатів | нічого | `ResultReuseMaxAge` — глобально | `maxAge` клієнта і строк на поле (PERF-09) |
-| [API-03](features/API-03-execution-parameters.md) параметри виконання | не потрібно: на відповідь не впливає | `UseExecutionParameters` — глобально | на поле (API-20) |
-| [API-04](features/API-04-stored-result-paging.md) сторінки зі збереженого результату | `first`, `after`, вибір `totalCount` | вмикає метод у резолвері; `StoredResultMaxRows`, `StoredResultLifetime`, `CursorSigningKey` — глобально | межі на поле й користувача (API-20, TEN-04); прив'язка курсора до користувача (TEN-01) |
+| [API-03](features/API-03-execution-parameters.md) параметри виконання | не потрібно: на відповідь не впливає | `UseExecutionParameters` — глобально, на сутність і поле ([API-20](features/API-20-settings-layers.md)) | — |
+| [API-04](features/API-04-stored-result-paging.md) сторінки зі збереженого результату | `first`, `after`, вибір `totalCount` | вмикає метод у резолвері; `StoredResultMaxRows` — глобально, на сутність і поле; `StoredResultLifetime`, `CursorSigningKey` — глобально | межі на користувача (TEN-04); прив'язка курсора до користувача (TEN-01) |
 | [API-05](features/API-05-stop-queries-on-shutdown.md) зупинка при зупинці хоста | не потрібно | завжди ввімкнено | вимикач (DX-09) |
 | [API-06](features/API-06-workgroup-check-at-startup.md) перевірка workgroup під час старту | не потрібно: стосується розгортання, а не запиту | `WorkGroupCheck`: режим `Off` / `Warn` / `Fail` і правила — глобально | окремі правила для кожного workgroup |
 | [API-07](features/API-07-table-check-at-startup.md) звірка сутностей із таблицями | не потрібно: стосується розгортання, а не запиту | `AddAthenaTableCheck<T>` реєструє пару; `TableCheck`: режим `Off` / `Warn` / `Fail`, порівняння типів | пари без реєстрації — з `AddAthenaEntity<T>` (HC-02); поля всередині `struct` |
-| [API-08](features/API-08-query-length-limit.md) межа довжини SQL | не потрібно: клієнт дістає `ATHENA_QUERY_TOO_LARGE` і звужує фільтр | `MaxQueryLength` — глобально; серверний `WhereIn` розбивається сам | вимикач розбиття й межа кількості частин на поле (API-20) |
-| [API-14](features/API-14-workgroup-per-query.md) workgroup, каталог, база | свідомо ні | глобально і `.WithWorkGroup()` на поле | на користувача (TEN-04) |
+| [API-20](features/API-20-settings-layers.md) шари налаштувань | не потрібно: клієнт звужує окремі значення аргументами й директивою (GQL-25) | `AthenaSettings`: глобально → сутність → поле → код резолвера; атрибут, код, конфігурація | шар користувача (TEN-04); налаштування всього запиту на операцію (COST-18) |
+| [API-08](features/API-08-query-length-limit.md) межа довжини SQL | не потрібно: клієнт дістає `ATHENA_QUERY_TOO_LARGE` і звужує фільтр | `MaxQueryLength` — глобально, на сутність і поле; серверний `WhereIn` розбивається сам | — |
+| [API-14](features/API-14-workgroup-per-query.md) workgroup, каталог, база | свідомо ні | глобально, `.WithWorkGroup()` на поле; workgroup — також шарами сутності й поля | на користувача (TEN-04) |
 
 ### Вартість і партиції
 
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
-| [COST-01](features/COST-01-row-limit.md) ліміт рядків | `skip`, `take` | `DefaultLimit`, `MaxLimit` глобально; `.Take()` на поле; аргументи вмикає `[UseAthenaArguments]` | межі на поле (API-20); `take` понад межу обрізається мовчки (COST-22); `skip` і `take` вмикаються лише разом (SRC-26) |
-| [COST-03](features/COST-03-offset-limit.md) межа для `skip` | `skip` | `MaxOffset` глобально (типово 10 000, `null` — без межі); `.WithMaxOffset()` на поле й на агрегацію | на сутність і користувача (API-20, TEN-04); вибір «обрізати чи відмовляти» (COST-22) |
+| [COST-01](features/COST-01-row-limit.md) ліміт рядків | `skip`, `take` | `DefaultLimit`, `MaxLimit` глобально, на сутність і поле ([API-20](features/API-20-settings-layers.md)); `.Take()` на поле; аргументи вмикає `[UseAthenaArguments]` | `take` понад межу обрізається мовчки (COST-22); `skip` і `take` вмикаються лише разом (SRC-26) |
+| [COST-03](features/COST-03-offset-limit.md) межа для `skip` | `skip` | `MaxOffset` глобально (типово 10 000, `null` — без межі); `.WithMaxOffset()` на поле й на агрегацію; шари сутності й поля | на користувача (TEN-04); вибір «обрізати чи відмовляти» (COST-22) |
 | [COST-02](features/COST-02-partition-filter-guard.md) фільтр по партиціях | фільтр у `where` | глобальний вимикач, `[AthenaPartition]`, `.AllowFullScan()` на поле і зв'язок | клієнт не може явно погодитися на повне сканування там, де сервер не проти (GQL-26); вимоги на колонку (COST-06) |
 | [COST-04](features/COST-04-scan-budget.md) бюджет сканування | нічого | `MaxScannedBytesPerRequest` — глобально | клієнт не може звузити (GQL-25); на операцію (COST-18), на користувача (TEN-04) |
 | [COST-05](features/COST-05-query-count-limit.md) ліміт запитів | нічого | `MaxQueriesPerRequest` — глобально | те саме: GQL-25, COST-18, TEN-04 |
@@ -268,7 +271,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | [SEC-03](features/SEC-03-row-filters.md) фільтри рядків | на сутність, значення з сервісів запиту | ті самі оператори (SEC-09) |
 | [SEC-04](features/SEC-04-column-authorization.md) авторизація колонок | на колонку, вид використання й користувача | маскування замість відмови (SEC-10) |
 | [SEC-17](features/SEC-17-column-authorization-in-factory-queries.md) колонки в запитах фабрики | той самий `IAthenaColumnAuthorizer`; `.Include()` читає колонку для самого сервера | один шлях створення запиту (ARCH-03) |
-| [SEC-05](features/SEC-05-filter-complexity-limits.md) складність фільтра | `FilterLimits` глобально (умови, глибина, список `in`, довжина шаблону); `[AthenaFilterLimits]` на поле, зв'язок і агрегацію | на сутність і користувача (API-20, TEN-04); межі сортування й групування (AGG-21) |
+| [SEC-05](features/SEC-05-filter-complexity-limits.md) складність фільтра | `FilterLimits` глобально (умови, глибина, список `in`, довжина шаблону); `[AthenaFilterLimits]` на поле, зв'язок і агрегацію; шари сутності й поля | на користувача (TEN-04); межі сортування й групування (AGG-21) |
 | [SEC-06](features/SEC-06-values-in-logs-and-traces.md) значення в журналах | `IncludeValuesInDiagnostics` — глобально | |
 | [SEC-07](features/SEC-07-authorization.md) авторизація | засоби Hot Chocolate і серверні предикати | |
 | [SEC-08](features/SEC-08-signed-cursors.md) підписані курсори | `CursorSigningKey` — глобально | шифрування вмісту (SEC-13) |
@@ -353,7 +356,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | [BUG-08](features/BUG-08-enum-storage.md) зберігання enum | сервер: `[AthenaEnum]` і `[EnumMember]` на типі enum; інше зберігання для окремої колонки — конвертер TYPE-05. Клієнт завжди бачить імена GraphQL |
 | [BUG-09](features/BUG-09-cursor-paging-over-distinct.md), [BUG-11](features/BUG-11-distinct-sorting.md) `DISTINCT` з курсорами й сортуванням | клієнт: вибірка полів і `order` визначають унікальність, ключ сторінки й порядок. Сервер: вмикає `distinct` і пагінацію на полі |
 | [BUG-10](features/BUG-10-distinct-with-resolver-fields.md) `DISTINCT` і поля-резолвери | сервер: `[AthenaRequires]` на полі-резолвері ([SRC-05](features/SRC-05-resolver-field-columns.md)) |
-| [BUG-12](features/BUG-12-total-timeout.md) загальний дедлайн | сервер: `TotalTimeout` — глобально, `.WithTimeout()` — на поле; на сутність і користувача — API-20. Клієнт зможе лише скоротити: `@athena(timeout:)` — GQL-25 |
+| [BUG-12](features/BUG-12-total-timeout.md) загальний дедлайн | сервер: `TotalTimeout` — глобально, `.WithTimeout()` — на поле; шари сутності й поля — [API-20](features/API-20-settings-layers.md); на користувача — TEN-04. Клієнт зможе лише скоротити: `@athena(timeout:)` — GQL-25 |
 | [BUG-13](features/BUG-13-char-padding.md) `char(n)` | сервер: `[AthenaColumn(FixedLength = true)]` на властивості. Клієнт бачить звичайний рядок |
 | [BUG-14](features/BUG-14-nested-row-fields.md) поля вкладених `row` | сервер: `[AthenaColumn]` на властивостях вкладеного типу, `[AthenaRow(Positional = true)]` на типі. Клієнт бачить імена GraphQL |
 | [BUG-17](features/BUG-17-truncated-results.md) повнота читання | сервер: `.RequireComplete()` на поле. Для списків клієнта те саме рішення на рівні політики — COST-22 |
@@ -396,7 +399,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 
 | Область | Пункти |
 | --- | --- |
-| Рівні серверного керування | API-20, HC-17, SRC-26, AGG-21, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
+| Рівні серверного керування | HC-17, SRC-26, AGG-21, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
 | API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-06 – COST-11, COST-13, COST-15, COST-16, COST-19, COST-21 |
 | Безпека, орендарі | SEC-09 – SEC-16, TEN-01 – TEN-06 |

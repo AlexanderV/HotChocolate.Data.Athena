@@ -114,7 +114,13 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         var started = Stopwatch.GetTimestamp();
 
         // One deadline for everything that follows: the queue, throttled calls, restarts and the result pages.
-        var totalTimeout = Shorter(_options.TotalTimeout, statement.Timeout);
+        var totalTimeout = statement.Timeout ?? _options.TotalTimeout;
+
+        if (totalTimeout == Timeout.InfiniteTimeSpan)
+        {
+            totalTimeout = null;
+        }
+
         using var deadline = totalTimeout is null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var caller = cancellationToken;
 
@@ -169,9 +175,6 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             _concurrency.Release();
         }
     }
-
-    private static TimeSpan? Shorter(TimeSpan? first, TimeSpan? second)
-        => first is null ? second : second is null || first <= second ? first : second;
 
     // The deadline has passed and the caller has not cancelled on its own.
     private static bool IsDeadline(CancellationTokenSource? deadline, CancellationToken caller)
@@ -257,7 +260,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             {
                 return await ExecuteOnceAsync(statement, readRows, cancellationToken);
             }
-            catch (RetryableQueryException ex) when (attempt < _options.MaxRetries)
+            catch (RetryableQueryException ex) when (attempt < (statement.MaxRetries ?? _options.MaxRetries))
             {
                 _logger.LogWarning(
                     "Athena query {QueryExecutionId} failed with a retryable error, restarting: {Reason}",
@@ -297,7 +300,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
         try
         {
-            execution = await WaitForCompletionAsync(queryExecutionId, cancellationToken);
+            execution = await WaitForCompletionAsync(queryExecutionId, statement.QueryTimeout ?? _options.QueryTimeout, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -357,7 +360,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             request.ResultConfiguration = new ResultConfiguration { OutputLocation = _options.OutputLocation };
         }
 
-        if (_options.ResultReuseMaxAge is { } maxAge)
+        if ((statement.ResultReuseMaxAge ?? _options.ResultReuseMaxAge) is { } maxAge && maxAge > TimeSpan.Zero)
         {
             request.ResultReuseConfiguration = new ResultReuseConfiguration
             {
@@ -372,11 +375,14 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         return request;
     }
 
-    private async Task<QueryExecution> WaitForCompletionAsync(string queryExecutionId, CancellationToken cancellationToken)
+    private async Task<QueryExecution> WaitForCompletionAsync(
+        string queryExecutionId,
+        TimeSpan queryTimeout,
+        CancellationToken cancellationToken)
     {
         var request = new GetQueryExecutionRequest { QueryExecutionId = queryExecutionId };
         var delay = _options.PollInterval;
-        var deadline = DateTime.UtcNow + _options.QueryTimeout;
+        var deadline = DateTime.UtcNow + queryTimeout;
 
         while (true)
         {
@@ -407,10 +413,10 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
                 _logger.LogWarning(
                     "Athena query {QueryExecutionId} was stopped after {Timeout}",
                     queryExecutionId,
-                    _options.QueryTimeout);
+                    queryTimeout);
 
                 throw new GraphQLException(ErrorBuilder.New()
-                    .SetMessage($"The Athena query did not finish within {_options.QueryTimeout}.")
+                    .SetMessage($"The Athena query did not finish within {queryTimeout}.")
                     .SetCode(AthenaErrorCodes.QueryTimeout)
                     .SetExtension("queryExecutionId", queryExecutionId)
                     .Build());
