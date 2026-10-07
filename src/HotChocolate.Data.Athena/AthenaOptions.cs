@@ -140,8 +140,9 @@ public sealed class AthenaOptions
     /// <summary>
     /// How long the keys of a relation are collected before its query is started: the query waits until
     /// no new parent has asked for this long. An Athena query costs seconds and money, a split batch costs both twice.
+    /// 50 ms by default: under CPU load sibling resolvers arrive further apart than a shorter window.
     /// </summary>
-    public TimeSpan RelationBatchWindow { get; set; } = TimeSpan.FromMilliseconds(20);
+    public TimeSpan RelationBatchWindow { get; set; } = TimeSpan.FromMilliseconds(50);
 
     /// <summary>
     /// Writes the statements to logs and traces with their values. By default the values are replaced
