@@ -48,7 +48,7 @@ public sealed class AthenaSqlSources
         "transform", "transform_values", "map_from_entries", "row", "to_hex",
 
         // Aggregations.
-        "count", "sum", "avg", "min", "max", "approx_distinct", "approx_percentile", "grouping",
+        "count", "sum", "avg", "min", "max", "approx_distinct", "approx_percentile", "grouping", "date_trunc",
 
         // Masks.
         "sha256", "to_utf8", "concat", "regexp_replace"

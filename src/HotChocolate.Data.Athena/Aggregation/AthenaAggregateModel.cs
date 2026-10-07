@@ -1,5 +1,6 @@
 using System.Text;
 using HotChocolate.Data.Athena.Metadata;
+using HotChocolate.Data.Athena.Sql;
 
 namespace HotChocolate.Data.Athena;
 
@@ -11,7 +12,8 @@ public enum AthenaAggregateFunction
     Sum,
     Avg,
     Min,
-    Max
+    Max,
+    ApproxPercentile
 }
 
 public enum AthenaSortDirection
@@ -19,6 +21,41 @@ public enum AthenaSortDirection
     Asc,
     Desc
 }
+
+/// <summary>Where the groups without a value go in <c>order</c>.</summary>
+public enum AthenaNullOrder
+{
+    First,
+    Last
+}
+
+/// <summary>The length of a bucket of <c>timeBuckets</c>.</summary>
+public enum AthenaTimeUnit
+{
+    Minute,
+    Hour,
+    Day,
+    Week,
+    Month,
+    Quarter,
+    Year
+}
+
+/// <summary>
+/// An item of the <c>timeBuckets</c> argument: the rows are grouped by the start of the bucket their value falls into.
+/// </summary>
+public sealed class AthenaTimeBucket
+{
+    public string Field { get; set; } = string.Empty;
+
+    public AthenaTimeUnit Unit { get; set; }
+
+    /// <summary>The zone the borders of the buckets are in: <c>Europe/Kyiv</c>, <c>+02:00</c>, <c>UTC</c>.</summary>
+    public string? TimeZone { get; set; }
+}
+
+/// <summary>What the field <c>approxPercentile</c> hands to its children: the group and the percentile asked for.</summary>
+internal sealed record AthenaPercentileRow(AthenaAggregateRow Row, double Percentile);
 
 /// <summary>
 /// A group of an aggregation that was requested through GraphQL: its keys and aggregate values.
@@ -86,6 +123,9 @@ public sealed class AthenaAggregateCondition
     /// <summary>The property the function is applied to, not needed for <see cref="AthenaAggregateFunction.Count"/>.</summary>
     public string? Field { get; set; }
 
+    /// <summary>The percentile of <see cref="AthenaAggregateFunction.ApproxPercentile"/> within [0, 1], 0.5 when omitted.</summary>
+    public double? Percentile { get; set; }
+
     public double? Eq { get; set; }
 
     public double? Neq { get; set; }
@@ -110,7 +150,13 @@ public sealed class AthenaAggregateOrder
 
     public string? Field { get; set; }
 
+    /// <summary>The percentile of <see cref="AthenaAggregateFunction.ApproxPercentile"/> within [0, 1], 0.5 when omitted.</summary>
+    public double? Percentile { get; set; }
+
     public AthenaSortDirection Direction { get; set; }
+
+    /// <summary>Where the groups without a value go; the engine puts them last when nothing is said.</summary>
+    public AthenaNullOrder? Nulls { get; set; }
 }
 
 /// <summary>
@@ -149,12 +195,48 @@ internal static class AthenaAggregateSchema
 
     public static string KeyAlias(AthenaColumn column) => $"k_{column.Name}";
 
-    public static string Alias(AthenaAggregateFunction function, AthenaColumn? column)
-        => column is null ? "count" : $"{function.ToString().ToLowerInvariant()}_{column.Name}";
+    public const double DefaultPercentile = 0.5;
 
-    public static string Sql(AthenaAggregateFunction function, AthenaColumn? column)
+    public static string Alias(AthenaAggregateFunction function, AthenaColumn? column, double percentile = DefaultPercentile)
+        => column is null ? "count"
+            : function == AthenaAggregateFunction.ApproxPercentile ? PercentileAlias(column, percentile)
+            : $"{function.ToString().ToLowerInvariant()}_{column.Name}";
+
+    /// <summary><c>approxpercentile_0_9_amount</c>: several percentiles of a column live in one statement.</summary>
+    public static string PercentileAlias(AthenaColumn column, double percentile)
+    {
+        var number = new string(
+            PrestoSqlFormatter.FormatValue(percentile).Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_').ToArray());
+
+        return $"approxpercentile_{number}_{column.Name}";
+    }
+
+    /// <summary>
+    /// <c>approx_percentile</c> takes bigint, real and double. A decimal would be coerced to real and lose
+    /// all but seven digits, so it is computed as a double.
+    /// </summary>
+    public static string PercentileSql(AthenaColumn column, double percentile)
+    {
+        var type = Unwrap(column);
+        var value = type == typeof(decimal) || type == typeof(AthenaDecimal) ? $"CAST({column.Sql} AS double)" : column.Sql;
+
+        return $"approx_percentile({value}, {PrestoSqlFormatter.FormatValue(percentile)})";
+    }
+
+    public static bool IsPercentile(double percentile) => percentile is >= 0 and <= 1;
+
+    public static bool IsTime(AthenaColumn column)
+        => Unwrap(column) is var type && (type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly));
+
+    public static bool IsDate(AthenaColumn column) => Unwrap(column) == typeof(DateOnly);
+
+    /// <summary>The columns <c>timeBuckets</c> can group by.</summary>
+    public static IEnumerable<AthenaColumn> TimeColumns(Type entityType) => Columns(entityType).Where(IsTime);
+
+    public static string Sql(AthenaAggregateFunction function, AthenaColumn? column, double percentile = DefaultPercentile)
         => function switch
         {
+            AthenaAggregateFunction.ApproxPercentile => PercentileSql(column!, percentile),
             AthenaAggregateFunction.Count => "count(*)",
             AthenaAggregateFunction.CountDistinct => $"count(DISTINCT {column!.Sql})",
             AthenaAggregateFunction.ApproxDistinct => $"approx_distinct({column!.Sql})",
@@ -166,7 +248,8 @@ internal static class AthenaAggregateSchema
         };
 
     public static bool Supports(AthenaAggregateFunction function, AthenaColumn column)
-        => function is not (AthenaAggregateFunction.Sum or AthenaAggregateFunction.Avg) || IsNumeric(column);
+        => function is not (AthenaAggregateFunction.Sum or AthenaAggregateFunction.Avg or AthenaAggregateFunction.ApproxPercentile)
+            || IsNumeric(column);
 
     /// <summary>The nullable .NET type of the result of <paramref name="function"/>.</summary>
     public static Type ResultType(AthenaAggregateFunction function, AthenaColumn column)
@@ -182,6 +265,8 @@ internal static class AthenaAggregateSchema
                     : typeof(double?);
             case AthenaAggregateFunction.Avg:
                 return typeof(double?);
+            case AthenaAggregateFunction.ApproxPercentile:
+                return s_integers.Contains(type) ? typeof(long?) : typeof(double?);
             case AthenaAggregateFunction.Min or AthenaAggregateFunction.Max:
                 return KeyType(column);
             default:

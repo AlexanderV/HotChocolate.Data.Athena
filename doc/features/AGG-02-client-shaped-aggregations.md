@@ -66,11 +66,14 @@ GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LI
 - Без `groupBy` повертається один рядок із підсумками.
 - Сервер зберігає контроль: `context.AthenaAggregation<Order>("orders").Where(o => o.Tenant, tenant)` додає предикат, який клієнт не може зняти ([SEC-02](SEC-02-server-predicates.md)). Перевірка партицій ([COST-02](COST-02-partition-filter-guard.md)), ліміт рядків, бюджет сканування ([COST-04](COST-04-scan-budget.md)) і ANTLR-guard діють так само, як для звичайних запитів.
 - Складні колонки (`array`, `map`, `row`) в агрегації не беруть участі.
+- Перцентилі (`approxPercentile`), групування за часом (`timeBuckets`) і місце `NULL` в `order` — [AGG-03](AGG-03-percentiles-time-buckets-null-order.md).
+- `grouping: ROLLUP` / `CUBE` за обчислюваною чи маскованою колонкою пишеться через похідну таблицю ([BUG-32](BUG-32-rollup-by-expression.md)).
 - `AthenaAggregate<TSource, TResult>` з [AGG-01](AGG-01-aggregations.md) лишається для випадків, коли агрегат має бути зафіксований на сервері й клієнт не повинен його змінювати.
 
 ## Пов'язані пункти
 
 - [AGG-01](AGG-01-aggregations.md) — Агрегації
+- [AGG-03](AGG-03-percentiles-time-buckets-null-order.md) — Перцентилі, групування за часом, порядок `NULL`
 - [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
 - [COST-04](COST-04-scan-budget.md) — Бюджет сканування на GraphQL-запит
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати

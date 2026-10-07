@@ -6,7 +6,8 @@ namespace HotChocolate.Data.Athena;
 
 /// <summary>
 /// Turns a field into an aggregation over <typeparamref name="T"/> that the client shapes with the
-/// arguments <c>where</c>, <c>groupBy</c>, <c>having</c>, <c>order</c>, <c>grouping</c>, <c>skip</c> and <c>take</c>.
+/// arguments <c>where</c>, <c>groupBy</c>, <c>timeBuckets</c>, <c>having</c>, <c>order</c>, <c>grouping</c>,
+/// <c>skip</c> and <c>take</c>.
 /// The resolver returns <c>context.AthenaAggregation&lt;T&gt;(table).ExecuteAsync()</c>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Property)]
@@ -19,7 +20,15 @@ public sealed class UseAthenaAggregationAttribute<T> : ObjectFieldDescriptorAttr
     {
         descriptor
             .Type<NonNullType<ListType<NonNullType<AthenaAggregateType<T>>>>>()
-            .Argument("groupBy", a => a.Type<ListType<NonNullType<AthenaFieldEnumType<T>>>>())
+            .Argument("groupBy", a => a.Type<ListType<NonNullType<AthenaFieldEnumType<T>>>>());
+
+        // An entity without a date or a time has nothing to put into buckets.
+        if (AthenaAggregateSchema.TimeColumns(typeof(T)).Any())
+        {
+            descriptor.Argument("timeBuckets", a => a.Type<ListType<NonNullType<AthenaTimeBucketInputType<T>>>>());
+        }
+
+        descriptor
             .Argument("having", a => a.Type<ListType<NonNullType<AthenaAggregateConditionInputType<T>>>>())
             .Argument("order", a => a.Type<ListType<NonNullType<AthenaAggregateOrderInputType<T>>>>())
             .Argument("grouping", a => a.Type<EnumType<AthenaGroupingMode>>())
@@ -40,6 +49,32 @@ public sealed class AthenaFieldEnumType<T> : EnumType
         {
             descriptor.Value(column.Property.Name).Name(AthenaAggregateSchema.EnumName(column));
         }
+    }
+}
+
+/// <summary>The date and time columns of <typeparamref name="T"/>, e.g. <c>OrderTimeField</c>.</summary>
+public sealed class AthenaTimeFieldEnumType<T> : EnumType
+{
+    protected override void Configure(IEnumTypeDescriptor descriptor)
+    {
+        descriptor.Name($"{typeof(T).Name}TimeField");
+
+        foreach (var column in AthenaAggregateSchema.TimeColumns(typeof(T)))
+        {
+            descriptor.Value(column.Property.Name).Name(AthenaAggregateSchema.EnumName(column));
+        }
+    }
+}
+
+/// <summary>An item of <c>timeBuckets</c>, e.g. <c>OrderTimeBucketInput</c>.</summary>
+public sealed class AthenaTimeBucketInputType<T> : InputObjectType<AthenaTimeBucket>
+{
+    protected override void Configure(IInputObjectTypeDescriptor<AthenaTimeBucket> descriptor)
+    {
+        descriptor.Name($"{typeof(T).Name}TimeBucketInput");
+        descriptor.Field(b => b.Field).Type<NonNullType<AthenaTimeFieldEnumType<T>>>();
+        descriptor.Field(b => b.TimeZone)
+            .Description("The zone the borders of the buckets are in: `Europe/Kyiv`, `+02:00`, `UTC`.");
     }
 }
 
@@ -66,6 +101,20 @@ public sealed class AthenaAggregateType<T> : ObjectType
         Add<AthenaFunctions.Avg>(descriptor, "avg");
         Add<AthenaFunctions.Min>(descriptor, "min");
         Add<AthenaFunctions.Max>(descriptor, "max");
+
+        if (AthenaAggregateSchema.Columns(typeof(T)).Any(c => AthenaAggregateSchema.Supports(AthenaAggregateFunction.ApproxPercentile, c)))
+        {
+            descriptor.Field("approxPercentile")
+                .Description("The value below which the given share of the values of the group lies, computed approximately.")
+                .Argument("percentile", a => a
+                    .Type<NonNullType<FloatType>>()
+                    .DefaultValue(AthenaAggregateSchema.DefaultPercentile)
+                    .Description("Within [0, 1]; 0.5 is the median."))
+                .Type<NonNullType<AthenaAggregatePercentileFieldsType<T>>>()
+                .Resolve(context => new AthenaPercentileRow(
+                    context.Parent<AthenaAggregateRow>(),
+                    context.ArgumentValue<double>("percentile")));
+        }
     }
 
     private static void Add<TFunction>(IObjectTypeDescriptor descriptor, string name)
@@ -124,6 +173,30 @@ public sealed class AthenaAggregateFieldsType<T, TFunction> : ObjectType where T
             descriptor.Field(AthenaAggregateSchema.FieldName(column))
                 .Type(type)
                 .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(alias, type));
+        }
+    }
+}
+
+/// <summary>The percentiles per numeric column, e.g. <c>OrderApproxPercentileFields</c>.</summary>
+public sealed class AthenaAggregatePercentileFieldsType<T> : ObjectType
+{
+    protected override void Configure(IObjectTypeDescriptor descriptor)
+    {
+        const AthenaAggregateFunction function = AthenaAggregateFunction.ApproxPercentile;
+
+        descriptor.Name($"{typeof(T).Name}{function}Fields");
+
+        foreach (var column in AthenaAggregateSchema.Columns(typeof(T)).Where(c => AthenaAggregateSchema.Supports(function, c)))
+        {
+            var type = AthenaAggregateSchema.ResultType(function, column);
+
+            descriptor.Field(AthenaAggregateSchema.FieldName(column))
+                .Type(type)
+                .Resolve(context =>
+                {
+                    var parent = context.Parent<AthenaPercentileRow>();
+                    return parent.Row.GetValue(AthenaAggregateSchema.PercentileAlias(column, parent.Percentile), type);
+                });
         }
     }
 }

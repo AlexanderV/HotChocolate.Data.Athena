@@ -268,8 +268,9 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [AGG-01](features/AGG-01-aggregations.md) агрегат у C# | вибір полів результату, `where`, `order` | ключі й функції фіксує код; варіант, яким керує клієнт, — AGG-02 | |
-| [AGG-02](features/AGG-02-client-shaped-aggregations.md) агрегація з GraphQL | `groupBy`, функції, `having`, `order`, `grouping`, `skip`, `take`, `where` | `.Where()`, `.AllowFullScan()`, `.WithWorkGroup()`; доступ до колонок — `IAthenaColumnAuthorizer` | жодних налаштувань атрибута: не обмежити функції, ключі, `CUBE`, кількість ключів (AGG-21); перцентиль, час, порядок `NULL` (AGG-03) |
-| [AGG-04](features/AGG-04-having-approximate-rollup.md) `HAVING`, наближені, `ROLLUP` у C# | значення умови — якщо резолвер передасть аргумент | усе фіксує код | перцентиль з GraphQL (AGG-03) |
+| [AGG-02](features/AGG-02-client-shaped-aggregations.md) агрегація з GraphQL | `groupBy`, функції, `having`, `order`, `grouping`, `skip`, `take`, `where` | `.Where()`, `.AllowFullScan()`, `.WithWorkGroup()`; доступ до колонок — `IAthenaColumnAuthorizer` | жодних налаштувань атрибута: не обмежити функції, ключі, `CUBE`, кількість ключів (AGG-21) |
+| [AGG-03](features/AGG-03-percentiles-time-buckets-null-order.md) перцентилі, час, порядок `NULL` | `approxPercentile(percentile:)`, `APPROX_PERCENTILE` у `having` / `order`, `timeBuckets` (`unit`, `timeZone`), `nulls` в `order` | доступ до колонок — `IAthenaColumnAuthorizer` (`Group` для кошика, `Aggregate` для перцентиля) | не обмежити одиниці, часові пояси й сам перцентиль (AGG-21) |
+| [AGG-04](features/AGG-04-having-approximate-rollup.md) `HAVING`, наближені, `ROLLUP` у C# | значення умови — якщо резолвер передасть аргумент | усе фіксує код | |
 
 ### SQL: джерела, зв'язки, формати таблиць
 
@@ -329,6 +330,7 @@
 | [BUG-04](features/BUG-04-null-in-non-null-fields.md) `NULL` у non-null, [BUG-05](features/BUG-05-invalid-values.md) значення, що не читаються, [BUG-15](features/BUG-15-dates-beyond-dotnet-range.md) дати поза діапазоном | сервер: `NullHandling`, `InvalidValueHandling` — глобально і на колонку (`[AthenaColumn]`); на сутність, поле й користувача — API-20. Клієнт не керує: це відповідність даних схемі |
 | [BUG-06](features/BUG-06-table-names.md) імена таблиць | сервер: `AthenaTable` у резолвері, `Database` / `Catalog` у `[AthenaRelation]`. Клієнт таблицю не обирає; вибір набору даних за логічним іменем — TEN-05 |
 | [BUG-31](features/BUG-31-fallback-column-authorization.md) колонка для вибірки без полів | сервер: `IAthenaColumnAuthorizer` вирішує, яку колонку можна прочитати; без жодної дозволеної запит відхиляється. Клієнтові керувати нічим |
+| [BUG-32](features/BUG-32-rollup-by-expression.md) `ROLLUP` / `CUBE` за виразом, [BUG-33](features/BUG-33-percentile-of-decimal.md) перцентиль `decimal` | керувати нічим: бібліотека пише SQL, який рушій приймає й рахує без втрати цифр |
 | [BUG-30](features/BUG-30-cursor-paging-over-nan.md) сторінки за колонкою з `NaN` | сервер: порядок сторінок визначає `NonFiniteNumberHandling` колонки (глобально або `[AthenaColumn]`). Клієнтові керувати нічим: він сортує як завжди |
 | [BUG-07](features/BUG-07-nan-and-infinity.md) `NaN` та `Infinity` | клієнт: оператори `isNan`, `isFinite` у `where`. Сервер: `NonFiniteNumberHandling` — глобально і на колонку; оператори вмикає `AddAthenaFiltering()` і може прибрати налаштуванням типу фільтра; на сутність, поле й користувача — API-20 |
 | [BUG-08](features/BUG-08-enum-storage.md) зберігання enum | сервер: `[AthenaEnum]` і `[EnumMember]` на типі enum; інше зберігання для окремої колонки — конвертер TYPE-05. Клієнт завжди бачить імена GraphQL |
@@ -354,7 +356,7 @@
 | FLT-07 | окремі оператори `neqOrNull` / `ninOrNull` | політика за замовчуванням для `neq` / `nin` |
 | FLT-10, SRC-24, SRC-14, SRC-27 | аргументи на полі сутності: фільтр і зріз масиву, ключ `map`, шлях JSON, параметр виразу, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
-| AGG-03, AGG-06 – AGG-08, AGG-11 – AGG-16, AGG-19, AGG-20, MIX-02, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
+| AGG-06 – AGG-08, AGG-11 – AGG-16, AGG-19, AGG-20, MIX-02, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
 | AGG-05, AGG-09, AGG-10, AGG-17, SRC-10, SRC-23, MIX-03, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
 | SRC-03, HC-06 | `take`, а далі `first` / `after` на полі зв'язку | межі — SRC-26, налаштування зв'язку — SRC-29 |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |

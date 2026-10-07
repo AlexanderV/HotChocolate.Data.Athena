@@ -110,6 +110,7 @@
 | --- | --- | --- |
 | [AGG-01](AGG-01-aggregations.md) | Агрегації | сервер |
 | [AGG-02](AGG-02-client-shaped-aggregations.md) | Агрегації, якими керує GraphQL-запит | клієнт |
+| [AGG-03](AGG-03-percentiles-time-buckets-null-order.md) | Перцентилі, групування за часом, порядок `NULL` в агрегаціях | клієнт |
 | [AGG-04](AGG-04-having-approximate-rollup.md) | `HAVING`, наближені агрегати, `ROLLUP` | сервер |
 
 ### SQL: джерела, зв'язки, формати таблиць
@@ -194,6 +195,8 @@
 | [BUG-29](BUG-29-strict-queue-limit.md) | Сувора межа черги | сервер |
 | [BUG-30](BUG-30-cursor-paging-over-nan.md) | Курсорна пагінація за колонкою з `NaN` | сервер |
 | [BUG-31](BUG-31-fallback-column-authorization.md) | Колонка, що читається, коли вибірка не називає жодної | сервер |
+| [BUG-32](BUG-32-rollup-by-expression.md) | `ROLLUP` / `CUBE` за виразом | бібліотека |
+| [BUG-33](BUG-33-percentile-of-decimal.md) | Перцентиль колонки `decimal` | бібліотека |
 
 ## Як додати сторінку
 

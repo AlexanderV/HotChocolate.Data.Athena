@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using HotChocolate.Data.Athena.Metadata;
 
 namespace HotChocolate.Data.Athena.Sql;
@@ -5,7 +6,7 @@ namespace HotChocolate.Data.Athena.Sql;
 /// <summary>
 /// The parts of a <c>SELECT</c> statement, already rendered as SQL fragments.
 /// </summary>
-public sealed record AthenaQueryDefinition
+public sealed partial record AthenaQueryDefinition
 {
     /// <summary>The quoted table name.</summary>
     public required string Table { get; init; }
@@ -214,7 +215,9 @@ public sealed record AthenaQueryDefinition
             var items = OrderBy.Select(o
                 => (o.Column.Encoding is not null || o.Column.IsMasked) && Columns.Contains(o.SelectSql) ? (o with { UseAlias = true }).Sql : o.Sql);
 
-            sql.Append($" ORDER BY {string.Join(", ", items.Concat(OrderByExpressions))}");
+            var derived = GetDerivedKeys();
+
+            sql.Append($" ORDER BY {string.Join(", ", items.Concat(OrderByExpressions.Select(o => UseDerivedKey(o, derived))))}");
         }
 
         if (Skip is > 0)
@@ -260,13 +263,49 @@ public sealed record AthenaQueryDefinition
 
     private void AppendSelect(PrestoSqlContext sql)
     {
-        sql.Append($"SELECT {(IsDistinct ? "DISTINCT " : "")}{string.Join(", ", Columns)}");
+        var derived = GetDerivedKeys();
+
+        sql.Append($"SELECT {(IsDistinct ? "DISTINCT " : "")}{string.Join(", ", Columns.Select(c => UseDerivedKey(c, derived)))}");
         AppendFromWhereGroupBy(sql);
     }
 
+    /// <summary>
+    /// <c>ROLLUP</c> and <c>CUBE</c> take nothing but column references. A key that is an expression - a time
+    /// bucket, a computed or a masked column - is computed in a derived table and grouped by its name there.
+    /// </summary>
+    private (string Sql, string Alias)[] GetDerivedKeys()
+        => GroupingMode == AthenaGroupingMode.Default
+            ? []
+            : GroupBy
+                .Where(key => !ColumnReference().IsMatch(key))
+                .Distinct()
+                .Select((key, i) => (key, PrestoSqlFormatter.QuoteIdentifier($"athena_g{i + 1}")))
+                .ToArray();
+
+    // A select item `key AS alias` and a sort item `key ASC` are written with the key first.
+    private static string UseDerivedKey(string item, (string Sql, string Alias)[] derived)
+    {
+        foreach (var (key, alias) in derived)
+        {
+            if (item == key || item.StartsWith(key + " ", StringComparison.Ordinal))
+            {
+                return alias + item[key.Length..];
+            }
+        }
+
+        return item;
+    }
+
+    [GeneratedRegex("^\"(?:[^\"]|\"\")*\"$")]
+    private static partial Regex ColumnReference();
+
     private void AppendFromWhereGroupBy(PrestoSqlContext sql)
     {
-        sql.Append($" FROM {Table}");
+        var derived = GetDerivedKeys();
+
+        sql.Append(derived.Length > 0
+            ? $" FROM (SELECT *, {string.Join(", ", derived.Select(d => $"{d.Sql} AS {d.Alias}"))} FROM {Table}"
+            : $" FROM {Table}");
 
         if (TimeTravel is not null)
         {
@@ -283,9 +322,14 @@ public sealed record AthenaQueryDefinition
             sql.Append($" WHERE {string.Join(" AND ", Predicates)}");
         }
 
+        if (derived.Length > 0)
+        {
+            sql.Append(")");
+        }
+
         if (GroupBy.Count > 0)
         {
-            var keys = string.Join(", ", GroupBy);
+            var keys = string.Join(", ", GroupBy.Select(key => UseDerivedKey(key, derived)));
 
             sql.Append(GroupingMode switch
             {

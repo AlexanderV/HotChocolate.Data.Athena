@@ -59,7 +59,10 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         Expression<Func<TSource, TValue>> source)
         => Add(target, $"approx_distinct({_sourceMap.GetColumn(source).Sql})");
 
-    /// <summary><c>approx_percentile(column, percentile)</c>, the percentile is within [0, 1].</summary>
+    /// <summary>
+    /// <c>approx_percentile(column, percentile)</c>, the percentile is within [0, 1]. A decimal column is
+    /// computed as a double: the function has no decimal form.
+    /// </summary>
     public AthenaAggregateBuilder<TSource, TResult> ApproxPercentile<TTarget, TValue>(
         Expression<Func<TResult, TTarget>> target,
         Expression<Func<TSource, TValue>> source,
@@ -70,7 +73,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
             throw new ArgumentOutOfRangeException(nameof(percentile), "The percentile has to be within [0, 1].");
         }
 
-        return Add(target, $"approx_percentile({_sourceMap.GetColumn(source).Sql}, {PrestoSqlFormatter.FormatValue(percentile)})");
+        return Add(target, AthenaAggregateSchema.PercentileSql(_sourceMap.GetColumn(source), percentile));
     }
 
     /// <summary>

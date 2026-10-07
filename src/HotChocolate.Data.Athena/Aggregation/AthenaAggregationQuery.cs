@@ -2,6 +2,8 @@ using System.Linq.Expressions;
 using HotChocolate.Data.Athena.Metadata;
 using HotChocolate.Data.Athena.Sql;
 using HotChocolate.Data.Projections.Context;
+using HotChocolate.Execution.Processing;
+using HotChocolate.Language;
 using HotChocolate.Resolvers;
 
 namespace HotChocolate.Data.Athena;
@@ -102,17 +104,22 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         var byProperty = columns.ToDictionary(c => c.Property.Name);
         var byField = columns.ToDictionary(AthenaAggregateSchema.FieldName);
 
-        var keys = (context.ArgumentValue<IReadOnlyList<string>?>("groupBy") ?? [])
+        var plain = (context.ArgumentValue<IReadOnlyList<string>?>("groupBy") ?? [])
             .Select(name => byProperty[name])
             .Distinct()
             .ToArray();
 
+        // The buckets come first: with ROLLUP the subtotals are then per bucket.
+        var keys = GetBuckets(context, byProperty, plain)
+            .Concat(plain.Select(column => new Key(column, column.ValueSql)))
+            .ToArray();
+
         foreach (var key in keys)
         {
-            guard.Demand(key, AthenaColumnUsage.Group);
+            guard.Demand(key.Column, AthenaColumnUsage.Group);
         }
 
-        var items = keys.Select(k => $"{k.ValueSql} AS {Quote(AthenaAggregateSchema.KeyAlias(k))}").ToList();
+        var items = keys.Select(k => $"{k.Sql} AS {Quote(AthenaAggregateSchema.KeyAlias(k.Column))}").ToList();
 
         // Only the aggregates of the selection set are computed.
         foreach (var selected in context.GetSelectedField().GetFields())
@@ -123,12 +130,16 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             }
             else if (GetFunction(selected.Field.Name) is { } function)
             {
+                var percentile = function == AthenaAggregateFunction.ApproxPercentile
+                    ? GetPercentile(context, selected.Selection)
+                    : AthenaAggregateSchema.DefaultPercentile;
+
                 foreach (var field in selected.GetFields())
                 {
                     if (byField.TryGetValue(field.Field.Name, out var column))
                     {
                         guard.Demand(column, AthenaColumnUsage.Aggregate);
-                        items.Add($"{AthenaAggregateSchema.Sql(function, column)} AS {Quote(AthenaAggregateSchema.Alias(function, column))}");
+                        items.Add($"{AthenaAggregateSchema.Sql(function, column, percentile)} AS {Quote(AthenaAggregateSchema.Alias(function, column, percentile))}");
                     }
                 }
             }
@@ -157,7 +168,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         return query with
         {
             Columns = items.Distinct().ToArray(),
-            GroupBy = keys.Select(k => k.ValueSql).ToArray(),
+            GroupBy = keys.Select(k => k.Sql).ToArray(),
             GroupingMode = context.ArgumentValue<AthenaGroupingMode?>("grouping") ?? AthenaGroupingMode.Default,
             Having = having,
             OrderByExpressions = orderBy,
@@ -176,15 +187,104 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             "avg" => AthenaAggregateFunction.Avg,
             "min" => AthenaAggregateFunction.Min,
             "max" => AthenaAggregateFunction.Max,
+            "approxPercentile" => AthenaAggregateFunction.ApproxPercentile,
             _ => null
         };
+
+    /// <summary>The keys of <c>timeBuckets</c>: the start of the bucket a value falls into.</summary>
+    private static IEnumerable<Key> GetBuckets(
+        IResolverContext context,
+        Dictionary<string, AthenaColumn> byProperty,
+        AthenaColumn[] plain)
+    {
+        if (!context.Selection.Field.Arguments.ContainsField("timeBuckets"))
+        {
+            yield break;
+        }
+
+        var seen = new HashSet<AthenaColumn>();
+
+        foreach (var bucket in context.ArgumentValue<IReadOnlyList<AthenaTimeBucket>?>("timeBuckets") ?? [])
+        {
+            var column = byProperty[bucket.Field];
+            var name = AthenaAggregateSchema.EnumName(column);
+
+            if (plain.Contains(column))
+            {
+                throw new GraphQLException($"`{name}` is both in `groupBy` and in `timeBuckets`.");
+            }
+
+            if (!seen.Add(column))
+            {
+                throw new GraphQLException($"`timeBuckets` has `{name}` more than once.");
+            }
+
+            var value = column.ValueSql;
+
+            if (AthenaAggregateSchema.IsDate(column))
+            {
+                if (bucket.Unit is AthenaTimeUnit.Minute or AthenaTimeUnit.Hour)
+                {
+                    throw new GraphQLException(
+                        $"`timeBuckets`: a date cannot be grouped by `{bucket.Unit.ToString().ToUpperInvariant()}`, `{name}` is a date.");
+                }
+
+                if (bucket.TimeZone is not null)
+                {
+                    throw new GraphQLException($"`timeBuckets`: a date has no time zone, `{name}` is a date.");
+                }
+            }
+            else if (bucket.TimeZone is { } zone)
+            {
+                if (!AthenaTimeZone.IsKnown(zone))
+                {
+                    throw new GraphQLException(
+                        "`timeBuckets`: the time zone is not known. Use a name like `Europe/Kyiv`, an offset like `+02:00` or `UTC`.");
+                }
+
+                value = $"{value} AT TIME ZONE {PrestoSqlFormatter.FormatValue(zone)}";
+            }
+
+            yield return new Key(column, $"date_trunc('{bucket.Unit.ToString().ToLowerInvariant()}', {value})");
+        }
+    }
+
+    /// <summary>The argument of an <c>approxPercentile</c> selection: a literal or a variable.</summary>
+    private static double GetPercentile(IResolverContext context, Selection selection)
+    {
+        var percentile = AthenaAggregateSchema.DefaultPercentile;
+
+        foreach (var node in selection.SyntaxNodes)
+        {
+            if (node.Node.Arguments.FirstOrDefault(a => a.Name.Value == "percentile") is { } argument)
+            {
+                var value = argument.Value is VariableNode variable
+                    ? context.Variables.GetValue<IValueNode>(variable.Name.Value)
+                    : argument.Value;
+
+                percentile = value switch
+                {
+                    FloatValueNode number => number.ToDouble(),
+                    IntValueNode number => number.ToDouble(),
+                    _ => percentile
+                };
+            }
+        }
+
+        return CheckPercentile(percentile, "approxPercentile");
+    }
+
+    private static double CheckPercentile(double percentile, string argument)
+        => AthenaAggregateSchema.IsPercentile(percentile)
+            ? percentile
+            : throw new GraphQLException($"`{argument}`: the percentile has to be within [0, 1].");
 
     private static IEnumerable<string> GetConditions(
         AthenaAggregateCondition condition,
         Dictionary<string, AthenaColumn> byProperty,
         AthenaColumnGuard guard)
     {
-        var expression = GetExpression(condition.Function, condition.Field, byProperty, "having", guard);
+        var expression = GetExpression(condition.Function, condition.Field, condition.Percentile, byProperty, "having", guard);
 
         (string Symbol, double? Value)[] comparisons =
         [
@@ -204,42 +304,55 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
     private static string GetOrder(
         AthenaAggregateOrder order,
         Dictionary<string, AthenaColumn> byProperty,
-        AthenaColumn[] keys,
+        Key[] keys,
         AthenaColumnGuard guard)
     {
         string expression;
 
         if (order.Key is not null)
         {
-            var key = byProperty[order.Key];
+            var column = byProperty[order.Key];
 
-            if (!keys.Contains(key))
+            if (keys.FirstOrDefault(k => k.Column == column) is not { } key)
             {
                 throw new GraphQLException(
-                    $"`order` uses the key `{AthenaAggregateSchema.EnumName(key)}`, which is not part of `groupBy`.");
+                    $"`order` uses the key `{AthenaAggregateSchema.EnumName(column)}`, which is not part of `groupBy` or `timeBuckets`.");
             }
 
-            expression = key.ValueSql;
+            expression = key.Sql;
         }
         else if (order.Function is { } function)
         {
-            expression = GetExpression(function, order.Field, byProperty, "order", guard);
+            expression = GetExpression(function, order.Field, order.Percentile, byProperty, "order", guard);
         }
         else
         {
             throw new GraphQLException("An item of `order` needs `key` or `function`.");
         }
 
-        return $"{expression} {(order.Direction == AthenaSortDirection.Desc ? "DESC" : "ASC")}";
+        var nulls = order.Nulls switch
+        {
+            AthenaNullOrder.First => " NULLS FIRST",
+            AthenaNullOrder.Last => " NULLS LAST",
+            _ => string.Empty
+        };
+
+        return $"{expression} {(order.Direction == AthenaSortDirection.Desc ? "DESC" : "ASC")}{nulls}";
     }
 
     private static string GetExpression(
         AthenaAggregateFunction function,
         string? field,
+        double? percentile,
         Dictionary<string, AthenaColumn> byProperty,
         string argument,
         AthenaColumnGuard guard)
     {
+        if (percentile is not null && function != AthenaAggregateFunction.ApproxPercentile)
+        {
+            throw new GraphQLException($"`{argument}`: `percentile` is only for `APPROX_PERCENTILE`.");
+        }
+
         if (function == AthenaAggregateFunction.Count)
         {
             return AthenaAggregateSchema.Sql(function, null);
@@ -259,8 +372,14 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
                 $"`{argument}`: the function `{function}` needs a numeric field, `{AthenaAggregateSchema.EnumName(column)}` is not.");
         }
 
-        return AthenaAggregateSchema.Sql(function, column);
+        return AthenaAggregateSchema.Sql(
+            function,
+            column,
+            CheckPercentile(percentile ?? AthenaAggregateSchema.DefaultPercentile, argument));
     }
+
+    /// <summary>A key of the grouping: a column, or the bucket of a column.</summary>
+    private sealed record Key(AthenaColumn Column, string Sql);
 
     private static string Quote(string alias) => PrestoSqlFormatter.QuoteIdentifier(alias);
 }

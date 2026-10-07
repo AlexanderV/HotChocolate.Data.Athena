@@ -32,7 +32,9 @@ FROM "logs" GROUP BY ROLLUP ("zone", "species") HAVING count(*) > 5
 
 - `Having` порівнює агрегат із значенням; кілька умов об'єднуються через `AND`. Умову задає резолвер — значення можна взяти з аргументу поля. Агрегат з `Having` обчислюється завжди.
 - `approx_distinct` і `approx_percentile` у рази дешевші за точні на великих таблицях; похибка `approx_distinct` типово 2,3 %.
-- `Rollup()` додає підсумкові рядки: у них ключі, за якими підсумовано, дорівнюють `NULL`. `Cube()` дає підсумки за всіма комбінаціями ключів.
+- `Rollup()` додає підсумкові рядки: у них ключі, за якими підсумовано, дорівнюють `NULL`. `Cube()` дає підсумки за всіма комбінаціями ключів. Ключ-вираз (обчислювана колонка) під `Rollup()` / `Cube()` рахується в похідній таблиці ([BUG-32](BUG-32-rollup-by-expression.md)).
+- `ApproxPercentile` над колонкою `decimal` рахується як `double` ([BUG-33](BUG-33-percentile-of-decimal.md)).
+- Ті самі функції з боку клієнта: `approxDistinct` — [AGG-02](AGG-02-client-shaped-aggregations.md), `approxPercentile` — [AGG-03](AGG-03-percentiles-time-buckets-null-order.md).
 
 ---
 

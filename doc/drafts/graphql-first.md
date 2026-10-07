@@ -1,4 +1,4 @@
-> **Чернетка.** Опис пунктів HC-02, GQL-09, AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28 чекліста, написаний до реалізації (крок «документація»). Жодна з цих можливостей ще не реалізована. Після реалізації пункту його розділ переноситься в [features](../features).
+> **Чернетка.** Опис пунктів HC-02, GQL-09, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28 чекліста, написаний до реалізації (крок «документація»). Жодна з цих можливостей ще не реалізована. Після реалізації пункту його розділ переноситься в [features](../features).
 
 ## HC-02. Схема без коду
 
@@ -18,7 +18,7 @@ builder.Services
 | `orders(where, order, skip, take, distinct)` | список |
 | `ordersPage(where, order, skip, take)` | сторінка з `items`, `pageInfo`, `totalCount` |
 | `ordersConnection(where, order, first, after, last, before)` | курсорна пагінація |
-| `ordersAggregate(where, groupBy, timeBuckets, having, order, grouping, percentile, skip, take)` | агрегація |
+| `ordersAggregate(where, groupBy, timeBuckets, having, order, grouping, skip, take)` | агрегація ([AGG-02](../features/AGG-02-client-shaped-aggregations.md), [AGG-03](../features/AGG-03-percentiles-time-buckets-null-order.md)) |
 | `order(id)` | один запис за ключем; генерується, якщо задано `SingularName` |
 
 `AthenaEntityOptions.Fields` обирає, які поля генерувати, `Arguments` — які аргументи має список (GQL-07, PERF-09). Глобальні фільтри рядків, авторизація колонок, перевірка партицій і всі ліміти діють на згенеровані поля так само, як на написані вручну. Власні резолвери можна додавати поруч.
@@ -34,31 +34,6 @@ public class Order
 ```
 
 Ключ — унікальна колонка. Без атрибута ключем вважається властивість `Id`. Він потрібен курсорній пагінації (`ToConnectionAsync(context)` більше не вимагає лямбди) та полю «за ключем».
-
-## AGG-03. Перцентилі, групування за часом, порядок `NULL` в агрегаціях
-
-```graphql
-{
-  ordersAggregate(
-    timeBuckets: [{ field: CREATED, unit: DAY }]
-    percentile: 0.9
-    order: [{ key: CREATED, direction: DESC, nulls: LAST }]
-  ) {
-    keys { created }
-    count
-    approxPercentile { amount }
-  }
-}
-```
-
-```sql
-SELECT date_trunc('day', "created") AS "k_created", count(*) AS "count",
-       approx_percentile("amount", 0.9) AS "approxpercentile_amount"
-FROM "orders" GROUP BY date_trunc('day', "created") ORDER BY date_trunc('day', "created") DESC NULLS LAST LIMIT 100
-```
-
-- `timeBuckets` групує за початком хвилини, години, дня, тижня, місяця, кварталу чи року; поле має бути датою або часом. Значення ключа — початок інтервалу.
-- `percentile` (0…1, типово 0.5) задає перцентиль для `approxPercentile` — у вибірці, `having` та `order`. Кілька перцентилів в одному запиті — через аліаси поля агрегації.
 
 ## SRC-03. Не більше N дочірніх рядків на кожного батька
 
