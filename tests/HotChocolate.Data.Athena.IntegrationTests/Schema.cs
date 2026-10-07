@@ -28,6 +28,11 @@ public class Query
     public Task<CollectionSegment<Order>> GetDistinctOrders(IResolverContext context, CancellationToken ct)
         => context.AthenaQuery<Order>(Table).Distinct().ToCollectionSegmentAsync(context, ct);
 
+    [UsePaging(IncludeTotalCount = true)]
+    [UseSorting]
+    public Task<Connection<Order>> GetDistinctOrderConnection(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<Order>(Table).Distinct().ToConnectionAsync(context, o => o.Id, ct);
+
     public IExecutable<Order> GetSampledOrders(IResolverContext context)
         => context.AthenaQuery<Order>(Table).Sample(100);
 
@@ -69,6 +74,63 @@ public class Query
     public IExecutable<Customer> GetCustomers(IResolverContext context)
         => context.AthenaQuery<Customer>("memory.default.customers");
 
+    [UseSorting]
+    public IExecutable<Visit> GetVisits(IResolverContext context) => context.AthenaQuery<Visit>("memory.default.visits");
+
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<Account> GetAccounts(IResolverContext context)
+        => context.AthenaQuery<Account>("memory.default.accounts");
+
+    [UseAthenaAggregation<Account>]
+    public Task<IReadOnlyList<AthenaAggregateRow>> GetAccountsAggregate(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregation<Account>("memory.default.accounts").ExecuteAsync(ct);
+
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<Metric> GetMetrics(IResolverContext context)
+        => context.AthenaQuery<Metric>("memory.default.metrics");
+
+    public IExecutable<Metric> GetNanMetrics(IResolverContext context)
+        => context.AthenaQuery<Metric>("memory.default.metrics").WhereIn(m => m.Score, [double.NaN, double.NegativeInfinity]);
+
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<Ticket> GetTickets(IResolverContext context)
+        => context.AthenaQuery<Ticket>("memory.default.tickets");
+
+    [UseAthenaAggregation<Ticket>]
+    public Task<IReadOnlyList<AthenaAggregateRow>> GetTicketsAggregate(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregation<Ticket>("memory.default.tickets").ExecuteAsync(ct);
+
+    [UseAthenaArguments(AthenaArguments.TimeTravel | AthenaArguments.Sample)]
+    [UseSorting]
+    public IExecutable<LakeEvent> GetLakeEvents(IResolverContext context)
+        => context.AthenaQuery<LakeEvent>("iceberg.lake.events");
+
+    [UsePaging]
+    [UseFiltering]
+    [UseSorting]
+    public Task<Connection<PlainOrder>> GetPlainOrders(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<PlainOrder>(Table).ToConnectionAsync(context, o => o.Id, ct);
+
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<Place> GetPlaces(IResolverContext context)
+        => context.AthenaQuery<Place>("memory.default.places");
+
+    [UseAthenaAggregation<Place>]
+    public Task<IReadOnlyList<AthenaAggregateRow>> GetPlacesAggregate(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregation<Place>("memory.default.places").ExecuteAsync(ct);
+
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<Shape> GetShapes(IResolverContext context)
+        => context.AthenaQuery<Shape>("memory.default.shapes");
+
+    public IExecutable<Sale> GetSales(IResolverContext context)
+        => context.AthenaQuery<Sale>(new AthenaTable("daily.sales", "dotted.schema", "memory"));
+
     public IExecutable<Totals> GetTotals(IResolverContext context)
         => context.AthenaAggregate<Order, Totals>(Table, g => g
             .Where(o => o.Day, "2024-01-15")
@@ -99,6 +161,9 @@ public class Order
     [AthenaExpression("upper(\"customer\")")]
     public string? CustomerUpper { get; set; }
 
+    [AthenaRequires(nameof(Customer), nameof(Day))]
+    public string GetCustomerDay() => $"{Customer}@{Day}";
+
     [AthenaRelation("memory.default.customers", nameof(Customer), nameof(IntegrationTests.Customer.Id))]
     public Customer? CustomerInfo { get; set; }
 }
@@ -115,6 +180,169 @@ public class Customer
     [UseFiltering]
     [UseSorting]
     public List<Order> Orders { get; set; } = [];
+}
+
+public class Metric
+{
+    public string Id { get; set; } = string.Empty;
+
+    public double? Score { get; set; }
+
+    public float? Ratio { get; set; }
+
+    public List<double?>? History { get; set; }
+}
+
+[AthenaEnum(AthenaEnumStorage.Number)]
+public enum TicketPriority
+{
+    Low = 1,
+    Normal = 2,
+    High = 3
+}
+
+public enum TicketStatus
+{
+    [System.Runtime.Serialization.EnumMember(Value = "open")]
+    Open,
+
+    [System.Runtime.Serialization.EnumMember(Value = "in-progress")]
+    InProgress,
+
+    [System.Runtime.Serialization.EnumMember(Value = "done")]
+    Done
+}
+
+public class Ticket
+{
+    public string Id { get; set; } = string.Empty;
+
+    public TicketPriority? Priority { get; set; }
+
+    public TicketStatus? Status { get; set; }
+
+    public List<TicketStatus>? Labels { get; set; }
+}
+
+public class LakeEvent
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string? Kind { get; set; }
+}
+
+// The timestamp without a zone as a DateTime.
+public class PlainOrder
+{
+    public string Id { get; set; } = string.Empty;
+
+    public DateTime Created { get; set; }
+}
+
+public class Place
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaColumn(FixedLength = true)]
+    public string? Code { get; set; }
+
+    [AthenaColumn(FixedLength = true)]
+    public List<string>? Codes { get; set; }
+
+    public Origin? Origin { get; set; }
+}
+
+public class Origin
+{
+    [AthenaColumn(FixedLength = true)]
+    public string? Country { get; set; }
+
+    public string? City { get; set; }
+}
+
+public class Shape
+{
+    public string Id { get; set; } = string.Empty;
+
+    public Point? Point { get; set; }
+
+    public List<Point>? Track { get; set; }
+
+    public Price? Price { get; set; }
+}
+
+[AthenaRow(Positional = true)]
+public class Point
+{
+    public double X { get; set; }
+
+    public double Y { get; set; }
+}
+
+public class Price
+{
+    [AthenaColumn("unit_price")]
+    public decimal UnitPrice { get; set; }
+
+    public string? Currency { get; set; }
+}
+
+public class Sale
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaRelation("customers", nameof(Customer), nameof(IntegrationTests.Customer.Id), Database = "default", Catalog = "memory")]
+    public Customer? CustomerInfo { get; set; }
+
+    public string? Customer { get; set; }
+}
+
+public class Account
+{
+    public string Id { get; set; } = string.Empty;
+
+    public AthenaDecimal? Balance { get; set; }
+
+    public List<AthenaDecimal>? History { get; set; }
+
+    public AthenaDecimal? Units { get; set; }
+}
+
+public class Visit
+{
+    public string Id { get; set; } = string.Empty;
+
+    public DateTimeOffset? Seen { get; set; }
+
+    public List<DateOnly?>? Days { get; set; }
+
+    public Stay? Stay { get; set; }
+
+    public List<TimeOnly>? Times { get; set; }
+
+    public List<byte[]>? Hashes { get; set; }
+
+    public Dictionary<string, Guid>? Badges { get; set; }
+
+    public Slot? Slot { get; set; }
+
+    public List<Slot?>? Slots { get; set; }
+}
+
+public class Stay
+{
+    public DateTime From { get; set; }
+
+    public DateTimeOffset Until { get; set; }
+}
+
+public class Slot
+{
+    public TimeOnly? Opens { get; set; }
+
+    public byte[]? Token { get; set; }
+
+    public string? Note { get; set; }
 }
 
 public class Address

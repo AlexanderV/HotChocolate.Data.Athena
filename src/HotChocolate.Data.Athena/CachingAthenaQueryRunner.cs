@@ -16,7 +16,8 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
 
     public async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
     {
-        var key = new Key(statement.Sql, string.Join('\u001f', statement.Parameters), statement.WorkGroup);
+        // Callers with different deadlines do not share a run: the shorter one would end it for both.
+        var key = new Key(statement.Sql, string.Join('\u001f', statement.Parameters), statement.WorkGroup, statement.Timeout);
         Flight flight;
 
         lock (_sync)
@@ -48,7 +49,9 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
                 // The query keeps running for the other waiters.
                 if (--flight.Waiters == 0 && !flight.Task.IsCompleted)
                 {
-                    flight.Cancellation.Cancel();
+                    // Nobody may join a run that is being cancelled: it ends with a cancellation of its own.
+                    Unregister(key, flight);
+                    flight.Cancel();
                 }
             }
 
@@ -76,8 +79,18 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         {
             lock (_sync)
             {
-                _flights.Remove(key);
+                Unregister(key, flight);
+                flight.Dispose();
             }
+        }
+    }
+
+    // A cancelled flight may already have been replaced by the flight of a later caller.
+    private void Unregister(Key key, Flight flight)
+    {
+        if (_flights.TryGetValue(key, out var registered) && ReferenceEquals(registered, flight))
+        {
+            _flights.Remove(key);
         }
     }
 
@@ -99,7 +112,7 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         }
     }
 
-    private sealed record Key(string Sql, string Parameters, string? WorkGroup);
+    private sealed record Key(string Sql, string Parameters, string? WorkGroup, TimeSpan? Timeout);
 
     private sealed class Flight
     {
@@ -108,5 +121,22 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         public CancellationTokenSource Cancellation { get; } = new();
 
         public int Waiters { get; set; }
+
+        private bool _disposed;
+
+        // Both are called under the lock of the runner: a waiter may cancel after the run has finished.
+        public void Cancel()
+        {
+            if (!_disposed)
+            {
+                Cancellation.Cancel();
+            }
+        }
+
+        public void Dispose()
+        {
+            _disposed = true;
+            Cancellation.Dispose();
+        }
     }
 }

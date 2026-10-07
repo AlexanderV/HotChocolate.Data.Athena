@@ -1,0 +1,47 @@
+# GQL-02. Сортування
+
+| | |
+| --- | --- |
+| Область | GraphQL |
+| Стан | реалізовано |
+| Хто керує | клієнт — у GraphQL-запиті |
+
+## Призначення
+
+Клієнт задає порядок аргументом `order`, бібліотека перетворює його на `ORDER BY`.
+
+## Використання
+
+```csharp
+builder.Services.AddGraphQLServer().AddQueryType<Query>().AddAthenaFiltering().AddSorting();
+
+[UseSorting]
+public IExecutable<AnimalLog> GetZooLogs(IResolverContext context)
+    => context.AthenaQuery<AnimalLog>("zoo_db.analytics_logs");
+```
+
+```graphql
+{ zooLogs(order: [{ age: DESC }, { id: ASC }]) { id } }
+```
+
+```sql
+SELECT "id" FROM "zoo_db"."analytics_logs" ORDER BY "age" DESC, "id" ASC LIMIT 100
+```
+
+## Особливості й обмеження
+
+- Порядок полів у списку `order` зберігається.
+- Сортувати можна й за обчислюваною колонкою ([SRC-07](SRC-07-computed-and-pseudo-columns.md)).
+- Сортування за складними колонками (`array`, `map`, `row`) не підтримується.
+- Місце `NULL` клієнт задати не може: enum сортування Hot Chocolate має лише `ASC` і `DESC`
+  (пункт GQL-15 чекліста).
+- Без `order` порядок рядків не визначений, і `skip` / `take` можуть давати різні сторінки між запитами.
+
+## Пов'язані пункти
+
+- GQL-15 — відкритий пункт [чекліста](../checklist.md)
+- [SRC-07](SRC-07-computed-and-pseudo-columns.md) — Обчислювані колонки і псевдоколонки
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

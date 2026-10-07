@@ -21,7 +21,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     public AthenaAggregateBuilder<TSource, TResult> Key<TValue>(
         Expression<Func<TResult, TValue>> target,
         Expression<Func<TSource, TValue>> source)
-        => Add(target, _sourceMap.GetColumn(source).Sql, isKey: true);
+        => Add(target, _sourceMap.GetColumn(source).ValueSql, isKey: true);
 
     /// <summary><c>count(*)</c></summary>
     public AthenaAggregateBuilder<TSource, TResult> Count<TTarget>(Expression<Func<TResult, TTarget>> target)
@@ -46,12 +46,12 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     public AthenaAggregateBuilder<TSource, TResult> Min<TTarget, TValue>(
         Expression<Func<TResult, TTarget>> target,
         Expression<Func<TSource, TValue>> source)
-        => Add(target, $"min({_sourceMap.GetColumn(source).Sql})");
+        => Add(target, $"min({_sourceMap.GetColumn(source).ValueSql})");
 
     public AthenaAggregateBuilder<TSource, TResult> Max<TTarget, TValue>(
         Expression<Func<TResult, TTarget>> target,
         Expression<Func<TSource, TValue>> source)
-        => Add(target, $"max({_sourceMap.GetColumn(source).Sql})");
+        => Add(target, $"max({_sourceMap.GetColumn(source).ValueSql})");
 
     /// <summary><c>approx_distinct(column)</c>: much cheaper than an exact distinct count on big tables.</summary>
     public AthenaAggregateBuilder<TSource, TResult> ApproxDistinct<TTarget, TValue>(

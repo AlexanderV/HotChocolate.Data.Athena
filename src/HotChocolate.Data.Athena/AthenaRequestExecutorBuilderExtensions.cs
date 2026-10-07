@@ -17,14 +17,17 @@ public static class AthenaRequestExecutorBuilderExtensions
     /// <summary>
     /// Adds filtering with the default operations of Hot Chocolate plus the string operations of
     /// <see cref="AthenaFilterOperations"/>: <c>matches</c>, <c>ieq</c>, <c>icontains</c>,
-    /// <c>istartsWith</c>, <c>iendsWith</c>.
+    /// <c>istartsWith</c>, <c>iendsWith</c>, and <c>isNan</c>, <c>isFinite</c> for floating point fields.
     /// </summary>
     public static IRequestExecutorBuilder AddAthenaFiltering(
         this IRequestExecutorBuilder builder,
         Action<IFilterConventionDescriptor>? configure = null)
-        => builder.AddFiltering(convention =>
+        => builder.AddAthenaTypes().AddFiltering(convention =>
         {
             convention.AddDefaults();
+
+            convention.BindRuntimeType<AthenaDecimal, ComparableOperationFilterInputType<AthenaDecimal>>();
+            convention.BindRuntimeType<AthenaDecimal?, ComparableOperationFilterInputType<AthenaDecimal?>>();
 
             convention.Operation(AthenaFilterOperations.Matches).Name("matches");
             convention.Operation(AthenaFilterOperations.IEquals).Name("ieq");
@@ -41,12 +44,29 @@ public static class AthenaRequestExecutorBuilderExtensions
                 type.Operation(AthenaFilterOperations.IEndsWith).Type<StringType>();
             });
 
+            convention.Operation(AthenaFilterOperations.IsNaN).Name("isNan");
+            convention.Operation(AthenaFilterOperations.IsFinite).Name("isFinite");
+
+            // Hot Chocolate 16 has one filter type for double and float.
+            convention.Configure<FloatOperationFilterInputType>(type =>
+            {
+                type.Operation(AthenaFilterOperations.IsNaN).Type<BooleanType>();
+                type.Operation(AthenaFilterOperations.IsFinite).Type<BooleanType>();
+            });
+
             // Hot Chocolate wants a handler for every operation; these are translated by PrestoFilterVisitor.
             convention.AddProviderExtension(
                 new QueryableFilterProviderExtension(provider => provider.AddFieldHandler(new AthenaFilterFieldHandler())));
 
             configure?.Invoke(convention);
         });
+
+    /// <summary>
+    /// Maps <see cref="AthenaDecimal"/> to the scalar <c>BigDecimal</c>. The scalar appears in the schema
+    /// only when a field uses the type. <see cref="AddAthenaFiltering"/> calls this already.
+    /// </summary>
+    public static IRequestExecutorBuilder AddAthenaTypes(this IRequestExecutorBuilder builder)
+        => builder.BindRuntimeType<AthenaDecimal, AthenaDecimalType>();
 
     /// <summary>
     /// Writes the statistics of the Athena queries of a request into the <c>extensions</c> of its response

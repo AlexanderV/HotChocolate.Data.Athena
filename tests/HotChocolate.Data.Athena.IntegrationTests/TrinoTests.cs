@@ -19,6 +19,10 @@ public class TrinoTests(TrinoFixture trino)
     [InlineData("""customer: { eq: "it's" }""", "o-5")]
     [InlineData("""customer: { in: ["globex", "none"] }""", "o-3")]
     [InlineData("""customer: { eq: null }""", "o-4")]
+    [InlineData("""customer: { in: ["globex", null] }""", "o-3,o-4")]
+    [InlineData("""customer: { in: [null] }""", "o-4")]
+    [InlineData("""customer: { nin: ["acme", null] }""", "o-3,o-5")]
+    [InlineData("""customer: { nin: [null] }""", "o-1,o-2,o-3,o-5")]
     [InlineData("""customer: { startsWith: "glo" }""", "o-3")]
     [InlineData("""customer: { ncontains: "c" }""", "o-3,o-5")]
     [InlineData("""or: [{ qty: { lt: 2 } }, { and: [{ day: { eq: "2024-01-16" } }, { qty: { gt: 5 } }] }]""", "o-1,o-4")]
@@ -42,6 +46,34 @@ public class TrinoTests(TrinoFixture trino)
     [InlineData("""lines: { some: { qty: { gte: 7 } } }""", "o-2")]
     public async Task Nested_filters_return_the_right_rows(string where, string expected)
         => Assert.Equal(expected, string.Join(",", await FilterAsync(where)));
+
+    [Fact]
+    public async Task Names_with_dots_are_addressed_by_their_parts()
+    {
+        var data = await trino.ExecuteAsync("{ sales { id customerInfo { name } } }");
+
+        Assert.Equal("s-1", data.GetProperty("sales")[0].GetProperty("id").GetString());
+        Assert.Equal("Acme Corp", data.GetProperty("sales")[0].GetProperty("customerInfo").GetProperty("name").GetString());
+    }
+
+    // BUG-03
+    [Fact]
+    public async Task A_timestamp_without_zone_is_compared_with_a_literal_of_its_type()
+    {
+        var first = await trino.ExecuteAsync(
+            """{ plainOrders(first: 1, where: { created: { gte: "2024-01-16T09:00:00Z" } }, order: [{ created: ASC }]) { nodes { id created } pageInfo { endCursor } } }""");
+
+        var page = first.GetProperty("plainOrders");
+
+        Assert.Equal("o-3", page.GetProperty("nodes")[0].GetProperty("id").GetString());
+        Assert.StartsWith("2024-01-16T09:00:00", page.GetProperty("nodes")[0].GetProperty("created").GetString());
+
+        var next = await trino.ExecuteAsync(
+            $$"""{ plainOrders(first: 5, after: "{{page.GetProperty("pageInfo").GetProperty("endCursor").GetString()}}", where: { created: { gte: "2024-01-16T09:00:00Z" } }, order: [{ created: ASC }]) { nodes { id } } }""");
+
+        Assert.Equal(["o-4", "o-5"], Ids(next.GetProperty("plainOrders").GetProperty("nodes")));
+        Assert.DoesNotContain(trino.Runner.Statements.TakeLast(2), sql => sql.Contains("UTC'"));
+    }
 
     [Fact]
     public async Task Complex_values_are_mapped()

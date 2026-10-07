@@ -1,0 +1,62 @@
+# GQL-05. Курсорна пагінація (Relay connections)
+
+| | |
+| --- | --- |
+| Область | GraphQL |
+| Стан | реалізовано |
+| Хто керує | клієнт — у GraphQL-запиті |
+
+## Призначення
+
+`OFFSET` змушує Athena прочитати й відкинути всі пропущені рядки. Курсорна пагінація замість
+цього додає умову «після останнього рядка попередньої сторінки» (keyset), тому сторінка 1000
+коштує стільки ж, скільки перша.
+
+## Використання
+
+```csharp
+[UsePaging(IncludeTotalCount = true, AllowBackwardPagination = false)]
+[UseFiltering]
+[UseSorting]
+public Task<Connection<Event>> GetEvents(IResolverContext context, CancellationToken cancellationToken)
+    => context.AthenaQuery<Event>("events").ToConnectionAsync(context, e => e.Id, cancellationToken);
+```
+
+Другий аргумент — унікальна колонка. Вона дописується в кінець сортування, щоб порядок рядків був
+однозначним.
+
+```graphql
+{
+  events(first: 2, after: "WyJjbGljayIsImUtMiJd", order: [{ kind: DESC }]) {
+    edges { cursor node { id } }
+    pageInfo { hasNextPage endCursor }
+    totalCount
+  }
+}
+```
+
+```sql
+SELECT "id", "kind" FROM "events"
+WHERE (("kind" < 'click' OR "kind" IS NULL) OR ("kind" = 'click' AND "id" > 'e-2'))
+ORDER BY "kind" DESC, "id" ASC LIMIT 3
+```
+
+## Особливості й обмеження
+
+- Курсор — це base64 від JSON-масиву значень колонок сортування останнього рядка. Клієнт має
+  вважати його непрозорим; значення з курсора екрануються так само, як значення фільтра.
+- Колонки сортування додаються в `SELECT`, навіть якщо клієнт їх не запитував.
+- `NULL` у колонках сортування враховується: Athena ставить такі рядки останніми в обох напрямках.
+- Підтримується лише рух уперед (`first` / `after`); `last` / `before` вимкніть через
+  `AllowBackwardPagination = false`. `hasPreviousPage` дорівнює `true`, коли передано `after`.
+- `totalCount` рахується без умови курсора і лише тоді, коли його запитано.
+- Для агрегацій ([AGG-01](AGG-01-aggregations.md)) курсорна пагінація не підтримується — використовуйте offset.
+- Некоректний курсор повертає помилку `ATHENA_INVALID_CURSOR`.
+
+## Пов'язані пункти
+
+- [AGG-01](AGG-01-aggregations.md) — Агрегації
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

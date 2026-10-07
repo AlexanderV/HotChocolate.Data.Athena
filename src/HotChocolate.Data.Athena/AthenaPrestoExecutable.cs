@@ -35,6 +35,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
     public override object Source => _query;
 
+    internal AthenaOptions Options => _options;
+
     /// <summary>
     /// Skips the first <paramref name="count"/> rows. <c>null</c> keeps the current value.
     /// </summary>
@@ -74,20 +76,20 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         => With(_query.WhereIn(AthenaEntityMap.For<T>().GetColumn(property), values.Cast<object?>().ToArray()));
 
     /// <summary>
-    /// Reads an Iceberg table as it was at <paramref name="timestamp"/>.
+    /// Reads an Iceberg table as it was at <paramref name="timestamp"/>. Replaces <see cref="AsOfVersion"/>.
     /// </summary>
     public AthenaPrestoExecutable<T> AsOf(DateTimeOffset timestamp)
         => With(_query with
         {
-            TableSuffix = "FOR TIMESTAMP AS OF TIMESTAMP "
+            TimeTravel = "FOR TIMESTAMP AS OF TIMESTAMP "
                 + $"'{timestamp.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)} UTC'"
         });
 
     /// <summary>
-    /// Reads the snapshot <paramref name="snapshotId"/> of an Iceberg table.
+    /// Reads the snapshot <paramref name="snapshotId"/> of an Iceberg table. Replaces <see cref="AsOf"/>.
     /// </summary>
     public AthenaPrestoExecutable<T> AsOfVersion(long snapshotId)
-        => With(_query with { TableSuffix = $"FOR VERSION AS OF {snapshotId.ToString(CultureInfo.InvariantCulture)}" });
+        => With(_query with { TimeTravel = $"FOR VERSION AS OF {snapshotId.ToString(CultureInfo.InvariantCulture)}" });
 
     /// <summary>
     /// Reads a random sample of about <paramref name="percent"/> percent of the table.
@@ -103,7 +105,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
         return With(_query with
         {
-            TableSuffix = $"TABLESAMPLE {keyword} ({percent.ToString("R", CultureInfo.InvariantCulture)})"
+            Sample = $"TABLESAMPLE {keyword} ({percent.ToString("R", CultureInfo.InvariantCulture)})"
         });
     }
 
@@ -111,6 +113,15 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// Runs the query in <paramref name="workGroup"/> instead of the configured workgroup.
     /// </summary>
     public AthenaPrestoExecutable<T> WithWorkGroup(string workGroup) => With(_query with { WorkGroup = workGroup });
+
+    /// <summary>
+    /// Limits the time the query may take altogether: waiting, retries, running and reading the result.
+    /// The shorter of it and <see cref="AthenaOptions.TotalTimeout"/> applies.
+    /// </summary>
+    public AthenaPrestoExecutable<T> WithTimeout(TimeSpan timeout)
+        => timeout > TimeSpan.Zero
+            ? With(_query with { Timeout = timeout })
+            : throw new ArgumentOutOfRangeException(nameof(timeout), "The timeout has to be positive.");
 
     /// <summary>Selects <paramref name="column"/> in addition to the columns the selection set asks for.</summary>
     internal AthenaPrestoExecutable<T> Include(AthenaColumn column)
@@ -154,6 +165,32 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         }
     }
 
+    // DISTINCT compares the selected columns: what is selected has to be exactly what the client asked for.
+    private static void EnsureDistinct(AthenaQueryDefinition query)
+    {
+        if (!query.IsDistinct)
+        {
+            return;
+        }
+
+        if (query.UndeclaredField is { } field)
+        {
+            throw InvalidDistinct(
+                $"With `distinct` the field `{field}` cannot be selected: it is computed on the server and the "
+                + "columns it reads are not declared, so the rows cannot be compared by the selected fields.");
+        }
+
+        if (query.OrderBy.FirstOrDefault(o => !query.Columns.Contains(o.Column.SelectSql)) is { } item)
+        {
+            throw InvalidDistinct(
+                $"With `distinct` the rows can only be sorted by selected fields: select `{item.Column.Property.Name}` "
+                + "or remove it from `order`.");
+        }
+    }
+
+    private static GraphQLException InvalidDistinct(string message)
+        => new(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.InvalidDistinct).Build());
+
     public override async ValueTask<List<T>> ToListAsync(CancellationToken cancellationToken = default)
     {
         var query = Limit(_query.Take ?? _options.DefaultLimit);
@@ -184,6 +221,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     internal Task<AthenaResultSet> ToResultSetAsync(CancellationToken cancellationToken)
     {
         EnsurePartitionFilter();
+        EnsureDistinct(_query);
 
         return RunAsync(Limit(_query.Take ?? _options.DefaultLimit).ToSql(), cancellationToken);
     }
@@ -293,10 +331,12 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         bool includeTotalCount = false,
         CancellationToken cancellationToken = default)
     {
-        if (_query.IsAggregate || _query.IsDistinct)
+        if (_query.IsAggregate)
         {
-            throw new NotSupportedException("Cursor pagination is not supported for aggregated or distinct queries.");
+            throw new NotSupportedException("Cursor pagination is not supported for aggregated queries.");
         }
+
+        EnsureDistinct(_query);
 
         var backward = last is not null || before is not null;
 
@@ -308,13 +348,19 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 .Build());
         }
 
-        var keyColumn = AthenaEntityMap.For<T>().GetColumn(key);
         var size = Math.Min(Take(backward ? last : first)._query.Take ?? _options.DefaultLimit, _options.MaxLimit);
         var cursor = backward ? before : after;
 
-        var orderBy = _query.OrderBy.Any(o => o.Column == keyColumn)
-            ? _query.OrderBy
-            : [.. _query.OrderBy, new AthenaSortItem(keyColumn, Descending: false)];
+        // Distinct rows are identified by all their columns; the key would make every row unique again.
+        var keyColumns = _query.IsDistinct ? GetDistinctKey() : [AthenaEntityMap.For<T>().GetColumn(key)];
+
+        IReadOnlyList<AthenaSortItem> orderBy =
+        [
+            .. _query.OrderBy,
+            .. keyColumns
+                .Where(column => _query.OrderBy.All(o => o.Column != column))
+                .Select(column => new AthenaSortItem(column, Descending: false))
+        ];
 
         // A signed cursor is only valid for the sort order and the filter it was created for.
         var signingKey = _options.CursorSigningKey;
@@ -366,13 +412,40 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         return new Connection<T>(edges, pageInfo, countTask.Result);
     }
 
+    private AthenaColumn[] GetDistinctKey()
+    {
+        var selected = AthenaEntityMap.For<T>().Columns.Where(c => _query.Columns.Contains(c.SelectSql)).ToArray();
+
+        if (selected.FirstOrDefault(c => c.Kind != AthenaColumnKind.Scalar) is { } complex)
+        {
+            throw InvalidDistinct(
+                $"Pages of distinct rows are ordered by all selected fields, and `{complex.Property.Name}` "
+                + "is an array, an object or a binary value that cannot be part of a cursor.");
+        }
+
+        return selected;
+    }
+
     public override async ValueTask<int> CountAsync(CancellationToken cancellationToken = default)
     {
         EnsurePartitionFilter();
+        EnsureDistinct(_query);
 
         var result = await RunAsync(_query.ToCountSql(), cancellationToken);
+        var count = long.Parse(result.Rows[0][0]!, CultureInfo.InvariantCulture);
 
-        return int.Parse(result.Rows[0][0]!, CultureInfo.InvariantCulture);
+        if (count > int.MaxValue)
+        {
+            // Hot Chocolate declares counts and totalCount as Int.
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage(
+                    $"The query has more rows than `totalCount` can hold ({int.MaxValue}). "
+                    + "Narrow the filter or read the count through an aggregation, which returns a Long.")
+                .SetCode(AthenaErrorCodes.ValueOutOfRange)
+                .Build());
+        }
+
+        return (int)count;
     }
 
     /// <summary>
@@ -387,7 +460,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             ? PrestoSqlAntlrProcessor.ValidateAndParameterize(rawSql)
             : PrestoSqlAntlrProcessor.ValidateAndOptimize(rawSql);
 
-        return statement with { WorkGroup = _query.WorkGroup };
+        return statement with { WorkGroup = _query.WorkGroup, Timeout = _query.Timeout };
     }
 
     private AthenaQueryDefinition Limit(int take)
@@ -396,8 +469,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     private async Task<List<T>> ExecuteAsync(AthenaQueryDefinition query, CancellationToken cancellationToken)
     {
         EnsurePartitionFilter();
+        EnsureDistinct(query);
 
-        return AthenaRowMapper.Map<T>(await RunAsync(query.ToSql(), cancellationToken));
+        return AthenaRowMapper.Map<T>(await RunAsync(query.ToSql(), cancellationToken), _options);
     }
 
     private async Task<AthenaResultSet> RunAsync(string rawSql, CancellationToken cancellationToken)

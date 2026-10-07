@@ -165,6 +165,178 @@ public class AthenaQueryRunnerResilienceTests
         Assert.Null(_starts[0].ResultReuseConfiguration);
     }
 
+    // ---- BUG-12: one deadline for the queue, the restarts and the run
+
+    [Fact]
+    public async Task The_total_timeout_covers_restarts()
+    {
+        _options.MaxRetries = 1000;
+        _options.TotalTimeout = TimeSpan.FromMilliseconds(150);
+        SetStarts(Started("q-1"));
+        SetStates(Status(QueryExecutionState.FAILED, retryable: true));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+
+        Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
+        Assert.Contains("waiting and retries included", exception.Errors[0].Message);
+        Assert.InRange(_starts.Count, 1, 999);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), watch.Elapsed.ToString());
+    }
+
+    [Fact]
+    public async Task The_total_timeout_stops_the_running_query()
+    {
+        _options.TotalTimeout = TimeSpan.FromMilliseconds(80);
+        SetStarts(Started("q-1"));
+        SetStates(Status(QueryExecutionState.RUNNING));
+
+        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+
+        Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
+        await _athena.Received(1).StopQueryExecutionAsync(
+            Arg.Is<StopQueryExecutionRequest>(r => r.QueryExecutionId == "q-1"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task The_total_timeout_covers_the_wait_for_a_free_slot()
+    {
+        _options.MaxConcurrentQueries = 1;
+        SetStarts(Started("q-1"));
+        SetStates(Status(QueryExecutionState.RUNNING));
+
+        var runner = CreateRunner();
+        using var first = new CancellationTokenSource();
+        var running = runner.ExecuteAsync("SELECT 1", first.Token);
+
+        var exception = await Assert.ThrowsAsync<GraphQLException>(
+            () => runner.ExecuteAsync(new AthenaStatement("SELECT 2", []) { Timeout = TimeSpan.FromMilliseconds(60) }));
+
+        Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
+        Assert.Single(_starts);
+
+        first.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+    }
+
+    [Theory]
+    [InlineData(60_000, 60)]
+    [InlineData(60, 60_000)]
+    public async Task The_shorter_of_the_gateway_and_the_statement_timeout_applies(int gateway, int statement)
+    {
+        _options.TotalTimeout = TimeSpan.FromMilliseconds(gateway);
+        SetStarts(Started("q-1"));
+        SetStates(Status(QueryExecutionState.RUNNING));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var exception = await Assert.ThrowsAsync<GraphQLException>(
+            () => CreateRunner().ExecuteAsync(new AthenaStatement("SELECT 1", []) { Timeout = TimeSpan.FromMilliseconds(statement) }));
+
+        Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), watch.Elapsed.ToString());
+    }
+
+    [Fact]
+    public async Task A_cancelled_caller_is_not_reported_as_a_timeout()
+    {
+        _options.TotalTimeout = TimeSpan.FromMinutes(1);
+        SetStarts(Started("q-1"));
+        SetStates(Status(QueryExecutionState.RUNNING));
+
+        using var caller = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateRunner().ExecuteAsync("SELECT 1", caller.Token));
+    }
+
+    // ---- BUG-27: a synchronous dispose stops the running queries too
+
+    [Fact]
+    public async Task Dispose_stops_the_running_queries()
+    {
+        SetStarts(Started("q-1"));
+        SetStates(Status(QueryExecutionState.RUNNING));
+
+        var runner = CreateRunner();
+        using var caller = new CancellationTokenSource();
+        var running = runner.ExecuteAsync("SELECT 1", caller.Token);
+
+        await WaitUntilAsync(() => _athena.ReceivedCalls().Any(c => c.GetMethodInfo().Name == nameof(IAmazonAthena.GetQueryExecutionAsync)));
+
+        runner.Dispose();
+
+        await _athena.Received().StopQueryExecutionAsync(
+            Arg.Is<StopQueryExecutionRequest>(r => r.QueryExecutionId == "q-1"),
+            Arg.Any<CancellationToken>());
+
+        caller.Cancel();
+        await Assert.ThrowsAnyAsync<Exception>(() => running);
+    }
+
+    // ---- BUG-29: the queue never holds more than its limit
+
+    [Fact]
+    public async Task The_queue_limit_holds_under_a_burst()
+    {
+        _options.MaxConcurrentQueries = 1;
+        _options.MaxQueuedQueries = 2;
+        SetStarts(Started("q-1"));
+        SetStates(Status(QueryExecutionState.RUNNING));
+
+        for (var round = 0; round < 20; round++)
+        {
+            var runner = CreateRunner();
+            using var caller = new CancellationTokenSource();
+            var blocker = runner.ExecuteAsync("SELECT 0", caller.Token);
+
+            await WaitUntilAsync(() => _starts.Count > 0);
+
+            using var start = new ManualResetEventSlim();
+            var burst = Enumerable.Range(0, 64)
+                .Select(_ => Task.Run(async () =>
+                {
+                    start.Wait();
+
+                    try
+                    {
+                        await runner.ExecuteAsync("SELECT 1", caller.Token);
+                        return false;
+                    }
+                    catch (GraphQLException)
+                    {
+                        // Rejected at once: the queue was full.
+                        return false;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // It was waiting in the queue until the test ended.
+                        return true;
+                    }
+                }))
+                .ToArray();
+
+            start.Set();
+            await Task.Delay(50);
+            caller.Cancel();
+
+            var queued = (await Task.WhenAll(burst)).Count(waited => waited);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => blocker);
+
+            Assert.InRange(queued, 0, 2);
+            _starts.Clear();
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 500 && !condition(); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(condition());
+    }
+
     private AthenaQueryRunner CreateRunner() => new(_athena, Options.Create(_options), _logger);
 
     private static Task<StartQueryExecutionResponse> Throttled()

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -12,16 +13,65 @@ public static class AthenaRowMapper
     private static readonly HashSet<Type> s_supported =
     [
         typeof(string), typeof(bool), typeof(byte), typeof(short), typeof(int), typeof(long),
-        typeof(float), typeof(double), typeof(decimal), typeof(Guid),
+        typeof(float), typeof(double), typeof(decimal), typeof(AthenaDecimal), typeof(Guid),
         typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly), typeof(TimeOnly)
     ];
 
-    private static readonly JsonSerializerOptions s_jsonOptions = new()
+    // One set of converters per way of handling NaN and Infinity.
+    private static readonly JsonSerializerOptions[] s_jsonOptions =
+        Enum.GetValues<AthenaNonFiniteHandling>().Select(CreateJsonOptions).ToArray();
+
+    private static JsonSerializerOptions CreateJsonOptions(AthenaNonFiniteHandling nonFinite)
+        => new()
+        {
+            PropertyNameCaseInsensitive = true,
+            NumberHandling = JsonNumberHandling.AllowReadingFromString,
+            TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+            {
+                Modifiers = { UseColumnNames }
+            },
+            Converters =
+            {
+                new EnumConverterFactory(),
+                new TextConverter<DateTime>(),
+                new TextConverter<DateTimeOffset>(),
+                new TextConverter<DateOnly>(),
+                new TextConverter<TimeOnly>(),
+                new TextConverter<byte[]>(),
+                new DecimalConverter(),
+                new FloatConverter<double>(nonFinite),
+                new FloatConverter<float>(nonFinite),
+                new NullableFloatConverter<double>(nonFinite),
+                new NullableFloatConverter<float>(nonFinite)
+            }
+        };
+
+    // The fields of a row are found by the names its class maps them to, like the columns of a table.
+    private static void UseColumnNames(System.Text.Json.Serialization.Metadata.JsonTypeInfo typeInfo)
     {
-        PropertyNameCaseInsensitive = true,
-        NumberHandling = JsonNumberHandling.AllowReadingFromString,
-        Converters = { new JsonStringEnumConverter() }
-    };
+        if (typeInfo.Kind != System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object)
+        {
+            return;
+        }
+
+        var map = AthenaEntityMap.For(typeInfo.Type);
+
+        for (var i = typeInfo.Properties.Count - 1; i >= 0; i--)
+        {
+            var property = typeInfo.Properties[i];
+            var member = property.AttributeProvider as System.Reflection.MemberInfo;
+
+            if (map.FindByMember(member) is { } column)
+            {
+                property.Name = column.Name;
+            }
+            else if (member is not null
+                && (member.IsDefined(typeof(AthenaIgnoreAttribute), false) || member.IsDefined(typeof(AthenaRelationAttribute), false)))
+            {
+                typeInfo.Properties.RemoveAt(i);
+            }
+        }
+    }
 
     public static AthenaColumnKind GetKind(Type type)
     {
@@ -35,11 +85,18 @@ public static class AthenaRowMapper
         return type == typeof(byte[]) ? AthenaColumnKind.Binary : AthenaColumnKind.Json;
     }
 
-    public static List<T> Map<T>(AthenaResultSet resultSet) where T : class, new()
+    /// <summary>
+    /// Creates an entity per row. <paramref name="options"/> say what happens to <c>NULL</c> in a property
+    /// that does not accept it and to values that cannot be converted.
+    /// </summary>
+    public static List<T> Map<T>(AthenaResultSet resultSet, AthenaOptions? options = null) where T : class, new()
     {
         var map = AthenaEntityMap.For<T>();
         var columns = resultSet.Columns.Select(map.FindByColumn).ToArray();
         var list = new List<T>(resultSet.Rows.Count);
+        var nullHandling = options?.NullHandling ?? AthenaNullHandling.Error;
+        var invalidValueHandling = options?.InvalidValueHandling ?? AthenaInvalidValueHandling.Error;
+        var nonFiniteHandling = options?.NonFiniteNumberHandling ?? AthenaNonFiniteHandling.Error;
 
         foreach (var row in resultSet.Rows)
         {
@@ -47,9 +104,60 @@ public static class AthenaRowMapper
 
             for (var i = 0; i < row.Count && i < columns.Length; i++)
             {
-                if (columns[i] is { } column && row[i] is { } rawValue)
+                if (columns[i] is not { } column)
                 {
-                    column.Property.SetValue(item, ConvertValue(rawValue, column));
+                    continue;
+                }
+
+                object? value = null;
+
+                if (row[i] is { } rawValue)
+                {
+                    var nonFinite = column.NonFiniteNumberHandling ?? nonFiniteHandling;
+
+                    try
+                    {
+                        value = Convert(rawValue, column, nonFinite);
+                    }
+                    catch (NonFiniteException ex) when (nonFinite == AthenaNonFiniteHandling.Error)
+                    {
+                        throw InvalidValue(column.Name, column.Property.PropertyType, ex, list.Count + 1);
+                    }
+                    catch (Exception ex) when (IsConversionError(ex))
+                    {
+                        if ((column.InvalidValueHandling ?? invalidValueHandling) == AthenaInvalidValueHandling.Error)
+                        {
+                            throw InvalidValue(column.Name, column.Property.PropertyType, ex, list.Count + 1);
+                        }
+
+                        AthenaDiagnostics.ValuesReplaced.Add(1);
+                    }
+
+                    if (IsNonFinite(value) && nonFinite != AthenaNonFiniteHandling.Keep)
+                    {
+                        if (nonFinite == AthenaNonFiniteHandling.Error)
+                        {
+                            throw InvalidValue(column.Name, column.Property.PropertyType, new NonFiniteException(), list.Count + 1);
+                        }
+
+                        value = null;
+                        AthenaDiagnostics.ValuesReplaced.Add(1);
+                    }
+                }
+
+                if (value is not null)
+                {
+                    column.Property.SetValue(item, value);
+                }
+                else if (!column.IsNullable)
+                {
+                    if ((column.NullHandling ?? nullHandling) == AthenaNullHandling.Error)
+                    {
+                        throw NullValue(column, list.Count + 1);
+                    }
+
+                    // The property keeps the value it got in the constructor.
+                    AthenaDiagnostics.ValuesReplaced.Add(1);
                 }
             }
 
@@ -59,13 +167,79 @@ public static class AthenaRowMapper
         return list;
     }
 
+    /// <summary>
+    /// Converts <paramref name="rawValue"/> to the type of the property of <paramref name="column"/>.
+    /// </summary>
+    /// <exception cref="GraphQLException">The value cannot be converted.</exception>
     public static object? ConvertValue(string rawValue, AthenaColumn column)
+    {
+        try
+        {
+            return Convert(rawValue, column, AthenaNonFiniteHandling.Keep);
+        }
+        catch (Exception ex) when (IsConversionError(ex))
+        {
+            throw InvalidValue(column.Name, column.Property.PropertyType, ex);
+        }
+    }
+
+    private static object? Convert(string rawValue, AthenaColumn column, AthenaNonFiniteHandling nonFinite)
         => column.Kind switch
         {
-            AthenaColumnKind.Json => JsonSerializer.Deserialize(rawValue, column.Property.PropertyType, s_jsonOptions),
-            AthenaColumnKind.Binary => Convert.FromHexString(rawValue.Replace(" ", string.Empty)),
+            AthenaColumnKind.Json => JsonSerializer.Deserialize(rawValue, column.Property.PropertyType, s_jsonOptions[(int)nonFinite]),
+            AthenaColumnKind.Binary => ParseBinary(rawValue),
             _ => ConvertValue(rawValue, column.Property.PropertyType)
         };
+
+    internal static bool IsNonFinite(object? value)
+        => value is double d && !double.IsFinite(d) || value is float f && !float.IsFinite(f);
+
+    internal static bool IsConversionError(Exception exception)
+        => exception is FormatException or OverflowException or ArgumentException or InvalidCastException or JsonException;
+
+    /// <summary>
+    /// The error for a value that cannot be read into its property. The value itself is not part of the
+    /// message: it may be personal data.
+    /// </summary>
+    internal static GraphQLException InvalidValue(string name, Type type, Exception exception, int? row = null)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+
+        var where = row is null ? string.Empty : $" in row {row}";
+        var overflow = exception as OverflowException ?? exception.InnerException as OverflowException;
+
+        // Only the path is taken from the exception, its message may quote the value.
+        var path = exception is JsonException { Path: { Length: > 1 } jsonPath } ? $" at `{jsonPath}`" : string.Empty;
+
+        var message = exception is NonFiniteException
+            ? $"The value of `{name}`{where}{path} is NaN or Infinity, which the GraphQL type Float cannot carry. "
+                + $"Filter such rows out or allow {nameof(AthenaNonFiniteHandling)}.{nameof(AthenaNonFiniteHandling.UseNull)}."
+            : overflow is null
+                ? $"The value of `{name}`{where}{path} cannot be read as {type.Name}."
+                : $"The value of `{name}`{where}{path} does not fit into {type.Name}.";
+
+        if (overflow is not null && type == typeof(decimal))
+        {
+            message += $" Declare the property as {nameof(AthenaDecimal)} to read decimals of more than 28 digits.";
+        }
+
+        return new GraphQLException(
+            ErrorBuilder.New()
+                .SetMessage(message)
+                .SetCode(overflow is null ? AthenaErrorCodes.InvalidValue : AthenaErrorCodes.ValueOutOfRange)
+                .SetException(exception)
+                .Build());
+    }
+
+    private static GraphQLException NullValue(AthenaColumn column, int row)
+        => new(
+            ErrorBuilder.New()
+                .SetMessage(
+                    $"The column `{column.Name}` is NULL in row {row}, but the property "
+                    + $"`{column.Property.DeclaringType?.Name}.{column.Property.Name}` does not accept null. "
+                    + $"Declare the property as nullable or allow {nameof(AthenaNullHandling)}.{nameof(AthenaNullHandling.UseDefault)}.")
+                .SetCode(AthenaErrorCodes.NullValue)
+                .Build());
 
     public static object ConvertValue(string rawValue, Type type)
     {
@@ -79,12 +253,17 @@ public static class AthenaRowMapper
 
         if (type.IsEnum)
         {
-            return Enum.Parse(type, rawValue, ignoreCase: true);
+            return AthenaEnumMap.For(type).Parse(rawValue);
         }
 
         if (type == typeof(Guid))
         {
             return Guid.Parse(rawValue);
+        }
+
+        if (type == typeof(AthenaDecimal))
+        {
+            return AthenaDecimal.Parse(rawValue);
         }
 
         if (type == typeof(DateTimeOffset))
@@ -107,21 +286,170 @@ public static class AthenaRowMapper
             return TimeOnly.Parse(rawValue, culture);
         }
 
-        return Convert.ChangeType(rawValue, type, culture);
-    }
-
-    // Athena prints "2024-01-15 10:30:00.000" for timestamp and
-    // "2024-01-15 10:30:00.000 UTC" for timestamp with time zone.
-    private static DateTimeOffset ParseTimestamp(string rawValue)
-    {
-        if (rawValue.EndsWith(" UTC", StringComparison.Ordinal))
+        if (type == typeof(byte[]))
         {
-            rawValue = rawValue[..^4];
+            return ParseBinary(rawValue);
         }
 
-        return DateTimeOffset.Parse(
-            rawValue,
+        return System.Convert.ChangeType(rawValue, type, culture);
+    }
+
+    // Athena prints space separated hex bytes, to_hex() prints them without spaces.
+    private static byte[] ParseBinary(string rawValue) => System.Convert.FromHexString(rawValue.Replace(" ", string.Empty));
+
+    // Athena prints "2024-01-15 10:30:00.000" for timestamp; timestamp with time zone has the zone
+    // after it: "... UTC", "... +02:00" or "... Europe/Kyiv". Values without a zone are taken as UTC.
+    private static DateTimeOffset ParseTimestamp(string rawValue)
+    {
+        var zoneStart = rawValue.IndexOf(' ', rawValue.IndexOf(' ') + 1);
+        var zone = zoneStart < 0 ? null : rawValue[(zoneStart + 1)..];
+        var local = DateTime.Parse(
+            zoneStart < 0 ? rawValue : rawValue[..zoneStart],
             CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+            DateTimeStyles.None);
+
+        return new DateTimeOffset(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), GetOffset(zone, local));
+    }
+
+    private static TimeSpan GetOffset(string? zone, DateTime local)
+    {
+        if (zone is null or "UTC" or "Z")
+        {
+            return TimeSpan.Zero;
+        }
+
+        if (zone[0] is '+' or '-')
+        {
+            return TimeSpan.Parse(zone.TrimStart('+'), CultureInfo.InvariantCulture);
+        }
+
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(zone).GetUtcOffset(local);
+        }
+        catch (TimeZoneNotFoundException ex)
+        {
+            throw new FormatException($"The time zone `{zone}` of an Athena timestamp is not known to this system.", ex);
+        }
+    }
+
+    /// <summary>
+    /// Reads enums inside of complex values the way plain columns are read.
+    /// </summary>
+    private sealed class EnumConverterFactory : JsonConverterFactory
+    {
+        public override bool CanConvert(Type typeToConvert) => typeToConvert.IsEnum;
+
+        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options)
+            => (JsonConverter)Activator.CreateInstance(typeof(EnumConverter<>).MakeGenericType(typeToConvert))!;
+    }
+
+    private sealed class EnumConverter<T> : JsonConverter<T> where T : struct, Enum
+    {
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => (T)AthenaEnumMap.For(typeof(T)).Parse(
+                reader.TokenType == JsonTokenType.String
+                    ? reader.GetString()!
+                    : System.Text.Encoding.UTF8.GetString(reader.HasValueSequence ? reader.ValueSequence.ToArray() : reader.ValueSpan));
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+        {
+            if (AthenaEnumMap.For(typeof(T)).ToStored(value) is string text)
+            {
+                writer.WriteStringValue(text);
+            }
+            else
+            {
+                writer.WriteNumberValue(System.Convert.ToInt64(value, CultureInfo.InvariantCulture));
+            }
+        }
+    }
+
+    /// <summary>A number inside of a complex value is NaN or Infinity and the settings do not accept it.</summary>
+    internal sealed class NonFiniteException() : JsonException("The number is not finite.");
+
+    // CAST(... AS JSON) prints NaN and Infinity as strings.
+    private static T ReadFloat<T>(ref Utf8JsonReader reader) where T : struct, System.Numerics.IFloatingPointIeee754<T>
+        => T.Parse(
+            reader.TokenType == JsonTokenType.String
+                ? reader.GetString()!
+                : System.Text.Encoding.UTF8.GetString(reader.HasValueSequence ? reader.ValueSequence.ToArray() : reader.ValueSpan),
+            NumberStyles.Float,
+            CultureInfo.InvariantCulture);
+
+    private sealed class FloatConverter<T>(AthenaNonFiniteHandling nonFinite) : JsonConverter<T>
+        where T : struct, System.Numerics.IFloatingPointIeee754<T>
+    {
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            var value = ReadFloat<T>(ref reader);
+
+            // A value that cannot be null has nothing to be replaced with.
+            return T.IsFinite(value) || nonFinite == AthenaNonFiniteHandling.Keep ? value : throw new NonFiniteException();
+        }
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+            => writer.WriteRawValue(value.ToString(null, CultureInfo.InvariantCulture));
+    }
+
+    private sealed class NullableFloatConverter<T>(AthenaNonFiniteHandling nonFinite) : JsonConverter<T?>
+        where T : struct, System.Numerics.IFloatingPointIeee754<T>
+    {
+        public override T? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            var value = ReadFloat<T>(ref reader);
+
+            if (T.IsFinite(value) || nonFinite == AthenaNonFiniteHandling.Keep)
+            {
+                return value;
+            }
+
+            if (nonFinite == AthenaNonFiniteHandling.Error)
+            {
+                throw new NonFiniteException();
+            }
+
+            AthenaDiagnostics.ValuesReplaced.Add(1);
+            return null;
+        }
+
+        public override void Write(Utf8JsonWriter writer, T? value, JsonSerializerOptions options)
+        {
+            if (value is { } number)
+            {
+                writer.WriteRawValue(number.ToString(null, CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                writer.WriteNullValue();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads a JSON number with all its digits.
+    /// </summary>
+    private sealed class DecimalConverter : JsonConverter<AthenaDecimal>
+    {
+        public override AthenaDecimal Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => AthenaDecimal.Parse(
+                reader.TokenType == JsonTokenType.String
+                    ? reader.GetString()!
+                    : System.Text.Encoding.UTF8.GetString(reader.HasValueSequence ? reader.ValueSequence.ToArray() : reader.ValueSpan));
+
+        public override void Write(Utf8JsonWriter writer, AthenaDecimal value, JsonSerializerOptions options)
+            => writer.WriteRawValue(value.ToString());
+    }
+
+    /// <summary>
+    /// Reads the values that <c>CAST(... AS JSON)</c> prints as text the same way as the values of plain columns.
+    /// </summary>
+    private sealed class TextConverter<T> : JsonConverter<T>
+    {
+        public override T? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            => reader.GetString() is { } text ? (T)ConvertValue(text, typeof(T)) : default;
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+            => writer.WriteStringValue(System.Convert.ToString(value, CultureInfo.InvariantCulture));
     }
 }

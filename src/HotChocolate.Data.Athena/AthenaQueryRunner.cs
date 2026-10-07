@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Amazon.Athena;
 using Amazon.Athena.Model;
+using HotChocolate.Data.Athena.Antlr;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -35,11 +36,35 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IDisposable, IAsyncD
     {
         using var activity = AthenaDiagnostics.ActivitySource.StartActivity("athena.query", ActivityKind.Client);
         activity?.SetTag("db.system", "athena");
-        activity?.SetTag("db.statement", statement.Sql);
+
+        if (activity is not null)
+        {
+            activity.SetTag("db.statement", Describe(statement));
+        }
 
         var started = Stopwatch.GetTimestamp();
 
-        await EnterQueueAsync(cancellationToken);
+        // One deadline for everything that follows: the queue, throttled calls, restarts and the result pages.
+        var totalTimeout = Shorter(_options.TotalTimeout, statement.Timeout);
+        using var deadline = totalTimeout is null ? null : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var caller = cancellationToken;
+
+        if (deadline is not null)
+        {
+            deadline.CancelAfter(totalTimeout!.Value);
+            cancellationToken = deadline.Token;
+        }
+
+        try
+        {
+            await EnterQueueAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (IsDeadline(deadline, caller))
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, "timeout");
+            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "failed"));
+            throw TotalTimeout(totalTimeout!.Value);
+        }
 
         try
         {
@@ -56,6 +81,13 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IDisposable, IAsyncD
             AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "succeeded"));
             return result;
         }
+        catch (OperationCanceledException) when (IsDeadline(deadline, caller))
+        {
+            // The running query was stopped where the cancellation was observed.
+            activity?.SetStatus(ActivityStatusCode.Error, "timeout");
+            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "failed"));
+            throw TotalTimeout(totalTimeout!.Value);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
@@ -69,7 +101,41 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IDisposable, IAsyncD
         }
     }
 
-    public void Dispose() => _concurrency.Dispose();
+    private static TimeSpan? Shorter(TimeSpan? first, TimeSpan? second)
+        => first is null ? second : second is null || first <= second ? first : second;
+
+    // The deadline has passed and the caller has not cancelled on its own.
+    private static bool IsDeadline(CancellationTokenSource? deadline, CancellationToken caller)
+        => deadline is { IsCancellationRequested: true } && !caller.IsCancellationRequested;
+
+    private GraphQLException TotalTimeout(TimeSpan timeout)
+    {
+        _logger.LogWarning("An Athena statement did not complete within {Timeout} altogether", timeout);
+
+        return new GraphQLException(ErrorBuilder.New()
+            .SetMessage($"The Athena query did not complete within {timeout}, waiting and retries included.")
+            .SetCode(AthenaErrorCodes.QueryTimeout)
+            .Build());
+    }
+
+    /// <summary>
+    /// Stops the queries that are still running, like <see cref="DisposeAsync"/>: a container that is disposed
+    /// synchronously must not leave paid queries behind either. Waits for the stop calls for a few seconds at most.
+    /// </summary>
+    public void Dispose()
+    {
+        try
+        {
+            // The stop calls do not capture a context, so waiting for them here cannot deadlock.
+            Task.Run(() => Task.WhenAll(_running.Keys.Select(StopAsync))).Wait(TimeSpan.FromSeconds(5));
+        }
+        catch (AggregateException)
+        {
+            // Best effort, like every stop.
+        }
+
+        _concurrency.Dispose();
+    }
 
     /// <summary>
     /// Stops the queries that are still running, so that a shutdown does not leave paid queries behind.
@@ -83,14 +149,15 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IDisposable, IAsyncD
     // Waits for a free slot, but neither in an unbounded queue nor forever.
     private async Task EnterQueueAsync(CancellationToken cancellationToken)
     {
-        if (_options.MaxQueuedQueries is { } maxQueued
-            && _concurrency.CurrentCount == 0
-            && Volatile.Read(ref _waiting) >= maxQueued)
+        // Taking the place and checking the limit is one step: callers of a burst cannot all see a free place.
+        var position = Interlocked.Increment(ref _waiting);
+
+        if (_options.MaxQueuedQueries is { } maxQueued && _concurrency.CurrentCount == 0 && position > maxQueued)
         {
+            Interlocked.Decrement(ref _waiting);
             throw Busy($"{maxQueued} queries are already waiting.");
         }
 
-        Interlocked.Increment(ref _waiting);
         AthenaDiagnostics.Waiting.Add(1);
 
         try
@@ -137,12 +204,19 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IDisposable, IAsyncD
         }
     }
 
+    // Filter values may be personal data: logs and traces get the shape of the statement only.
+    private string Describe(AthenaStatement statement)
+        => _options.IncludeValuesInDiagnostics ? statement.Sql : PrestoSqlAntlrProcessor.Redact(statement.Sql);
+
     private async Task<AthenaResultSet> ExecuteOnceAsync(AthenaStatement statement, CancellationToken cancellationToken)
     {
         // The token makes retries of the start call idempotent.
         var request = CreateRequest(statement, Guid.NewGuid().ToString("N"));
 
-        _logger.LogDebug("Starting Athena query: {Sql}", statement.Sql);
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug("Starting Athena query: {Sql}", Describe(statement));
+        }
 
         var startResponse = await InvokeAsync(
             () => _athenaClient.StartQueryExecutionAsync(request, cancellationToken),

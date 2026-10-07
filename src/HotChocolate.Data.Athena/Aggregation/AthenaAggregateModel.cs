@@ -32,15 +32,48 @@ public sealed class AthenaAggregateRow
     {
     }
 
-    internal AthenaAggregateRow(IReadOnlyDictionary<string, string?> values) => _values = values;
+    private readonly AthenaNonFiniteHandling _nonFinite;
+
+    internal AthenaAggregateRow(IReadOnlyDictionary<string, string?> values, AthenaNonFiniteHandling nonFinite = default)
+    {
+        _values = values;
+        _nonFinite = nonFinite;
+    }
 
     /// <summary>
     /// Returns the value of the result column <paramref name="alias"/>, or <c>null</c> when it was not computed.
     /// </summary>
     public object? GetValue(string alias, Type type)
-        => _values.TryGetValue(alias, out var raw) && raw is not null
-            ? AthenaRowMapper.ConvertValue(raw, type)
-            : null;
+    {
+        if (!_values.TryGetValue(alias, out var raw) || raw is null)
+        {
+            return null;
+        }
+
+        object value;
+
+        try
+        {
+            value = AthenaRowMapper.ConvertValue(raw, type);
+        }
+        catch (Exception ex) when (AthenaRowMapper.IsConversionError(ex))
+        {
+            throw AthenaRowMapper.InvalidValue(alias, type, ex);
+        }
+
+        if (!AthenaRowMapper.IsNonFinite(value) || _nonFinite == AthenaNonFiniteHandling.Keep)
+        {
+            return value;
+        }
+
+        if (_nonFinite == AthenaNonFiniteHandling.Error)
+        {
+            throw AthenaRowMapper.InvalidValue(alias, type, new AthenaRowMapper.NonFiniteException());
+        }
+
+        AthenaDiagnostics.ValuesReplaced.Add(1);
+        return null;
+    }
 }
 
 /// <summary>
@@ -86,7 +119,7 @@ public sealed class AthenaAggregateOrder
 internal static class AthenaAggregateSchema
 {
     private static readonly HashSet<Type> s_integers = [typeof(byte), typeof(short), typeof(int), typeof(long)];
-    private static readonly HashSet<Type> s_fractions = [typeof(float), typeof(double), typeof(decimal)];
+    private static readonly HashSet<Type> s_fractions = [typeof(float), typeof(double), typeof(decimal), typeof(AthenaDecimal)];
 
     /// <summary>Only plain values can be grouped and aggregated.</summary>
     public static IEnumerable<AthenaColumn> Columns(Type entityType)
@@ -127,8 +160,8 @@ internal static class AthenaAggregateSchema
             AthenaAggregateFunction.ApproxDistinct => $"approx_distinct({column!.Sql})",
             AthenaAggregateFunction.Sum => $"sum({column!.Sql})",
             AthenaAggregateFunction.Avg => $"avg({column!.Sql})",
-            AthenaAggregateFunction.Min => $"min({column!.Sql})",
-            AthenaAggregateFunction.Max => $"max({column!.Sql})",
+            AthenaAggregateFunction.Min => $"min({column!.ValueSql})",
+            AthenaAggregateFunction.Max => $"max({column!.ValueSql})",
             _ => throw new ArgumentOutOfRangeException(nameof(function))
         };
 
@@ -143,7 +176,10 @@ internal static class AthenaAggregateSchema
         switch (function)
         {
             case AthenaAggregateFunction.Sum:
-                return s_integers.Contains(type) ? typeof(long?) : type == typeof(decimal) ? typeof(decimal?) : typeof(double?);
+                return s_integers.Contains(type) ? typeof(long?)
+                    : type == typeof(decimal) ? typeof(decimal?)
+                    : type == typeof(AthenaDecimal) ? typeof(AthenaDecimal?)
+                    : typeof(double?);
             case AthenaAggregateFunction.Avg:
                 return typeof(double?);
             case AthenaAggregateFunction.Min or AthenaAggregateFunction.Max:

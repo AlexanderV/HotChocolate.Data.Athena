@@ -9,14 +9,24 @@ namespace HotChocolate.Data.Athena.IntegrationTests;
 
 /// <summary>
 /// Starts Trino, the engine behind Athena v3, and fills the <c>memory</c> catalog with test data.
+/// An <c>iceberg</c> catalog on the file system of the container holds a table with two snapshots.
 /// </summary>
 public sealed class TrinoFixture : IAsyncLifetime
 {
     private readonly IContainer _container = new ContainerBuilder("trinodb/trino:435")
         .WithPortBinding(8080, assignRandomHostPort: true)
+        .WithResourceMapping(
+            "connector.name=iceberg\niceberg.catalog.type=TESTING_FILE_METASTORE\nhive.metastore.catalog.dir=file:///tmp/iceberg\n"u8.ToArray(),
+            "/etc/trino/catalog/iceberg.properties")
         .Build();
 
     public TrinoQueryRunner Runner { get; private set; } = null!;
+
+    /// <summary>The snapshot of <c>iceberg.lake.events</c> that has three of its four rows.</summary>
+    public long FirstSnapshot { get; private set; }
+
+    /// <summary>A moment at which <see cref="FirstSnapshot"/> was the current one.</summary>
+    public DateTimeOffset FirstSnapshotTime { get; private set; }
 
     public async Task InitializeAsync()
     {
@@ -45,6 +55,56 @@ public sealed class TrinoFixture : IAsyncLifetime
             """);
 
         await CreateCustomersAsync();
+        await CreateVisitsAsync();
+        await CreateAccountsAsync();
+        await CreateLakeAsync();
+
+        await Runner.ExecuteAsync(
+            "CREATE TABLE memory.default.metrics (id varchar, score double, ratio real, history array(double))");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.metrics VALUES
+            ('m-1', 1.5e0, REAL '2.0', ARRAY[1.5e0]),
+            ('m-2', nan(), CAST(infinity() AS real), ARRAY[nan(), 1e0]),
+            ('m-3', -infinity(), NULL, NULL)
+            """);
+
+        await Runner.ExecuteAsync(
+            "CREATE TABLE memory.default.tickets (id varchar, priority integer, status varchar, labels array(varchar))");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.tickets VALUES
+            ('t-1', 3, 'in-progress', ARRAY['open', 'in-progress']),
+            ('t-2', 1, 'done', ARRAY[]),
+            ('t-3', NULL, NULL, NULL)
+            """);
+
+        // char(n) is padded with spaces and cannot be cast to JSON.
+        await Runner.ExecuteAsync(
+            "CREATE TABLE memory.default.places (id varchar, code char(5), codes array(char(5)), origin row(country char(3), city varchar))");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.places VALUES
+            ('p-1', 'ab', ARRAY['ab', 'xyz'], ROW('UA', 'Kyiv')),
+            ('p-2', 'abcde', ARRAY[], ROW('PL', 'Lodz')),
+            ('p-3', 'ab', NULL, NULL),
+            ('p-4', NULL, NULL, NULL)
+            """);
+
+        // Rows whose fields have no names, and fields named differently from the properties.
+        await Runner.ExecuteAsync(
+            "CREATE TABLE memory.default.shapes (id varchar, point row(double, double), track array(row(double, double)), price row(unit_price decimal(10, 2), currency varchar))");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.shapes VALUES
+            ('s-1', ROW(1.5e0, 7e0), ARRAY[ROW(0e0, 1e0), ROW(2e0, 3e0)], ROW(12.50, 'UAH')),
+            ('s-2', ROW(9e0, 2e0), ARRAY[], ROW(3.00, 'USD')),
+            ('s-3', NULL, NULL, NULL)
+            """);
+
+        // A table and a schema with dots in their names.
+        await Runner.ExecuteAsync("""CREATE SCHEMA memory."dotted.schema" """);
+        await Runner.ExecuteAsync("""CREATE TABLE memory."dotted.schema"."daily.sales" AS SELECT 's-1' AS id, 'acme' AS customer""");
 
         await Runner.ExecuteAsync(
             """
@@ -64,6 +124,74 @@ public sealed class TrinoFixture : IAsyncLifetime
             """
             INSERT INTO memory.default.customers VALUES
             ('acme', 'Acme Corp', 1), ('globex', 'Globex', 2), ('initech', 'Initech', 3)
+            """);
+    }
+
+    // An Iceberg table for time travel: three rows in the first snapshot, four in the second.
+    private async Task CreateLakeAsync()
+    {
+        await Runner.ExecuteAsync("CREATE SCHEMA iceberg.lake");
+        await Runner.ExecuteAsync("CREATE TABLE iceberg.lake.events (id varchar, kind varchar)");
+        await Runner.ExecuteAsync("INSERT INTO iceberg.lake.events VALUES ('e-1', 'view'), ('e-2', 'click'), ('e-3', 'view')");
+
+        var snapshot = await Runner.ExecuteAsync(
+            """SELECT snapshot_id, to_unixtime(committed_at) FROM iceberg.lake."events$snapshots" ORDER BY committed_at DESC LIMIT 1""");
+
+        FirstSnapshot = long.Parse(snapshot.Rows[0][0]!);
+
+        var committed = double.Parse(snapshot.Rows[0][1]!, System.Globalization.CultureInfo.InvariantCulture);
+        FirstSnapshotTime = DateTimeOffset.FromUnixTimeMilliseconds((long)(committed * 1000) + 700);
+
+        // The next snapshot has to be clearly later than the moment above.
+        await Task.Delay(1500);
+        await Runner.ExecuteAsync("INSERT INTO iceberg.lake.events VALUES ('e-4', 'click')");
+    }
+
+    // Numbers of more digits than System.Decimal holds.
+    private async Task CreateAccountsAsync()
+    {
+        await Runner.ExecuteAsync(
+            "CREATE TABLE memory.default.accounts (id varchar, balance decimal(38, 2), history array(decimal(38, 2)), units decimal(38, 0))");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.accounts VALUES
+            ('a-1', DECIMAL '123456789012345678901234567890123456.78', ARRAY[DECIMAL '123456789012345678901234567890123456.78', DECIMAL '0.50'], DECIMAL '12345678901234567890123456789012345678'),
+            ('a-2', DECIMAL '-0.05', ARRAY[], DECIMAL '7'),
+            ('a-3', NULL, NULL, NULL)
+            """);
+    }
+
+    // Types the engine prints with a zone or refuses to cast to JSON.
+    private async Task CreateVisitsAsync()
+    {
+        await Runner.ExecuteAsync(
+            """
+            CREATE TABLE memory.default.visits (
+                id varchar,
+                seen timestamp(3) with time zone,
+                days array(date),
+                stay row("from" timestamp(3), until timestamp(3) with time zone),
+                times array(time(3)),
+                hashes array(varbinary),
+                badges map(varchar, uuid),
+                slot row(opens time(3), token varbinary, note varchar),
+                slots array(row(opens time(3), token varbinary, note varchar))
+            )
+            """);
+
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.visits VALUES
+            ('v-1',
+             TIMESTAMP '2024-01-15 10:30:00.000 Europe/Kyiv',
+             ARRAY[DATE '2024-01-15', NULL],
+             ROW(TIMESTAMP '2024-01-15 10:30:00.000', TIMESTAMP '2024-01-16 08:00:00.000 +02:00'),
+             ARRAY[TIME '10:30:00.000'],
+             ARRAY[X'0A0B'],
+             MAP(ARRAY['gold'], ARRAY[UUID '12151fd2-7586-11e9-8f9e-2a86e4085a59']),
+             ROW(TIME '09:00:00.000', X'FF', 'n'),
+             ARRAY[ROW(TIME '09:00:00.000', X'FF', 'n'), NULL]),
+            ('v-2', TIMESTAMP '2024-07-15 10:30:00.000 -05:00', NULL, NULL, NULL, NULL, NULL, NULL, NULL)
             """);
     }
 

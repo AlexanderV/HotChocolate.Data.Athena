@@ -4,6 +4,53 @@ namespace HotChocolate.Data.Athena.Tests;
 
 public class CachingRunnerTests
 {
+    // BUG-26
+    [Fact]
+    public async Task A_new_caller_does_not_join_a_run_that_was_cancelled()
+    {
+        var inner = new SlowToCancelRunner();
+        var runner = new CachingAthenaQueryRunner(inner, Microsoft.Extensions.Options.Options.Create(new AthenaOptions()));
+
+        using var first = new CancellationTokenSource();
+        var cancelled = runner.ExecuteAsync("SELECT 1", first.Token);
+        await inner.FirstStarted.Task;
+
+        first.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+
+        // The cancelled run has not noticed its cancellation yet.
+        var second = runner.ExecuteAsync("SELECT 1");
+        inner.Release.SetResult();
+
+        var result = await second;
+
+        Assert.Equal("2", result.Rows[0][0]);
+        Assert.Equal(2, inner.Calls);
+    }
+
+    private sealed class SlowToCancelRunner : IAthenaQueryRunner
+    {
+        public TaskCompletionSource FirstStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int Calls;
+
+        public async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
+        {
+            var call = Interlocked.Increment(ref Calls);
+
+            if (call == 1)
+            {
+                FirstStarted.SetResult();
+                await Release.Task;
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            return new AthenaResultSet(["a"], [[call.ToString()]]);
+        }
+    }
+
     private readonly AthenaOptions _options = new();
     private readonly SlowRunner _inner = new();
 

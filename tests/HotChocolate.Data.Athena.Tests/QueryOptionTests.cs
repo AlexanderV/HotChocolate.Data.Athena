@@ -9,6 +9,35 @@ namespace HotChocolate.Data.Athena.Tests;
 
 public class QueryOptionTests
 {
+    // BUG-12
+    [Fact]
+    public async Task A_field_sets_its_own_total_timeout()
+    {
+        var runner = new FakeRunner();
+
+        await TestGateway.ExecuteAsync<TimeoutQuery>("{ slow { id } slowAggregate { count } }", runner);
+
+        Assert.Equal(2, runner.Statements.Count);
+        Assert.Equal(TimeSpan.FromSeconds(5), runner.LastStatement!.Timeout);
+    }
+
+    public class TimeoutQuery
+    {
+        public IExecutable<TimeoutItem> GetSlow(HotChocolate.Resolvers.IResolverContext context)
+            => context.AthenaQuery<TimeoutItem>("items").WithTimeout(TimeSpan.FromSeconds(5));
+
+        [UseAthenaAggregation<TimeoutItem>]
+        public Task<IReadOnlyList<AthenaAggregateRow>> GetSlowAggregate(
+            HotChocolate.Resolvers.IResolverContext context,
+            CancellationToken ct)
+            => context.AthenaAggregation<TimeoutItem>("items").WithTimeout(TimeSpan.FromSeconds(5)).ExecuteAsync(ct);
+    }
+
+    public class TimeoutItem
+    {
+        public string Id { get; set; } = string.Empty;
+    }
+
     private readonly FakeRunner _runner = new();
 
     [Theory]

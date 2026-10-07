@@ -1,0 +1,48 @@
+# SRC-06. Iceberg time travel і вибірка
+
+| | |
+| --- | --- |
+| Область | SQL: джерела, зв'язки, формати таблиць |
+| Стан | реалізовано |
+| Хто керує | клієнт — у межах, які задає сервер |
+
+## Призначення
+
+Iceberg time travel, `TABLESAMPLE`.
+
+## Використання
+
+```csharp
+context.AthenaQuery<Event>("events").AsOf(DateTimeOffset.Parse("2024-01-15T10:30:00Z"));
+// FROM "events" FOR TIMESTAMP AS OF TIMESTAMP '2024-01-15 10:30:00.000 UTC'
+
+context.AthenaQuery<Event>("events").AsOfVersion(4218657654876543210);
+// FROM "events" FOR VERSION AS OF 4218657654876543210
+
+context.AthenaQuery<Event>("events").Sample(10);
+// FROM "events" TABLESAMPLE BERNOULLI (10)
+
+context.AthenaQuery<Event>("events").Sample(10, AthenaSampleMethod.System);
+// FROM "events" TABLESAMPLE SYSTEM (10)
+```
+
+## Особливості й обмеження
+
+- Time travel працює лише для таблиць Iceberg; для інших Athena поверне помилку запиту.
+- `BERNOULLI` відбирає рядки, але читає всю таблицю; `SYSTEM` відбирає цілі фрагменти даних і
+  справді зменшує просканований обсяг, зате вибірка грубіша.
+- Time travel і вибірку можна поєднати; `asOf` разом з `asOfVersion` — ні:
+  [BUG-22](BUG-22-time-travel-with-sampling.md).
+- Клієнт задає їх аргументами `asOf`, `asOfVersion`, `sample`, якщо сервер їх увімкнув
+  ([GQL-07](GQL-07-query-options-as-arguments.md)).
+- Перевірено на Trino 435 з каталогом Iceberg.
+- Ці значення не стають параметрами виконання ([API-03](API-03-execution-parameters.md)).
+
+## Пов'язані пункти
+
+- [API-03](API-03-execution-parameters.md) — Параметризоване виконання
+- [BUG-22](BUG-22-time-travel-with-sampling.md) — Time travel разом із вибіркою
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

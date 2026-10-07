@@ -1,0 +1,76 @@
+# BUG-05. Значення, які не вдається прочитати
+
+| | |
+| --- | --- |
+| Область | Виправлені дефекти |
+| Стан | реалізовано |
+| Хто керує | сервер — у налаштуваннях і на колонці |
+
+## Призначення
+
+У таблиці трапляється значення, яке не перетворюється на тип властивості: зіпсований UUID, невідомий
+член enum, текст у числовій колонці, число, більше за тип. Раніше такий рядок обривав запит винятком
+.NET без назви колонки, а текст винятку міг містити саме значення.
+
+Тепер це помилка GraphQL з кодом, назвою колонки й номером рядка — або, якщо сервер дозволив, `null`.
+
+## Використання
+
+```csharp
+builder.Services.AddAthenaGateway(o => o.InvalidValueHandling = AthenaInvalidValueHandling.UseNull); // для всіх колонок
+
+public class AnimalLog
+{
+    public string Id { get; set; } = "";
+
+    public AnimalKind? Kind { get; set; }                           // за глобальним налаштуванням
+
+    [AthenaColumn(InvalidValueHandling = AthenaInvalidValueHandling.UseNull)]
+    public Guid? Token { get; set; }                                // зіпсований UUID стає null
+
+    [AthenaColumn("animal_age", InvalidValueHandling = AthenaInvalidValueHandling.Error)]
+    public int? Age { get; set; }                                   // суворо, навіть якщо глобально дозволено
+}
+```
+
+| Значення | Що відбувається зі значенням, яке не перетворюється |
+| --- | --- |
+| `Error` (типове) | поле повертає помилку з кодом `ATHENA_INVALID_VALUE` або `ATHENA_VALUE_OUT_OF_RANGE` |
+| `UseNull` | значення читається як `NULL` |
+
+```json
+{
+  "message": "The value of `kind` in row 2 cannot be read as AnimalKind.",
+  "extensions": { "code": "ATHENA_INVALID_VALUE" }
+}
+```
+
+| Код | Коли |
+| --- | --- |
+| `ATHENA_INVALID_VALUE` | значення не є значенням цього типу |
+| `ATHENA_VALUE_OUT_OF_RANGE` | число не вміщується в тип (для `decimal` — див. [BUG-02](BUG-02-large-decimals.md)) |
+
+## Особливості й обмеження
+
+- Саме значення в повідомлення не потрапляє: воно може бути персональними даними. Номер рядка рахується
+  в межах результату запиту, з одиниці.
+- Для складних колонок (`array`, `row`, `map`) повідомлення містить шлях до місця в JSON:
+  ``The value of `lines` in row 2 at `$[1].qty` cannot be read as List`1.``
+- `UseNull` для властивості, яка `null` не приймає, передає рішення політиці
+  [BUG-04](BUG-04-null-in-non-null-fields.md): помилка `ATHENA_NULL_VALUE` або значення за замовчуванням.
+- У складній колонці `UseNull` замінює на `null` усю колонку рядка, а не одне вкладене значення.
+- Кожна заміна рахується в метриці `athena.values.replaced`.
+- В агрегаціях, якими керує клієнт ([AGG-02](AGG-02-client-shaped-aggregations.md)), помилка стосується
+  лише того поля відповіді, значення якого не прочиталося; решта полів рядка повертається.
+- Клієнт цим не керує. Рівні «сутність», «поле» й «користувач» — разом з API-20.
+
+## Пов'язані пункти
+
+- [BUG-04](BUG-04-null-in-non-null-fields.md) — `NULL` у полі, що його не приймає
+- [BUG-02](BUG-02-large-decimals.md) — Числа `decimal` понад 28 цифр
+- [BUG-19](BUG-19-time-zones.md) — Час із часовим поясом
+- API-20, SEC-14 — відкриті пункти [чекліста](../checklist.md): шари налаштувань; політика помилок для клієнта
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

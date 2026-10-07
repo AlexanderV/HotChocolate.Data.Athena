@@ -1,0 +1,85 @@
+# AGG-02. Агрегації, якими керує GraphQL-запит
+
+| | |
+| --- | --- |
+| Область | SQL: агрегації й аналітика |
+| Стан | реалізовано |
+| Хто керує | клієнт — у GraphQL-запиті |
+
+## Призначення
+
+`[UseAthenaAggregation<T>]` генерує з типу сутності схему агрегації. Що групувати, які функції
+рахувати, як фільтрувати групи й сортувати — вирішує клієнт у запиті; резолвер лише називає таблицю.
+
+## Використання
+
+```csharp
+[UseAthenaAggregation<Order>]
+public Task<IReadOnlyList<AthenaAggregateRow>> GetOrdersAggregate(IResolverContext context, CancellationToken ct)
+    => context.AthenaAggregation<Order>("orders").ExecuteAsync(ct);
+```
+
+```graphql
+{
+  ordersAggregate(
+    where: { day: { eq: "2024-01-15" } }                           # рядки до групування
+    groupBy: [CUSTOMER]
+    having: [{ function: COUNT, gte: 2 }]                          # групи після агрегації
+    order: [{ function: SUM, field: AMOUNT, direction: DESC }]
+    grouping: ROLLUP
+    take: 10
+  ) {
+    keys { customer }
+    count
+    sum { amount qty }
+    avg { qty }
+    max { created }
+    countDistinct { day }
+    approxDistinct { day }
+  }
+}
+```
+
+```sql
+SELECT "customer" AS "k_customer", count(*) AS "count", sum("amount") AS "sum_amount", sum("qty") AS "sum_qty",
+       avg("qty") AS "avg_qty", max("created") AS "max_created",
+       count(DISTINCT "day") AS "countdistinct_day", approx_distinct("day") AS "approxdistinct_day"
+FROM "orders" WHERE "day" = '2024-01-15'
+GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LIMIT 10
+```
+
+Згенерована схема для сутності `Order`:
+
+| Елемент | Зміст |
+| --- | --- |
+| `OrderField` | enum скалярних колонок: `CUSTOMER`, `AMOUNT`, … |
+| `OrderAggregate` | `keys`, `count`, `countDistinct`, `approxDistinct`, `sum`, `avg`, `min`, `max` |
+| `OrderAggregateKeys` | значення ключів групування; колонка поза `groupBy` дорівнює `null` |
+| `sum`, `avg` | лише числові колонки; `sum` цілих — `Long`, `avg` — `Float` |
+| `min`, `max` | усі скалярні колонки, тип як у колонки |
+| `having` | `{ function, field, eq, neq, gt, gte, lt, lte }`; `field` не потрібне лише для `COUNT` |
+| `order` | `{ key }` для ключа групування або `{ function, field }` для агрегата, плюс `direction` |
+| `grouping` | `DEFAULT`, `ROLLUP`, `CUBE` |
+
+## Особливості й обмеження
+
+- Обчислюється лише те, що клієнт вибрав; `having` і `order` можуть посилатися на агрегати, яких
+  немає у відповіді.
+- Без `groupBy` повертається один рядок із підсумками.
+- Сервер зберігає контроль: `context.AthenaAggregation<Order>("orders").Where(o => o.Tenant, tenant)`
+  додає предикат, який клієнт не може зняти ([SEC-02](SEC-02-server-predicates.md)). Перевірка партицій ([COST-02](COST-02-partition-filter-guard.md)), ліміт рядків, бюджет
+  сканування ([COST-04](COST-04-scan-budget.md)) і ANTLR-guard діють так само, як для звичайних запитів.
+- Складні колонки (`array`, `map`, `row`) в агрегації не беруть участі.
+- `AthenaAggregate<TSource, TResult>` з [AGG-01](AGG-01-aggregations.md) лишається для випадків, коли агрегат має бути
+  зафіксований на сервері й клієнт не повинен його змінювати.
+
+## Пов'язані пункти
+
+- [AGG-01](AGG-01-aggregations.md) — Агрегації
+- [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
+- [COST-04](COST-04-scan-budget.md) — Бюджет сканування на GraphQL-запит
+- [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

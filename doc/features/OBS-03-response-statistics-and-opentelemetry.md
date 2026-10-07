@@ -1,0 +1,60 @@
+# OBS-03. Статистика у відповіді та OpenTelemetry
+
+| | |
+| --- | --- |
+| Область | Спостережуваність і аудит |
+| Стан | реалізовано |
+| Хто керує | сервер — у коді або налаштуваннях |
+
+## Призначення
+
+OpenTelemetry і статистика в `extensions` відповіді.
+
+## Використання
+
+```csharp
+builder.Services.AddAthenaGateway(o => o.IncludeStatisticsInExtensions = true);
+builder.Services.AddGraphQLServer().AddAthenaStatistics();
+```
+
+```json
+{
+  "data": { "zooLogs": [] },
+  "extensions": {
+    "athena": { "queries": 2, "dataScannedInBytes": 1048576, "engineExecutionTimeMs": 800, "queryExecutionIds": ["q-1", "q-2"] }
+  }
+}
+```
+
+Вимкнено за замовчуванням: ідентифікатори запитів і обсяги — службова інформація, яку не завжди
+варто показувати клієнтові.
+
+Трасування та метрики публікуються завжди, під іменем `HotChocolate.Data.Athena`:
+
+```csharp
+builder.Services.AddOpenTelemetry()
+    .WithTracing(t => t.AddSource(AthenaDiagnostics.Name))
+    .WithMetrics(m => m.AddMeter(AthenaDiagnostics.Name));
+```
+
+| Сигнал | Назва | Зміст |
+| --- | --- | --- |
+| Span | `athena.query` | `db.system`, `db.statement`, `athena.query_execution_id`, `athena.data_scanned_bytes`, `athena.reused_previous_result`; статус `Error` при збої |
+| Counter | `athena.queries` | кількість запитів, тег `outcome` = `succeeded` / `failed` |
+| Counter | `athena.data_scanned` | просканований обсяг, байти |
+| Histogram | `athena.query.duration` | повний час запиту, мс |
+| UpDownCounter | `athena.queries.waiting` | запити, що чекають у черзі шлюзу ([PERF-01](PERF-01-throttling-and-retries.md)) |
+
+## Особливості й обмеження
+
+- Статистика у відповіді потребує обох кроків: опції `IncludeStatisticsInExtensions` і `AddAthenaStatistics()`.
+- Тег `db.statement` за замовчуванням не містить значень фільтрів ([SEC-06](SEC-06-values-in-logs-and-traces.md)).
+- Запит, узятий з кешу шлюзу ([PERF-02](PERF-02-single-flight-and-cache.md)), рахується в `queries`, але не додає просканованих байтів.
+
+## Пов'язані пункти
+
+- [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

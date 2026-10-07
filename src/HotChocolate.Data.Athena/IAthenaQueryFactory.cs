@@ -10,9 +10,9 @@ namespace HotChocolate.Data.Athena;
 public interface IAthenaQueryFactory
 {
     /// <summary>
-    /// Creates a query that selects all mapped columns of <paramref name="tableName"/>.
+    /// Creates a query that selects all mapped columns of <paramref name="table"/>.
     /// </summary>
-    AthenaPrestoExecutable<T> Query<T>(string tableName) where T : class, new();
+    AthenaPrestoExecutable<T> Query<T>(AthenaTable table) where T : class, new();
 }
 
 internal sealed class AthenaQueryFactory(
@@ -22,12 +22,12 @@ internal sealed class AthenaQueryFactory(
     IEnumerable<IAthenaQueryInterceptor> interceptors,
     AthenaRequestScope? scope = null) : IAthenaQueryFactory
 {
-    public AthenaPrestoExecutable<T> Query<T>(string tableName) where T : class, new()
+    public AthenaPrestoExecutable<T> Query<T>(AthenaTable table) where T : class, new()
         => new(
             runner,
             options.Value,
             interceptors.Aggregate(
-                AthenaQueryDefinition.Create(tableName, AthenaEntityMap.For<T>()),
+                AthenaQueryDefinition.Create(table, AthenaEntityMap.For<T>()),
                 (query, interceptor) => interceptor.Apply(typeof(T), query, services)),
             scope);
 }

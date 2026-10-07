@@ -15,61 +15,61 @@
 
 | Можливість | Що це | Реалізовність | Чекліст |
 | --- | --- | --- | --- |
-| `StartQueryExecution` → `GetQueryExecution` → `GetQueryResults` | асинхронний цикл, сторінки по 1000 рядків | так | B6 |
-| `StopQueryExecution` | зупинка запиту, щоб не платити за скасований | так | B6 |
-| `ClientRequestToken` | ідемпотентний старт: повтор не запускає другий запит | так | C5 |
-| Повторне використання результатів (`ResultReuseConfiguration`) | той самий SQL за N хвилин не сканує дані повторно | так | C5 |
-| Статистика (`DataScannedInBytes`, час у черзі / рушії) | основа для обліку вартості | так | C4 |
-| Тротлінг і квоти (`TooManyRequestsException`, ліміт активних запитів) | Athena відмовляє, коли запитів забагато | так: повтори + обмеження паралелізму | C3 |
-| `AthenaError.Retryable` | збій на боці сервісу, який можна повторити | так | C3 |
-| `ExecutionParameters` (`?`-параметри) | значення окремо від тексту запиту | так | H15 |
-| Prepared statements, named queries | збережені запити в workgroup | частково: шлюз генерує SQL сам, користь мала | M25 |
-| Workgroup: ліміт сканування на запит, примусова конфігурація, версія рушія | налаштовується в AWS, не в запиті | частково: вибір workgroup на запит | M21 |
-| Каталоги: Glue, Hive, федеративні (Lambda), крос-акаунт | джерело метаданих | так: `Catalog` в опціях і на запит | M21 |
-| Результати в S3 (CSV + metadata), шифрування, `ExpectedBucketOwner` | де лежить результат | частково: пряме читання CSV для великих результатів | M18c |
-| `GetQueryRuntimeStatistics`, `EXPLAIN`, `EXPLAIN ANALYZE` | план і оцінка | частково: оцінка перед виконанням | N144 |
+| `StartQueryExecution` → `GetQueryExecution` → `GetQueryResults` | асинхронний цикл, сторінки по 1000 рядків | так | API-01 |
+| `StopQueryExecution` | зупинка запиту, щоб не платити за скасований | так | API-01 |
+| `ClientRequestToken` | ідемпотентний старт: повтор не запускає другий запит | так | API-02 |
+| Повторне використання результатів (`ResultReuseConfiguration`) | той самий SQL за N хвилин не сканує дані повторно | так | API-02 |
+| Статистика (`DataScannedInBytes`, час у черзі / рушії) | основа для обліку вартості | так | OBS-01 |
+| Тротлінг і квоти (`TooManyRequestsException`, ліміт активних запитів) | Athena відмовляє, коли запитів забагато | так: повтори + обмеження паралелізму | PERF-01 |
+| `AthenaError.Retryable` | збій на боці сервісу, який можна повторити | так | PERF-01 |
+| `ExecutionParameters` (`?`-параметри) | значення окремо від тексту запиту | так | API-03 |
+| Prepared statements, named queries | збережені запити в workgroup | частково: шлюз генерує SQL сам, користь мала | API-15 |
+| Workgroup: ліміт сканування на запит, примусова конфігурація, версія рушія | налаштовується в AWS, не в запиті | частково: вибір workgroup на запит | API-14 |
+| Каталоги: Glue, Hive, федеративні (Lambda), крос-акаунт | джерело метаданих | так: `Catalog` в опціях і на запит | API-14 |
+| Результати в S3 (CSV + metadata), шифрування, `ExpectedBucketOwner` | де лежить результат | частково: пряме читання CSV для великих результатів | API-13 |
+| `GetQueryRuntimeStatistics`, `EXPLAIN`, `EXPLAIN ANALYZE` | план і оцінка | частково: оцінка перед виконанням | GQL-14 |
 | Capacity reservations, адміністрування workgroup, теги | керування сервісом | ні | — |
 | Athena for Apache Spark (сесії, ноутбуки) | інший рушій | ні | — |
-| Lake Formation, IAM, Identity Center | контроль доступу на боці AWS | діє прозоро; з боку шлюзу — обов'язкові предикати | C2, H16 |
+| Lake Formation, IAM, Identity Center | контроль доступу на боці AWS | діє прозоро; з боку шлюзу — обов'язкові предикати | SEC-02, SEC-07 |
 
 ### 1.2. SQL (Trino, engine v3)
 
 | Можливість | Реалізовність | Чекліст |
 | --- | --- | --- |
-| `SELECT` потрібних колонок, `WHERE`, `ORDER BY`, `OFFSET` / `LIMIT` | так | B1–B4 |
-| `NULLS FIRST / LAST` | так | M20 |
-| `DISTINCT` | так | H14 |
-| Агрегати `count / sum / avg / min / max`, `GROUP BY` | так | H11 |
-| `HAVING`, `GROUPING SETS / CUBE / ROLLUP`, `approx_distinct`, `approx_percentile` | так, як розширення агрегацій | M24 |
-| Віконні функції | частково: через обчислювані колонки | M24, M26 |
-| `JOIN` | частково: зв'язки через пакетні запити `IN (...)`, без SQL-join | H10 |
+| `SELECT` потрібних колонок, `WHERE`, `ORDER BY`, `OFFSET` / `LIMIT` | так | GQL-01, FLT-01, GQL-02, COST-01 |
+| `NULLS FIRST / LAST` | так | FLT-03 |
+| `DISTINCT` | так | GQL-06 |
+| Агрегати `count / sum / avg / min / max`, `GROUP BY` | так | AGG-01 |
+| `HAVING`, `GROUPING SETS / CUBE / ROLLUP`, `approx_distinct`, `approx_percentile` | так, як розширення агрегацій | AGG-04 |
+| Віконні функції | частково: через обчислювані колонки | AGG-04, SRC-07 |
+| `JOIN` | частково: зв'язки через пакетні запити `IN (...)`, без SQL-join | SRC-01 |
 | Підзапити, `WITH`, операції над множинами | ні як загальна можливість; граматика їх приймає для власних оптимізаторів | — |
-| `UNNEST`, лямбди (`any_match`, `filter`) | так: фільтри за масивами | H13 |
-| Рядкові функції, `LIKE`, `regexp_like`, `lower` | так | B2, M20 |
-| `TABLESAMPLE` | так | M19 |
-| Iceberg time travel (`FOR TIMESTAMP AS OF`) | так | M19 |
-| Псевдоколонки (`"$path"`), SQL-вирази як колонки | так | M26 |
-| Геофункції, UDF (Lambda), ML | частково: через обчислювані колонки | L30a, L30b |
-| `INSERT INTO`, `CTAS`, `UNLOAD`, Iceberg `UPDATE / DELETE / MERGE` | частково: окремий API мутацій, guard зараз пропускає лише `SELECT` | L27a, L27b, X14 |
+| `UNNEST`, лямбди (`any_match`, `filter`) | так: фільтри за масивами | FLT-02 |
+| Рядкові функції, `LIKE`, `regexp_like`, `lower` | так | FLT-01, FLT-03 |
+| `TABLESAMPLE` | так | SRC-06 |
+| Iceberg time travel (`FOR TIMESTAMP AS OF`) | так | SRC-06 |
+| Псевдоколонки (`"$path"`), SQL-вирази як колонки | так | SRC-07 |
+| Геофункції, UDF (Lambda), ML | частково: через обчислювані колонки | FLT-11, FLT-12 |
+| `INSERT INTO`, `CTAS`, `UNLOAD`, Iceberg `UPDATE / DELETE / MERGE` | частково: окремий API мутацій, guard зараз пропускає лише `SELECT` | SRC-18, SRC-19, API-26 |
 | DDL (`CREATE TABLE`, `MSCK REPAIR`, партиції) | ні: це робота IaC, не шлюзу | — |
-| `SHOW`, `DESCRIBE`, `information_schema`, Glue API | так: генерація схеми з каталогу | M23 |
+| `SHOW`, `DESCRIBE`, `information_schema`, Glue API | так: генерація схеми з каталогу | HC-12 |
 
 ### 1.3. Типи даних
 
 | Тип Athena | .NET | Чекліст |
 | --- | --- | --- |
-| `boolean`, `tinyint … bigint`, `real`, `double`, `decimal` | `bool`, цілі, `float`, `double`, `decimal` | B7 |
-| `varchar`, `char`, `string` | `string`, `Guid`, enum | B7 |
-| `date`, `time`, `timestamp`, `timestamp with time zone` | `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset` | B7 |
-| `varbinary` | `byte[]` | H8 |
-| `array`, `map`, `row` (struct), `json` | `List<T>`, `Dictionary<string, T>`, вкладений клас | H8 |
-| `interval`, `ipaddress`, `uuid`, HLL | рядок | H8 |
+| `boolean`, `tinyint … bigint`, `real`, `double`, `decimal` | `bool`, цілі, `float`, `double`, `decimal` | TYPE-01 |
+| `varchar`, `char`, `string` | `string`, `Guid`, enum | TYPE-01 |
+| `date`, `time`, `timestamp`, `timestamp with time zone` | `DateOnly`, `TimeOnly`, `DateTime`, `DateTimeOffset` | TYPE-01 |
+| `varbinary` | `byte[]` | TYPE-02 |
+| `array`, `map`, `row` (struct), `json` | `List<T>`, `Dictionary<string, T>`, вкладений клас | TYPE-02 |
+| `interval`, `ipaddress`, `uuid`, HLL | рядок | TYPE-02 |
 
 ### 1.4. Модель вартості
 
 Athena бере гроші за просканований обсяг. Звідси найкритичніші вимоги до шлюзу, якого викликає
-довільний клієнт: не дати запитові обійти партиції (C1), не дати обійти серверні обмеження
-доступу (C2), не запускати зайвих запитів (C3, C5), бачити, скільки кожний запит коштував (C4).
+довільний клієнт: не дати запитові обійти партиції (COST-02), не дати обійти серверні обмеження
+доступу (SEC-02), не запускати зайвих запитів (PERF-01, API-02), бачити, скільки кожний запит коштував (OBS-01).
 
 ## 2. Можливості GraphQL
 
@@ -77,43 +77,43 @@ Athena бере гроші за просканований обсяг. Звід�
 
 | Можливість | Стан у бібліотеці | Чекліст |
 | --- | --- | --- |
-| Query | основний сценарій | B1–B7 |
-| Аргументи, змінні, значення за замовчуванням | працює через Hot Chocolate; покрити тестами | C6 |
-| Аліаси (те саме поле двічі з різними фільтрами) | кожний аліас — окремий запит Athena | C6 |
-| Фрагменти (іменовані, inline) | впливають на список колонок | C6 |
-| Директиви `@skip` / `@include` | виключене поле не повинно потрапити в `SELECT` | C6 |
-| Скаляри, enum, non-null, списки | мапінг типів | B7, H8 |
-| Вкладені об'єкти | `row` / `map` / `array` | H8 |
-| Input-об'єкти | `where`, `order` генерує Hot Chocolate | B2, B3 |
+| Query | основний сценарій | GQL-01, FLT-01, GQL-02, COST-01, SEC-01, API-01, TYPE-01 |
+| Аргументи, змінні, значення за замовчуванням | працює через Hot Chocolate; покрити тестами | GQL-03 |
+| Аліаси (те саме поле двічі з різними фільтрами) | кожний аліас — окремий запит Athena | GQL-03 |
+| Фрагменти (іменовані, inline) | впливають на список колонок | GQL-03 |
+| Директиви `@skip` / `@include` | виключене поле не повинно потрапити в `SELECT` | GQL-03 |
+| Скаляри, enum, non-null, списки | мапінг типів | TYPE-01, TYPE-02 |
+| Вкладені об'єкти | `row` / `map` / `array` | TYPE-02 |
+| Input-об'єкти | `where`, `order` генерує Hot Chocolate | FLT-01, GQL-02 |
 | Інтерфейси, union | частково: одна таблиця — один тип; дискримінатор не підтримується | — |
-| Інтроспекція, `__typename` | працює; не повинна ламати проєкцію | C6 |
-| Mutation | окремий API запису | L27a, L27b |
-| Subscription | Athena не має подій; лише опитування | L28 |
+| Інтроспекція, `__typename` | працює; не повинна ламати проєкцію | GQL-03 |
+| Mutation | окремий API запису | SRC-18, SRC-19 |
+| Subscription | Athena не має подій; лише опитування | GQL-17 |
 
 ### 2.2. Виконання
 
 | Можливість | Стан у бібліотеці | Чекліст |
 | --- | --- | --- |
-| Помилки з кодами, часткові дані | коди `ATHENA_*` | B5, B6 |
-| `extensions` у відповіді | статистика запиту | M22 |
-| `@defer` / `@stream` | потокове читання сторінок | M18a, M18b, N141 |
+| Помилки з кодами, часткові дані | коди `ATHENA_*` | SEC-01, API-01 |
+| `extensions` у відповіді | статистика запиту | OBS-03 |
+| `@defer` / `@stream` | потокове читання сторінок | API-11, API-12, GQL-11 |
 | Persisted operations, batching | надає Hot Chocolate, від бібліотеки не залежить | — |
-| Скасування запиту клієнтом | зупиняє запит в Athena | B6 |
+| Скасування запиту клієнтом | зупиняє запит в Athena | API-01 |
 
 ### 2.3. Патерни побудови API
 
 | Патерн | Стан у бібліотеці | Чекліст |
 | --- | --- | --- |
-| Фільтрація, сортування, проєкція | є | B1–B3 |
-| Offset-пагінація з `totalCount` | `skip` / `take` є, сегмента з `totalCount` немає | H9 |
-| Курсорна пагінація (Relay connections) | keyset по колонках сортування | H12 |
-| DataLoader, зв'язки без N+1 | пакетний `IN (...)` | H10 |
-| Агрегації | окреме поле з групуванням | H11 |
-| Авторизація (`@authorize`), обмеження по рядках | серверні предикати | C2, H16 |
-| Аналіз вартості / глибини запиту | Hot Chocolate + ліміти бібліотеки | B4, C1 |
-| Relay `Node`, глобальні ID, Federation / Fusion | частково: пошук за ключем | L29a, L29b |
-| Трасування (OpenTelemetry) | `Activity` на запит | M22 |
-| Довгі операції | старт запиту й опитування за ідентифікатором | M17 |
+| Фільтрація, сортування, проєкція | є | GQL-01, FLT-01, GQL-02 |
+| Offset-пагінація з `totalCount` | `skip` / `take` є, сегмента з `totalCount` немає | GQL-04 |
+| Курсорна пагінація (Relay connections) | keyset по колонках сортування | GQL-05 |
+| DataLoader, зв'язки без N+1 | пакетний `IN (...)` | SRC-01 |
+| Агрегації | окреме поле з групуванням | AGG-01 |
+| Авторизація (`@authorize`), обмеження по рядках | серверні предикати | SEC-02, SEC-07 |
+| Аналіз вартості / глибини запиту | Hot Chocolate + ліміти бібліотеки | COST-01, COST-02 |
+| Relay `Node`, глобальні ID, Federation / Fusion | частково: пошук за ключем | HC-13, HC-14 |
+| Трасування (OpenTelemetry) | `Activity` на запит | OBS-03 |
+| Довгі операції | старт запиту й опитування за ідентифікатором | API-10 |
 
 ## 3. Висновок
 

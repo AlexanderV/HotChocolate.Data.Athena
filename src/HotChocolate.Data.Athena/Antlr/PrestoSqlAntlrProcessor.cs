@@ -52,6 +52,22 @@ public static class PrestoSqlAntlrProcessor
         return new AthenaStatement(sql, visitor.Parameters);
     }
 
+    /// <summary>
+    /// Returns <paramref name="sql"/> with its values replaced by <c>?</c>, for logs and traces.
+    /// </summary>
+    public static string Redact(string sql)
+    {
+        try
+        {
+            return ValidateAndOptimize(sql, new PrestoRedactingVisitor());
+        }
+        catch (GraphQLException)
+        {
+            // Nothing of a statement that cannot be parsed is safe to show.
+            return "<statement hidden: not a single query>";
+        }
+    }
+
     private static GraphQLException Invalid(string message)
         => new(ErrorBuilder.New()
             .SetMessage($"The generated Presto SQL is not valid: {message}")

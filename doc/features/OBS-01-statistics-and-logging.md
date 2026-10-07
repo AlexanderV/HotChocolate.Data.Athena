@@ -1,0 +1,33 @@
+# OBS-01. Статистика і журналювання
+
+| | |
+| --- | --- |
+| Область | Спостережуваність і аудит |
+| Стан | реалізовано |
+| Хто керує | бібліотека — автоматично |
+
+## Призначення
+
+Кожний виконаний запит повертає `AthenaResultSet.Statistics`:
+
+## Використання
+
+| Поле | Значення |
+| --- | --- |
+| `QueryExecutionId` | ідентифікатор запиту в Athena |
+| `DataScannedInBytes` | просканований обсяг — те, за що виставляється рахунок |
+| `EngineExecutionTime`, `QueueTime`, `TotalExecutionTime` | час у рушії, у черзі, загальний |
+| `ReusedPreviousResult` | результат узято з кешу Athena ([API-02](API-02-idempotent-start-and-result-reuse.md)) |
+
+## Особливості й обмеження
+
+`AthenaQueryRunner` пише ці дані в `ILogger`: успішний запит — рівень `Information`,
+невдалий — `Warning` з причиною. Текст SQL пишеться на рівні `Debug`.
+
+## Пов'язані пункти
+
+- [API-02](API-02-idempotent-start-and-result-reuse.md) — Ідемпотентний старт і повторне використання результатів
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

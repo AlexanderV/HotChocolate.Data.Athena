@@ -1,0 +1,64 @@
+# AGG-01. Агрегації
+
+| | |
+| --- | --- |
+| Область | SQL: агрегації й аналітика |
+| Стан | реалізовано |
+| Хто керує | сервер — у коді або налаштуваннях |
+
+## Призначення
+
+Агрегат — це окреме поле зі своїм типом результату. Резолвер описує, які властивості результату
+є ключами групування, а які — агрегатними функціями:
+
+## Використання
+
+```csharp
+public class SpeciesStats
+{
+    public string? Species { get; set; }
+    public long Count { get; set; }
+    public double? AvgAge { get; set; }
+    public int? MaxAge { get; set; }
+    public long Zones { get; set; }
+}
+
+[UseFiltering(typeof(AnimalLog))]   // where — по вихідній таблиці
+[UseSorting]                        // order — по результату
+public IExecutable<SpeciesStats> GetSpeciesStats(IResolverContext context)
+    => context.AthenaAggregate<AnimalLog, SpeciesStats>("logs", g => g
+        .Key(s => s.Species, l => l.Species)
+        .Count(s => s.Count)
+        .Avg(s => s.AvgAge, l => l.Age)
+        .Max(s => s.MaxAge, l => l.Age)
+        .CountDistinct(s => s.Zones, l => l.Zone));
+```
+
+```graphql
+{ speciesStats(where: { zone: { eq: "A" } }, order: [{ count: DESC }]) { species count avgAge } }
+```
+
+```sql
+SELECT "species" AS "species", count(*) AS "count", avg("age") AS "avgage"
+FROM "logs" WHERE "zone" = 'A' GROUP BY "species" ORDER BY "count" DESC LIMIT 100
+```
+
+## Особливості й обмеження
+
+- Функції: `Count`, `CountDistinct`, `Sum`, `Avg`, `Min`, `Max`.
+- Обчислюються лише ті агрегати, які клієнт запитав або за якими сортує; ключі групування — завжди.
+- Без `Key` виходить один рядок із підсумками по всій вибірці.
+- `where` фільтрує рядки до групування. Умови на результат (`HAVING`) — пункт [AGG-04](AGG-04-having-approximate-rollup.md).
+- Перевірка партицій ([COST-02](COST-02-partition-filter-guard.md)) діє по вихідній таблиці. Серверні предикати ([SEC-02](SEC-02-server-predicates.md)) задаються в описі
+  агрегата: `g.Where(l => l.Tenant, tenant)`, `g.WhereIn(...)`.
+- `skip` / `take` та `ToCollectionSegmentAsync` працюють по групах; `totalCount` — кількість груп.
+
+## Пов'язані пункти
+
+- [AGG-04](AGG-04-having-approximate-rollup.md) — `HAVING`, наближені агрегати, `ROLLUP`
+- [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
+- [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

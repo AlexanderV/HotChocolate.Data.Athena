@@ -58,9 +58,39 @@ public sealed class AthenaOptions
     public long? MaxScannedBytesPerRequest { get; set; }
 
     /// <summary>
+    /// How long the keys of a relation are collected before its query is started: the query waits until
+    /// no new parent has asked for this long. An Athena query costs seconds and money, a split batch costs both twice.
+    /// </summary>
+    public TimeSpan RelationBatchWindow { get; set; } = TimeSpan.FromMilliseconds(20);
+
+    /// <summary>
+    /// Writes the statements to logs and traces with their values. By default the values are replaced
+    /// with <c>?</c>, because filter values may be personal data.
+    /// </summary>
+    public bool IncludeValuesInDiagnostics { get; set; }
+
+    /// <summary>
     /// Adds the statistics of the Athena queries to the <c>extensions</c> of the GraphQL response.
     /// </summary>
     public bool IncludeStatisticsInExtensions { get; set; }
+
+    /// <summary>
+    /// What happens when a column returns <c>NULL</c> for a property that does not accept it.
+    /// <c>[AthenaColumn(NullHandling = ...)]</c> overrides it for a column.
+    /// </summary>
+    public AthenaNullHandling NullHandling { get; set; }
+
+    /// <summary>
+    /// What happens when a value cannot be converted to the type of its property.
+    /// <c>[AthenaColumn(InvalidValueHandling = ...)]</c> overrides it for a column.
+    /// </summary>
+    public AthenaInvalidValueHandling InvalidValueHandling { get; set; }
+
+    /// <summary>
+    /// What happens to <c>NaN</c> and <c>±Infinity</c>, which the GraphQL type <c>Float</c> cannot carry.
+    /// <c>[AthenaColumn(NonFiniteNumberHandling = ...)]</c> overrides it for a column.
+    /// </summary>
+    public AthenaNonFiniteHandling NonFiniteNumberHandling { get; set; }
 
     /// <summary>
     /// Sends the values of a query as execution parameters instead of literals in the SQL text.
@@ -119,4 +149,11 @@ public sealed class AthenaOptions
     /// The time a query may run before it is stopped.
     /// </summary>
     public TimeSpan QueryTimeout { get; set; } = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// The time a statement may take altogether: waiting for a free slot, throttled calls, restarts after
+    /// retryable failures, running in Athena and reading the result. <see cref="QueryTimeout"/> limits a single
+    /// run in Athena only. Not limited by default; <c>.WithTimeout(...)</c> narrows it for a field.
+    /// </summary>
+    public TimeSpan? TotalTimeout { get; set; }
 }

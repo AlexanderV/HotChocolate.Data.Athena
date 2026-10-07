@@ -26,7 +26,7 @@ public class PrestoOptimizationVisitor : TrinoParserBaseVisitor<string>
             return aggregate;
         }
 
-        var glue = aggregate[^1] is '(' or '.' || nextResult[0] is ')' or ',' or '.'
+        var glue = aggregate[^1] is '(' or '.' or '[' || nextResult[0] is ')' or ',' or '.' or ']'
             ? string.Empty
             : " ";
 
@@ -52,6 +52,24 @@ public class PrestoOptimizationVisitor : TrinoParserBaseVisitor<string>
         var cast = base.VisitCast(context);
         return cast.Remove(cast.IndexOf(" (", StringComparison.Ordinal), 1);
     }
+
+    public override string VisitArrayConstructor(TrinoParser.ArrayConstructorContext context)
+    {
+        // ARRAY[1, 2]
+        var array = base.VisitArrayConstructor(context);
+        return array.Remove(array.IndexOf(" [", StringComparison.Ordinal), 1);
+    }
+
+    public override string VisitRowConstructor(TrinoParser.RowConstructorContext context)
+    {
+        // ROW(1, 'a'); the form without the keyword starts with the parenthesis.
+        var row = base.VisitRowConstructor(context);
+        return context.ROW_() is null ? row : row.Remove(row.IndexOf(" (", StringComparison.Ordinal), 1);
+    }
+
+    public override string VisitSubscript(TrinoParser.SubscriptContext context)
+        // The element of an array or the field of a row: x[1]
+        => $"{Visit(context.value)}[{Visit(context.index)}]";
 
     public override string VisitIntegerLiteral(TrinoParser.IntegerLiteralContext context) => context.GetText();
 

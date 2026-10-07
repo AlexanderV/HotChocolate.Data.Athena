@@ -16,6 +16,12 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     /// <summary>The workgroup to run in instead of <see cref="AthenaOptions.WorkGroup"/>.</summary>
     public string? WorkGroup { get; init; }
 
+    /// <summary>
+    /// The time the statement may take altogether; the shorter of it and
+    /// <see cref="AthenaOptions.TotalTimeout"/> applies.
+    /// </summary>
+    public TimeSpan? Timeout { get; init; }
+
     public static implicit operator AthenaStatement(string sql) => new(sql, []);
 }
 

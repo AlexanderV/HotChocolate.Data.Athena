@@ -34,15 +34,15 @@ dotnet test tests/HotChocolate.Data.Athena.IntegrationTests
 Чого цей рівень **не** покриває:
 
 - API Athena: старт, опитування, сторінки результату, тротлінг — це рівень 1 з підставним клієнтом;
-- `ExecutionParameters` (H15): це можливість API Athena, у REST API Trino її немає;
+- `ExecutionParameters` (API-03): це можливість API Athena, у REST API Trino її немає;
 - текстовий формат результатів Athena (наприклад, `varbinary` як шістнадцятковий рядок): Trino
   повертає типізований JSON, `TrinoQueryRunner` приводить його до рядків;
-- Iceberg time travel (M19): каталог `memory` не має знімків;
+- Iceberg time travel (SRC-06): каталог `memory` не має знімків;
 - відмінності версій: образ Trino не збігається з версією рушія Athena один в один.
 
 ## Рівень 3. Димові на Athena
 
-Поки не реалізовано (пункт T2 чекліста). Задум: невеликий набір запитів проти окремого workgroup з
+Поки не реалізовано (пункт TEST-02 чекліста). Задум: невеликий набір запитів проти окремого workgroup з
 лімітом сканування, який запускається вручну або за розкладом, а не на кожний коміт. Можна
 запустити приклад шлюзу проти справжньої Athena: вкажіть базу, workgroup і S3-розташування в
 `samples/Athena.Gateway/appsettings.json` та налаштуйте облікові дані AWS.

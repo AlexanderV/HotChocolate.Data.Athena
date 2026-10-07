@@ -15,7 +15,7 @@ GraphQL-запит ─► Hot Chocolate (схема, where / order / selection s
 
 | Документ | Про що |
 | --- | --- |
-| [doc/usage.md](doc/usage.md) | посібник по кожній можливості з прикладами GraphQL і SQL |
+| [doc/features](doc/features/README.md) | каталог можливостей: одна можливість — один файл з прикладами GraphQL і SQL |
 | [doc/checklist.md](doc/checklist.md) | єдиний перелік: що реалізовано, що лишилося і що реалізувати неможливо |
 | [doc/control.md](doc/control.md) | чим керує клієнт у GraphQL-запиті, а чим — сервер |
 | [doc/analysis.md](doc/analysis.md) | аналіз можливостей Athena і GraphQL та їх реалізовності |
@@ -111,7 +111,7 @@ GROUP BY "species" HAVING count(*) >= 5 ORDER BY avg("age") DESC LIMIT 100
 
 **Типи:** скаляри, `array`, `map`, `row`, `json`, `varbinary`, обчислювані колонки, псевдоколонки.
 
-Деталі й обмеження кожної можливості — у [посібнику](doc/usage.md).
+Деталі й обмеження кожної можливості — у [каталозі можливостей](doc/features/README.md).
 
 ## Збірка та запуск
 

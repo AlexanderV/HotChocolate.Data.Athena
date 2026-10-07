@@ -23,7 +23,7 @@ public class HardeningTests
             : new AthenaResultSet(["id", "kind"], [["e-1", "a"], ["e-2", "b"], ["e-3", "c"]])
     };
 
-    // ---- N55: global row filters
+    // ---- SEC-03: global row filters
 
     [Theory]
     [InlineData("{ events { id } }", """SELECT "id" FROM "events" WHERE "tenant" = 'acme' LIMIT 100""")]
@@ -54,13 +54,14 @@ public class HardeningTests
         Assert.Empty(_runner.Statements);
     }
 
-    // ---- N56: column authorization
+    // ---- SEC-04: column authorization
 
     [Theory]
     [InlineData("""{ events(where: { secret: { eq: "x" } }) { id } }""")]
     [InlineData("""{ events(where: { or: [{ kind: { eq: "a" } }, { secret: { startsWith: "x" } }] }) { id } }""")]
     [InlineData("{ events(order: [{ secret: ASC }]) { id } }")]
     [InlineData("{ events { id secret } }")]
+    [InlineData("{ events { id masked } }")]
     [InlineData("{ eventsAggregate(groupBy: [SECRET]) { count } }")]
     [InlineData("{ eventsAggregate { max { secret } } }")]
     [InlineData("{ eventsAggregate(having: [{ function: COUNT_DISTINCT, field: SECRET, gt: 1 }]) { count } }")]
@@ -84,7 +85,7 @@ public class HardeningTests
         Assert.Equal("""SELECT "id", "kind", "tenant" FROM "events" WHERE "kind" = 'a' ORDER BY "kind" ASC LIMIT 100""", _runner.Sql);
     }
 
-    // ---- N57: signed cursors
+    // ---- SEC-08: signed cursors
 
     [Fact]
     public async Task Signed_cursors_work_for_the_same_query_only()
@@ -126,7 +127,7 @@ public class HardeningTests
         Assert.Equal(statements, _runner.Statements.Count);
     }
 
-    // ---- N33: complete batches
+    // ---- BUG-17: complete batches
 
     [Fact]
     public async Task Require_complete_reports_a_truncated_result()
@@ -148,7 +149,7 @@ public class HardeningTests
         Assert.Equal(3, complete.Count);
     }
 
-    // ---- N34: queries per request
+    // ---- COST-05: queries per request
 
     [Fact]
     public async Task Queries_beyond_the_limit_do_not_start()
@@ -161,7 +162,7 @@ public class HardeningTests
         Assert.Equal(2, _runner.Statements.Count);
     }
 
-    // ---- N116: time precision
+    // ---- BUG-18: time precision
 
     [Theory]
     [InlineData("2024-01-15T12:30:00.1234567+02:00", "TIMESTAMP '2024-01-15 10:30:00.1234567 UTC'")]
@@ -170,10 +171,11 @@ public class HardeningTests
     public void Timestamps_keep_their_precision(string value, string expected)
     {
         Assert.Equal(expected, PrestoSqlFormatter.FormatValue(DateTimeOffset.Parse(value)));
-        Assert.Equal(expected, PrestoSqlFormatter.FormatValue(DateTimeOffset.Parse(value).UtcDateTime));
+        // BUG-03: a DateTime is a timestamp without a zone.
+        Assert.Equal(expected.Replace(" UTC", ""), PrestoSqlFormatter.FormatValue(DateTimeOffset.Parse(value).UtcDateTime));
     }
 
-    // ---- N1, N2, N180: runner
+    // ---- BUG-16, API-05, PERF-03: runner
 
     [Fact]
     public async Task A_data_row_that_equals_the_column_names_is_kept()
@@ -355,6 +357,10 @@ public class HardeningTests
         public string? Secret { get; set; }
 
         public string GetLabel() => $"{Id} {Kind}";
+
+        // SRC-05: a field that declares a protected column inherits its protection.
+        [AthenaRequires(nameof(Secret))]
+        public string GetMasked() => new('*', Secret?.Length ?? 0);
     }
 
     public class EventStats

@@ -83,6 +83,7 @@ public class ComplexTypeTests
     {
         public string Id { get; set; } = string.Empty;
 
+        [AthenaColumn(NullHandling = AthenaNullHandling.UseDefault)]
         public List<string> Tags { get; set; } = [];
 
         public double[]? Scores { get; set; }

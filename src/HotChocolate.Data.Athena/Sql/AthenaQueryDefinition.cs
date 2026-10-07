@@ -10,11 +10,17 @@ public sealed record AthenaQueryDefinition
     /// <summary>The quoted table name.</summary>
     public required string Table { get; init; }
 
-    /// <summary>A clause that follows the table name: time travel or sampling.</summary>
-    public string? TableSuffix { get; init; }
+    /// <summary>The time travel clause of an Iceberg table: <c>FOR TIMESTAMP AS OF ...</c> or <c>FOR VERSION AS OF ...</c>.</summary>
+    public string? TimeTravel { get; init; }
+
+    /// <summary>The sampling clause: <c>TABLESAMPLE BERNOULLI (10)</c>. The engine wants it after <see cref="TimeTravel"/>.</summary>
+    public string? Sample { get; init; }
 
     /// <summary>The workgroup to run in instead of the configured one.</summary>
     public string? WorkGroup { get; init; }
+
+    /// <summary>The time the query may take altogether, see <see cref="AthenaOptions.TotalTimeout"/>.</summary>
+    public TimeSpan? Timeout { get; init; }
 
     /// <summary>The select items.</summary>
     public required IReadOnlyList<string> Columns { get; init; }
@@ -48,6 +54,12 @@ public sealed record AthenaQueryDefinition
     /// <summary>Removes duplicate rows.</summary>
     public bool IsDistinct { get; init; }
 
+    /// <summary>
+    /// The selected field with a resolver of its own that does not declare the columns it reads
+    /// (<see cref="AthenaRequiresAttribute"/>): because of it all columns are selected.
+    /// </summary>
+    public string? UndeclaredField { get; init; }
+
     /// <summary>The sort items, e.g. <c>"age" DESC</c>.</summary>
     public IReadOnlyList<AthenaSortItem> OrderBy { get; init; } = [];
 
@@ -61,10 +73,10 @@ public sealed record AthenaQueryDefinition
     /// <summary>
     /// Creates a query that selects all columns of <paramref name="map"/>.
     /// </summary>
-    public static AthenaQueryDefinition Create(string tableName, AthenaEntityMap map)
+    public static AthenaQueryDefinition Create(AthenaTable table, AthenaEntityMap map)
         => new()
         {
-            Table = PrestoSqlFormatter.QuoteQualifiedName(tableName),
+            Table = table.ToSql(),
             Columns = map.Columns.Select(c => c.SelectSql).ToArray(),
             PartitionColumns = map.Columns.Where(c => c.IsPartition).Select(c => c.Name).ToArray()
         };
@@ -85,13 +97,13 @@ public sealed record AthenaQueryDefinition
     public AthenaQueryDefinition WhereEquals(AthenaColumn column, object? value)
         => value is null
             ? AddPredicate($"{column.Sql} IS NULL")
-            : AddPredicate($"{column.Sql} = {PrestoSqlFormatter.FormatValue(value)}", [column.Name]);
+            : AddPredicate(PrestoSqlFormatter.FormatEquals(column.Sql, value), [column.Name]);
 
-    /// <summary>Adds <c>column IN (values)</c>. Nothing is in an empty list.</summary>
+    /// <summary>
+    /// Adds <c>column IN (values)</c>. Nothing is in an empty list, <c>null</c> in the list matches a missing value.
+    /// </summary>
     public AthenaQueryDefinition WhereIn(AthenaColumn column, IReadOnlyCollection<object?> values)
-        => values.Count == 0
-            ? AddPredicate("false", [column.Name])
-            : AddPredicate($"{column.Sql} IN {PrestoSqlFormatter.FormatList(values)}", [column.Name]);
+        => AddPredicate(PrestoSqlFormatter.FormatIn(column.Sql, values), [column.Name]);
 
     public string ToSql()
     {
@@ -154,9 +166,14 @@ public sealed record AthenaQueryDefinition
     {
         sql.Append($" FROM {Table}");
 
-        if (TableSuffix is not null)
+        if (TimeTravel is not null)
         {
-            sql.Append($" {TableSuffix}");
+            sql.Append($" {TimeTravel}");
+        }
+
+        if (Sample is not null)
+        {
+            sql.Append($" {Sample}");
         }
 
         if (Predicates.Count > 0)

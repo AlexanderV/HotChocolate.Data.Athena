@@ -25,17 +25,26 @@ public sealed class AthenaEntityMap
                 && p.GetIndexParameters().Length == 0
                 && !p.IsDefined(typeof(AthenaIgnoreAttribute))
                 && !p.IsDefined(typeof(AthenaRelationAttribute)))
-            .Select(p => new AthenaColumn(
-                p,
-                p.GetCustomAttribute<AthenaColumnAttribute>()?.Name ?? p.Name.ToLowerInvariant(),
-                p.IsDefined(typeof(AthenaPartitionAttribute)),
-                AthenaRowMapper.GetKind(p.PropertyType))
+            // The fields of a row without names are matched by the order of the properties in the class.
+            .OrderBy(p => p.MetadataToken)
+            .Select(p => (p, a: p.GetCustomAttribute<AthenaColumnAttribute>()))
+            .Select(x => new AthenaColumn(
+                x.p,
+                x.a?.Name ?? x.p.Name.ToLowerInvariant(),
+                x.p.IsDefined(typeof(AthenaPartitionAttribute)),
+                AthenaRowMapper.GetKind(x.p.PropertyType))
             {
-                Expression = p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql,
-                IsNullable = Nullable.GetUnderlyingType(p.PropertyType) is not null
-                    || (!p.PropertyType.IsValueType && nullability.Create(p).WriteState != NullabilityState.NotNull)
+                IsFixedLength = x.a?.FixedLength == true,
+                NullHandling = x.a?.NullHandlingOverride,
+                InvalidValueHandling = x.a?.InvalidValueHandlingOverride,
+                NonFiniteNumberHandling = x.a?.NonFiniteNumberHandlingOverride,
+                Expression = x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql,
+                IsNullable = Nullable.GetUnderlyingType(x.p.PropertyType) is not null
+                    || (!x.p.PropertyType.IsValueType && nullability.Create(x.p).WriteState != NullabilityState.NotNull)
             })
             .ToArray();
+
+        IsPositional = type.GetCustomAttribute<AthenaRowAttribute>()?.Positional == true;
 
         _byProperty = Columns.ToDictionary(c => c.Property.Name);
         _byColumn = Columns.ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
@@ -44,6 +53,16 @@ public sealed class AthenaEntityMap
     public IReadOnlyList<AthenaColumn> Columns { get; }
 
     public bool HasPartitions => Columns.Any(c => c.IsPartition);
+
+    /// <summary>The type stands for a <c>row</c> whose fields have no names.</summary>
+    public bool IsPositional { get; }
+
+    /// <summary>
+    /// The expression of the field <paramref name="column"/> of the row <paramref name="row"/>:
+    /// <c>row."name"</c>, or <c>row[2]</c> when the fields have no names.
+    /// </summary>
+    public string FieldSql(string row, AthenaColumn column)
+        => IsPositional ? $"{row}[{Columns.ToList().IndexOf(column) + 1}]" : $"{row}.{column.Sql}";
 
     public static AthenaEntityMap For<T>() => For(typeof(T));
 
@@ -74,14 +93,31 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
     /// <summary>The column may contain <c>NULL</c>. Reference types without annotations count as nullable.</summary>
     public bool IsNullable { get; init; }
 
+    /// <summary>Overrides <see cref="AthenaOptions.NullHandling"/>.</summary>
+    public AthenaNullHandling? NullHandling { get; init; }
+
+    /// <summary>Overrides <see cref="AthenaOptions.InvalidValueHandling"/>.</summary>
+    public AthenaInvalidValueHandling? InvalidValueHandling { get; init; }
+
+    /// <summary>Overrides <see cref="AthenaOptions.NonFiniteNumberHandling"/>.</summary>
+    public AthenaNonFiniteHandling? NonFiniteNumberHandling { get; init; }
+
     /// <summary>The SQL expression the value is computed with, <c>null</c> for a plain column.</summary>
     public string? Expression { get; init; }
 
     /// <summary>The quoted name of the column in the result.</summary>
     public string Alias { get; } = PrestoSqlFormatter.QuoteIdentifier(Name);
 
-    /// <summary>The expression to filter, sort and group by.</summary>
+    /// <summary>The column is <c>char(n)</c>, or a collection of such values.</summary>
+    public bool IsFixedLength { get; init; }
+
+    /// <summary>The expression to compare and sort by.</summary>
     public string Sql => Expression is null ? Alias : $"({Expression})";
+
+    /// <summary>
+    /// The expression whose value is returned or matched against a pattern: without the padding of <c>char(n)</c>.
+    /// </summary>
+    public string ValueSql => IsFixedLength && Kind == AthenaColumnKind.Scalar ? $"rtrim({Sql})" : Sql;
 
     /// <summary>The select item. Complex values are read as JSON, their textual form cannot be parsed reliably.</summary>
     public string SelectSql
@@ -92,7 +128,12 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
 
             if (Kind == AthenaColumnKind.Json)
             {
-                return $"CAST({value} AS JSON) AS {Alias}";
+                return $"{AthenaJsonProjection.Build(Property.PropertyType, value, Sql, IsFixedLength)} AS {Alias}";
+            }
+
+            if (IsFixedLength)
+            {
+                return $"{ValueSql} AS {Alias}";
             }
 
             return Expression is null ? Alias : $"{value} AS {Alias}";

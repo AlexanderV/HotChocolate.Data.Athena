@@ -27,6 +27,11 @@ public static class AthenaDiagnostics
     internal static readonly Histogram<double> Duration =
         s_meter.CreateHistogram<double>("athena.query.duration", "ms", "The total time of a query.");
 
+    internal static readonly Counter<long> ValuesReplaced =
+        s_meter.CreateCounter<long>(
+            "athena.values.replaced",
+            description: "The values that could not be read and were replaced as the value handling settings say.");
+
     internal static readonly UpDownCounter<long> Waiting =
         s_meter.CreateUpDownCounter<long>("athena.queries.waiting", description: "The queries waiting in the gateway.");
 }

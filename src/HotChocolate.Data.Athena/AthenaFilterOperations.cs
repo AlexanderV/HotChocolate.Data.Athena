@@ -24,4 +24,10 @@ public static class AthenaFilterOperations
 
     /// <summary>Case insensitive <c>endsWith</c>.</summary>
     public const int IEndsWith = 1005;
+
+    /// <summary><c>is_nan(column)</c> for <c>double</c> and <c>real</c>.</summary>
+    public const int IsNaN = 1006;
+
+    /// <summary><c>is_finite(column)</c>: neither NaN nor ±Infinity.</summary>
+    public const int IsFinite = 1007;
 }

@@ -41,15 +41,23 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
     /// <summary>Runs the query in <paramref name="workGroup"/> instead of the configured workgroup.</summary>
     public AthenaAggregationQuery<T> WithWorkGroup(string workGroup) => With(_query with { WorkGroup = workGroup });
 
+    /// <summary>Limits the time the query may take altogether, see <see cref="AthenaOptions.TotalTimeout"/>.</summary>
+    public AthenaAggregationQuery<T> WithTimeout(TimeSpan timeout)
+        => timeout > TimeSpan.Zero
+            ? With(_query with { Timeout = timeout })
+            : throw new ArgumentOutOfRangeException(nameof(timeout), "The timeout has to be positive.");
+
     public async Task<IReadOnlyList<AthenaAggregateRow>> ExecuteAsync(CancellationToken cancellationToken = default)
     {
-        var result = await _createExecutable(_query).ToResultSetAsync(cancellationToken);
+        var executable = _createExecutable(_query);
+        var result = await executable.ToResultSetAsync(cancellationToken);
 
         return result.Rows
             .Select(row => new AthenaAggregateRow(
                 result.Columns
                     .Select((column, i) => (column, value: i < row.Count ? row[i] : null))
-                    .ToDictionary(x => x.column, x => x.value, StringComparer.OrdinalIgnoreCase)))
+                    .ToDictionary(x => x.column, x => x.value, StringComparer.OrdinalIgnoreCase),
+                executable.Options.NonFiniteNumberHandling))
             .ToArray();
     }
 
@@ -77,7 +85,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             guard.Demand(key, AthenaColumnUsage.Group);
         }
 
-        var items = keys.Select(k => $"{k.Sql} AS {Quote(AthenaAggregateSchema.KeyAlias(k))}").ToList();
+        var items = keys.Select(k => $"{k.ValueSql} AS {Quote(AthenaAggregateSchema.KeyAlias(k))}").ToList();
 
         // Only the aggregates of the selection set are computed.
         foreach (var selected in context.GetSelectedField().GetFields())
@@ -116,7 +124,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         return query with
         {
             Columns = items.Distinct().ToArray(),
-            GroupBy = keys.Select(k => k.Sql).ToArray(),
+            GroupBy = keys.Select(k => k.ValueSql).ToArray(),
             GroupingMode = context.ArgumentValue<AthenaGroupingMode?>("grouping") ?? AthenaGroupingMode.Default,
             Having = having,
             OrderByExpressions = orderBy,
@@ -178,7 +186,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
                     $"`order` uses the key `{AthenaAggregateSchema.EnumName(key)}`, which is not part of `groupBy`.");
             }
 
-            expression = key.Sql;
+            expression = key.ValueSql;
         }
         else if (order.Function is { } function)
         {

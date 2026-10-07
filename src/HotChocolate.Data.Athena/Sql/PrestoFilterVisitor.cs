@@ -51,7 +51,7 @@ public class PrestoFilterVisitor
             // Nested fields belong to their root column, which was reported on the way down.
             columnUsed?.Invoke(column);
 
-            var expression = prefix is null ? column.Sql : $"{prefix}.{column.Sql}";
+            var expression = prefix is null ? column.Sql : map.FieldSql(prefix, column);
             var elementType = GetElementType(column.Property.PropertyType);
 
             if (column.Kind == AthenaColumnKind.Json && elementType is null)
@@ -66,11 +66,13 @@ public class PrestoFilterVisitor
             {
                 if (elementType is not null)
                 {
-                    predicates.Add(VisitListOperation(expression, elementType, operation, depth));
+                    predicates.Add(VisitListOperation(expression, elementType, operation, depth, column.IsFixedLength));
                     continue;
                 }
 
-                predicates.Add(VisitOperation(expression, operation));
+                predicates.Add(VisitOperation(
+                    Operand(expression, operation, column.IsFixedLength),
+                    Adapt(operation, column.Property.PropertyType)));
 
                 if (prefix is null && IsNarrowing(operation))
                 {
@@ -100,7 +102,12 @@ public class PrestoFilterVisitor
     }
 
     // any_match(array, x -> predicate)
-    private string VisitListOperation(string expression, Type elementType, IFilterOperationInfo operation, int depth)
+    private string VisitListOperation(
+        string expression,
+        Type elementType,
+        IFilterOperationInfo operation,
+        int depth,
+        bool fixedLength)
     {
         if (operation.Field.Id == DefaultFilterOperations.Any)
         {
@@ -125,12 +132,63 @@ public class PrestoFilterVisitor
         var argument = depth switch { 0 => "x", 1 => "y", 2 => "z", _ => $"v{depth}" };
 
         var predicates = AthenaRowMapper.GetKind(elementType) == AthenaColumnKind.Scalar
-            ? element.GetOperations().Select(o => VisitOperation(argument, o)).ToList()
+            ? element.GetOperations()
+                .Select(o => VisitOperation(Operand(argument, o, fixedLength), Adapt(o, elementType)))
+                .ToList()
             : VisitObject(element, AthenaEntityMap.For(elementType), null, argument, depth + 1);
 
         var body = predicates.Count == 0 ? "true" : string.Join(" AND ", predicates);
 
         return $"{function}({expression}, {argument} -> {body})";
+    }
+
+    // char(n) is padded with spaces: equality ignores the padding, patterns and functions do not.
+    private static string Operand(string expression, IFilterOperationInfo operation, bool fixedLength)
+        => fixedLength && operation.Field.Id
+            is DefaultFilterOperations.Contains or DefaultFilterOperations.NotContains
+            or DefaultFilterOperations.StartsWith or DefaultFilterOperations.NotStartsWith
+            or DefaultFilterOperations.EndsWith or DefaultFilterOperations.NotEndsWith
+            or AthenaFilterOperations.Matches or AthenaFilterOperations.IEquals
+            or AthenaFilterOperations.IContains or AthenaFilterOperations.IStartsWith
+            or AthenaFilterOperations.IEndsWith
+            ? $"rtrim({expression})"
+            : expression;
+
+    // Hot Chocolate hands over a DateTimeOffset for every DateTime scalar. A DateTime property stands for
+    // a timestamp without a zone, and its literal has to be of that type.
+    private static IFilterOperationInfo Adapt(IFilterOperationInfo operation, Type type)
+    {
+        if ((Nullable.GetUnderlyingType(type) ?? type) != typeof(DateTime)
+            || operation.Value is not IFilterValue { Value: { } value })
+        {
+            return operation;
+        }
+
+        object converted = value switch
+        {
+            DateTimeOffset moment => moment.UtcDateTime,
+            IEnumerable items and not string
+                => items.Cast<object?>().Select(item => item is DateTimeOffset moment ? moment.UtcDateTime : item).ToArray(),
+            _ => value
+        };
+
+        return new AdaptedOperation(operation, converted);
+    }
+
+    private sealed class AdaptedOperation(IFilterOperationInfo operation, object value) : IFilterOperationInfo
+    {
+        public IFilterOperationField Field => operation.Field;
+
+        public IFilterValueNode Value { get; } = new AdaptedValue(operation.Value!, value);
+    }
+
+    private sealed class AdaptedValue(IFilterValueNode node, object value) : IFilterValueNode, IFilterValue
+    {
+        public HotChocolate.Types.IType Type => node.Type;
+
+        public HotChocolate.Language.IValueNode ValueNode => node.ValueNode;
+
+        public object Value => value;
     }
 
     private static Type? GetElementType(Type type)
@@ -255,10 +313,19 @@ public class PrestoFilterVisitor
             case AthenaFilterOperations.IEndsWith:
                 return Like(column, value, operation, anyPrefix: true, anySuffix: false, negate: false, ignoreCase: true);
 
+            case AthenaFilterOperations.IsNaN:
+                return Flag(value, operation) ? $"is_nan({column})" : $"NOT is_nan({column})";
+            case AthenaFilterOperations.IsFinite:
+                return Flag(value, operation) ? $"is_finite({column})" : $"NOT is_finite({column})";
+
             default:
                 throw NotSupported(operation);
         }
     }
+
+    private static bool Flag(object? value, IFilterOperationInfo operation)
+        => NotNull(value, operation) as bool?
+            ?? throw new GraphQLException($"The operator `{operation.Field.Name}` expects true or false.");
 
     private static string Text(object? value, IFilterOperationInfo operation)
         => NotNull(value, operation) as string
@@ -271,15 +338,14 @@ public class PrestoFilterVisitor
             throw new GraphQLException($"The operator `{operation.Field.Name}` expects a list.");
         }
 
-        var items = values.Cast<object?>().ToArray();
-
-        if (items.Length == 0)
+        try
         {
-            // IN () is not valid SQL: nothing is in an empty list, everything is outside of it.
-            return negate ? "true" : "false";
+            return PrestoSqlFormatter.FormatIn(column, values, negate);
         }
-
-        return $"{column} {(negate ? "NOT IN" : "IN")} {PrestoSqlFormatter.FormatList(items)}";
+        catch (NotSupportedException ex)
+        {
+            throw new GraphQLException(ex.Message);
+        }
     }
 
     private static string Like(

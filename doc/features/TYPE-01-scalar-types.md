@@ -1,0 +1,70 @@
+# TYPE-01. Скалярні типи
+
+| | |
+| --- | --- |
+| Область | Типи даних і мапінг |
+| Стан | реалізовано |
+| Хто керує | бібліотека — автоматично |
+
+## Призначення
+
+Athena повертає всі значення текстом. Бібліотека перетворює їх на тип властивості сутності.
+
+## Використання
+
+| Тип Athena | Властивість .NET |
+| --- | --- |
+| `varchar` | `string` |
+| `char(n)` | `string` з `[AthenaColumn(FixedLength = true)]` — [BUG-13](BUG-13-char-padding.md) |
+| `boolean` | `bool` |
+| `tinyint`, `smallint`, `integer`, `bigint` | `byte`, `short`, `int`, `long` |
+| `real`, `double` | `float`, `double` |
+| `decimal` до 28 цифр | `decimal` |
+| `decimal` до 38 цифр | `AthenaDecimal` (скаляр `BigDecimal`) |
+| `date` | `DateOnly` |
+| `time` | `TimeOnly` |
+| `timestamp` | `DateTime` (UTC) |
+| `timestamp with time zone` | `DateTimeOffset` або `DateTime` |
+| `varchar` зі значеннями з переліку | `enum` (за іменем або `[EnumMember]`, без урахування регістру) |
+| ціле число зі значеннями з переліку | `enum` з `[AthenaEnum(AthenaEnumStorage.Number)]` |
+| `varchar` з UUID | `Guid` |
+| `varbinary` | `byte[]` |
+
+```csharp
+public class AnimalLog
+{
+    public string Id { get; set; } = "";       // колонка "id"
+
+    [AthenaColumn("animal_age")]
+    public int Age { get; set; }               // колонка "animal_age"
+
+    [AthenaIgnore]
+    public string? Label { get; set; }         // не колонка
+}
+```
+
+## Особливості й обмеження
+
+- Ім'я колонки — ім'я властивості малими літерами або значення `[AthenaColumn]`.
+- Колонкою вважається кожна публічна властивість, яку можна записати; зайві позначайте `[AthenaIgnore]`.
+- Для колонок, де можливий `NULL`, оголошуйте тип як nullable. `NULL` у властивості, яка його не приймає,
+  дає помилку `ATHENA_NULL_VALUE` — [BUG-04](BUG-04-null-in-non-null-fields.md).
+- Значення, яке не перетворюється на тип властивості, дає помилку `ATHENA_INVALID_VALUE` —
+  [BUG-05](BUG-05-invalid-values.md).
+- `NaN` та `±Infinity` у `double` і `real` — [BUG-07](BUG-07-nan-and-infinity.md).
+- Enum числом або з власними текстовими значеннями — [BUG-08](BUG-08-enum-storage.md).
+- `[AthenaColumn]` без імені лишає типове ім'я колонки й задає лише спосіб читання:
+  `[AthenaColumn(NullHandling = AthenaNullHandling.UseDefault)]`.
+- Значення `decimal(38, s)`, довші за 28–29 цифр, не вміщаються в `System.Decimal`; для таких колонок
+  є `AthenaDecimal` — [BUG-02](BUG-02-large-decimals.md).
+- Часові пояси — [BUG-19](BUG-19-time-zones.md), складні типи — [TYPE-02](TYPE-02-complex-types.md).
+
+## Пов'язані пункти
+
+- [BUG-02](BUG-02-large-decimals.md) — Числа `decimal` понад 28 цифр
+- [BUG-19](BUG-19-time-zones.md) — Час із часовим поясом
+- [TYPE-02](TYPE-02-complex-types.md) — Складні типи
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

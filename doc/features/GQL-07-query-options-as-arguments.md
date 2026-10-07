@@ -1,0 +1,48 @@
+# GQL-07. Параметри запиту як аргументи поля
+
+| | |
+| --- | --- |
+| Область | GraphQL |
+| Стан | реалізовано |
+| Хто керує | клієнт — у межах, які задає сервер |
+
+## Призначення
+
+`[UseAthenaArguments]` додає полю аргументи, а `context.AthenaQuery<T>()` застосовує їх сам:
+
+## Використання
+
+```csharp
+[UseAthenaArguments(AthenaArguments.Paging | AthenaArguments.Distinct | AthenaArguments.TimeTravel | AthenaArguments.Sample)]
+[UseFiltering]
+[UseSorting]
+public IExecutable<Order> GetOrders(IResolverContext context) => context.AthenaQuery<Order>("orders");
+```
+
+```graphql
+{ orders(distinct: true, take: 20, skip: 40) { customer day } }
+{ orders(asOf: "2024-01-15T10:30:00Z") { id } }
+{ orders(asOfVersion: "4218657654876543210") { id } }
+{ orders(sample: 5) { id amount } }
+```
+
+| Прапорець | Аргументи | Дія |
+| --- | --- | --- |
+| `Paging` | `skip: Int`, `take: Int` | `OFFSET` / `LIMIT` |
+| `Distinct` | `distinct: Boolean` | `SELECT DISTINCT` по запитаних колонках |
+| `TimeTravel` | `asOf: DateTime`, `asOfVersion: Long` | знімок таблиці Iceberg |
+| `Sample` | `sample: Float` | `TABLESAMPLE BERNOULLI (n)` |
+
+## Особливості й обмеження
+
+На полі зв'язку `[AthenaRelation]` аргументи `skip` / `take` заборонені —
+[BUG-23](BUG-23-paging-arguments-on-relations.md); `asOf` разом із `sample` поєднуються —
+[BUG-22](BUG-22-time-travel-with-sampling.md).
+
+За замовчуванням увімкнено `Paging | Distinct`. Time travel і вибірку розробник вмикає явно:
+вони мають сенс не для кожної таблиці. Аргументи з такими самими іменами, оголошені в резолвері
+вручну, теж застосовуються автоматично.
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

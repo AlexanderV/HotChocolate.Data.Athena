@@ -92,7 +92,7 @@ public class RequestScopeTests
     public async Task Runner_publishes_a_span_and_metrics()
     {
         var athena = CreateAthena(QueryExecutionState.SUCCEEDED);
-        var activities = new List<Activity>();
+        var activities = new System.Collections.Concurrent.ConcurrentBag<Activity>();
         var measurements = new Dictionary<string, double>();
 
         using var activityListener = new ActivityListener
@@ -117,7 +117,9 @@ public class RequestScopeTests
         meterListener.SetMeasurementEventCallback<double>((i, value, _, _) => Add(measurements, i.Name, value));
         meterListener.Start();
 
-        using var runner = new AthenaQueryRunner(athena, Options.Create(new AthenaOptions()));
+        using var runner = new AthenaQueryRunner(
+            athena,
+            Options.Create(new AthenaOptions { IncludeValuesInDiagnostics = true }));
         await runner.ExecuteAsync("SELECT 42");
 
         var activity = Assert.Single(activities, a => (string?)a.GetTagItem("db.statement") == "SELECT 42");
@@ -135,7 +137,7 @@ public class RequestScopeTests
     public async Task Runner_marks_the_span_of_a_failed_query()
     {
         var athena = CreateAthena(QueryExecutionState.FAILED);
-        var activities = new List<Activity>();
+        var activities = new System.Collections.Concurrent.ConcurrentBag<Activity>();
 
         using var activityListener = new ActivityListener
         {
@@ -145,7 +147,9 @@ public class RequestScopeTests
         };
         ActivitySource.AddActivityListener(activityListener);
 
-        using var runner = new AthenaQueryRunner(athena, Options.Create(new AthenaOptions()));
+        using var runner = new AthenaQueryRunner(
+            athena,
+            Options.Create(new AthenaOptions { IncludeValuesInDiagnostics = true }));
         await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 43"));
 
         var activity = Assert.Single(activities, a => (string?)a.GetTagItem("db.statement") == "SELECT 43");

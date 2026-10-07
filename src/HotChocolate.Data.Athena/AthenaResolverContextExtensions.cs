@@ -15,18 +15,21 @@ namespace HotChocolate.Data.Athena;
 public static class AthenaResolverContextExtensions
 {
     /// <summary>
-    /// Creates a query against <paramref name="tableName"/> that honors the selection set,
+    /// Creates a query against <paramref name="table"/> that honors the selection set,
     /// the <c>where</c> argument (<c>[UseFiltering]</c>) and the <c>order</c> argument (<c>[UseSorting]</c>)
     /// of the field that is being resolved.
     /// </summary>
     /// <param name="context">The resolver context.</param>
-    /// <param name="tableName">The table, optionally qualified: <c>zoo_db.analytics_logs</c>.</param>
-    public static AthenaPrestoExecutable<T> AthenaQuery<T>(this IResolverContext context, string tableName)
+    /// <param name="table">
+    /// The table, optionally qualified: <c>zoo_db.analytics_logs</c>, or an <see cref="AthenaTable"/>
+    /// when a part of the name contains a dot.
+    /// </param>
+    public static AthenaPrestoExecutable<T> AthenaQuery<T>(this IResolverContext context, AthenaTable table)
         where T : class, new()
     {
         var map = AthenaEntityMap.For<T>();
         var guard = CreateGuard(context, typeof(T));
-        var columns = GetSelectedColumns(context, map, typeof(T));
+        var columns = GetSelectedColumns(context, map, typeof(T), out var undeclaredField);
 
         if (columns is null)
         {
@@ -47,10 +50,11 @@ public static class AthenaResolverContextExtensions
             columns = [map.Columns[0]];
         }
 
-        var query = ApplyWhere(context, map, CreateBase(context, tableName, map, typeof(T)), guard) with
+        var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard) with
         {
             Columns = columns.Select(c => c.SelectSql).ToArray(),
-            OrderBy = GetOrderBy(context, map, guard)
+            OrderBy = GetOrderBy(context, map, guard),
+            UndeclaredField = undeclaredField
         };
 
         return ApplyArguments(context, CreateExecutable<T>(context, query));
@@ -60,12 +64,12 @@ public static class AthenaResolverContextExtensions
     /// Creates the aggregation that the arguments and the selection set of a
     /// <see cref="UseAthenaAggregationAttribute{T}"/> field describe.
     /// </summary>
-    public static AthenaAggregationQuery<T> AthenaAggregation<T>(this IResolverContext context, string tableName)
+    public static AthenaAggregationQuery<T> AthenaAggregation<T>(this IResolverContext context, AthenaTable table)
         where T : class, new()
     {
         var map = AthenaEntityMap.For<T>();
         var guard = CreateGuard(context, typeof(T));
-        var query = ApplyWhere(context, map, CreateBase(context, tableName, map, typeof(T)), guard);
+        var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard);
 
         return new AthenaAggregationQuery<T>(
             AthenaAggregationQuery<T>.Shape(context, query, guard),
@@ -91,14 +95,23 @@ public static class AthenaResolverContextExtensions
             query = query.Distinct();
         }
 
-        if (HasArgument(context, "asOf") && context.ArgumentValue<DateTimeOffset?>("asOf") is { } asOf)
+        var asOf = HasArgument(context, "asOf") ? context.ArgumentValue<DateTimeOffset?>("asOf") : null;
+        var version = HasArgument(context, "asOfVersion") ? context.ArgumentValue<long?>("asOfVersion") : null;
+
+        if (asOf is not null && version is not null)
         {
-            query = query.AsOf(asOf);
+            // A table is read at one point of its history.
+            throw new GraphQLException("Use either `asOf` or `asOfVersion`, not both.");
         }
 
-        if (HasArgument(context, "asOfVersion") && context.ArgumentValue<long?>("asOfVersion") is { } version)
+        if (asOf is not null)
         {
-            query = query.AsOfVersion(version);
+            query = query.AsOf(asOf.Value);
+        }
+
+        if (version is not null)
+        {
+            query = query.AsOfVersion(version.Value);
         }
 
         if (HasArgument(context, "sample") && context.ArgumentValue<double?>("sample") is { } sample)
@@ -115,13 +128,13 @@ public static class AthenaResolverContextExtensions
     }
 
     /// <summary>
-    /// Creates an aggregation over <paramref name="tableName"/>. The <c>where</c> argument filters
+    /// Creates an aggregation over <paramref name="table"/>. The <c>where</c> argument filters
     /// the rows of <typeparamref name="TSource"/>, the selection set and the <c>order</c> argument
     /// refer to <typeparamref name="TResult"/>.
     /// </summary>
     public static AthenaPrestoExecutable<TResult> AthenaAggregate<TSource, TResult>(
         this IResolverContext context,
-        string tableName,
+        AthenaTable table,
         Action<AthenaAggregateBuilder<TSource, TResult>> configure)
         where TSource : class, new()
         where TResult : class, new()
@@ -133,7 +146,7 @@ public static class AthenaResolverContextExtensions
         configure(builder);
 
         var orderBy = GetOrderBy(context, resultMap);
-        var selected = GetSelectedColumns(context, resultMap, typeof(TResult));
+        var selected = GetSelectedColumns(context, resultMap, typeof(TResult), out _);
 
         // Aggregates nobody asked for are not computed, they would only add scanned columns.
         var items = builder.Items
@@ -144,7 +157,7 @@ public static class AthenaResolverContextExtensions
             .ToArray();
 
         var guard = CreateGuard(context, typeof(TSource));
-        var source = builder.Apply(CreateBase(context, tableName, sourceMap, typeof(TSource)));
+        var source = builder.Apply(CreateBase(context, table, sourceMap, typeof(TSource)));
 
         var query = ApplyWhere(context, sourceMap, source, guard) with
         {
@@ -160,11 +173,11 @@ public static class AthenaResolverContextExtensions
     // Row filters and other interceptors come first, the client cannot get in front of them.
     private static AthenaQueryDefinition CreateBase(
         IResolverContext context,
-        string tableName,
+        AthenaTable table,
         AthenaEntityMap map,
         Type entityType)
         => context.Services.GetServices<IAthenaQueryInterceptor>().Aggregate(
-            AthenaQueryDefinition.Create(tableName, map),
+            AthenaQueryDefinition.Create(table, map),
             (query, interceptor) => interceptor.Apply(entityType, query, context.Services));
 
     private static AthenaColumnGuard CreateGuard(IResolverContext context, Type entityType)
@@ -196,9 +209,11 @@ public static class AthenaResolverContextExtensions
     private static IReadOnlyList<AthenaColumn>? GetSelectedColumns(
         IResolverContext context,
         AthenaEntityMap map,
-        Type entityType)
+        Type entityType,
+        out string? undeclaredField)
     {
         var columns = new List<AthenaColumn>();
+        undeclaredField = null;
 
         foreach (var selectedField in GetEntityFields(context.GetSelectedField(), entityType, depth: 0))
         {
@@ -213,9 +228,24 @@ public static class AthenaResolverContextExtensions
                 // The related rows are loaded by the key of this row.
                 columns.Add(parentKey);
             }
+            else if (selectedField.Field is ObjectField resolverField
+                // The field of a type extension has its method in ResolverMember only.
+                && (resolverField.ResolverMember ?? resolverField.Member) is { } resolver
+                && resolver.GetCustomAttribute<AthenaRequiresAttribute>() is { } requires)
+            {
+                // The resolver has declared what it reads.
+                foreach (var property in requires.Properties)
+                {
+                    columns.Add(map.Columns.FirstOrDefault(c => c.Property.Name == property)
+                        ?? throw new InvalidOperationException(
+                            $"[AthenaRequires] of `{resolver.DeclaringType?.Name}.{resolver.Name}` names `{property}`, "
+                            + $"which is not a mapped property of {entityType.Name}."));
+                }
+            }
             else if (!selectedField.Field.IsIntrospectionField)
             {
                 // A field with its own resolver may need any property of the entity.
+                undeclaredField = selectedField.Field.Name;
                 return null;
             }
         }
@@ -255,7 +285,7 @@ public static class AthenaResolverContextExtensions
         AthenaQueryDefinition query,
         AthenaColumnGuard guard)
     {
-        if (!HasArgument(context, "where") || context.GetFilterContext() is not { } filter)
+        if (!HasFilterArgument(context) || context.GetFilterContext() is not { } filter)
         {
             return query;
         }
@@ -277,7 +307,7 @@ public static class AthenaResolverContextExtensions
     {
         var items = new List<AthenaSortItem>();
 
-        if (!HasArgument(context, "order") || context.GetSortingContext() is not { } sorting)
+        if (!HasSortArgument(context) || context.GetSortingContext() is not { } sorting)
         {
             return items;
         }
@@ -300,6 +330,14 @@ public static class AthenaResolverContextExtensions
 
         return items;
     }
+
+    // The filter and the sort argument are recognized by their type: their names come from the conventions
+    // of Hot Chocolate and may have been changed there.
+    internal static bool HasFilterArgument(IResolverContext context)
+        => context.Selection.Field.Arguments.Any(argument => argument.Type.NamedType() is IFilterInputType);
+
+    internal static bool HasSortArgument(IResolverContext context)
+        => context.Selection.Field.Arguments.Any(argument => argument.Type.NamedType() is ISortInputType);
 
     private static bool HasArgument(IResolverContext context, string name)
         => context.Selection.Field.Arguments.ContainsField(name);
