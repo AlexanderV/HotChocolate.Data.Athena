@@ -244,6 +244,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | [API-05](features/API-05-stop-queries-on-shutdown.md) зупинка при зупинці хоста | не потрібно | завжди ввімкнено | вимикач (DX-09) |
 | [API-06](features/API-06-workgroup-check-at-startup.md) перевірка workgroup під час старту | не потрібно: стосується розгортання, а не запиту | `WorkGroupCheck`: режим `Off` / `Warn` / `Fail` і правила — глобально | окремі правила для кожного workgroup |
 | [API-07](features/API-07-table-check-at-startup.md) звірка сутностей із таблицями | не потрібно: стосується розгортання, а не запиту | `AddAthenaTableCheck<T>` реєструє пару; `TableCheck`: режим `Off` / `Warn` / `Fail`, порівняння типів | пари без реєстрації — з `AddAthenaEntity<T>` (HC-02); поля всередині `struct` |
+| [API-08](features/API-08-query-length-limit.md) межа довжини SQL | не потрібно: клієнт дістає `ATHENA_QUERY_TOO_LARGE` і звужує фільтр | `MaxQueryLength` — глобально; серверний `WhereIn` розбивається сам | вимикач розбиття й межа кількості частин на поле (API-20) |
 | [API-14](features/API-14-workgroup-per-query.md) workgroup, каталог, база | свідомо ні | глобально і `.WithWorkGroup()` на поле | на користувача (TEN-04) |
 
 ### Вартість і партиції
@@ -396,7 +397,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | Область | Пункти |
 | --- | --- |
 | Рівні серверного керування | API-20, HC-17, SRC-26, AGG-21, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
-| API Athena | API-08, API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
+| API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-06 – COST-11, COST-13, COST-15, COST-16, COST-19, COST-21 |
 | Безпека, орендарі | SEC-09 – SEC-16, TEN-01 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |

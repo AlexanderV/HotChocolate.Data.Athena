@@ -57,6 +57,7 @@
 | [API-05](API-05-stop-queries-on-shutdown.md) | Зупинка запитів при зупинці хоста | бібліотека |
 | [API-06](API-06-workgroup-check-at-startup.md) | Перевірка workgroup під час старту | сервер |
 | [API-07](API-07-table-check-at-startup.md) | Звірка сутностей із таблицями під час старту | сервер |
+| [API-08](API-08-query-length-limit.md) | Межа довжини SQL і розбиття великих списків | сервер |
 | [API-14](API-14-workgroup-per-query.md) | Workgroup, каталог і база на рівні запиту | сервер |
 
 ### Вартість і партиції

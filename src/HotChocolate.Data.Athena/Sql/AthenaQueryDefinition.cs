@@ -74,6 +74,18 @@ public sealed record AthenaQueryDefinition
     public int? Take { get; init; }
 
     /// <summary>
+    /// The lists of the server-side <c>WhereIn</c> predicates. A statement that is too long for Athena is split
+    /// into several ones by the values of the longest list.
+    /// </summary>
+    public IReadOnlyList<AthenaInList> InLists { get; init; } = [];
+
+    /// <summary>
+    /// The caller groups the rows by the values of <see cref="InLists"/>: the order of the rows only matters
+    /// among the rows of one value, so the query may be split although it is sorted.
+    /// </summary>
+    public bool IsGroupedByInList { get; init; }
+
+    /// <summary>
     /// Creates a query that selects all columns of <paramref name="map"/>.
     /// </summary>
     public static AthenaQueryDefinition Create(AthenaTable table, AthenaEntityMap map)
@@ -106,7 +118,20 @@ public sealed record AthenaQueryDefinition
     /// Adds <c>column IN (values)</c>. Nothing is in an empty list, <c>null</c> in the list matches a missing value.
     /// </summary>
     public AthenaQueryDefinition WhereIn(AthenaColumn column, IReadOnlyCollection<object?> values)
-        => AddPredicate(PrestoSqlFormatter.FormatIn(column.Sql, values), [column.Name]);
+        => AddPredicate(PrestoSqlFormatter.FormatIn(column.Sql, values), [column.Name]) with
+        {
+            InLists = [.. InLists, new AthenaInList(column, [.. values], Predicates.Count)]
+        };
+
+    /// <summary>Renders <paramref name="list"/> with <paramref name="values"/> instead of its own values.</summary>
+    public AthenaQueryDefinition WithValues(AthenaInList list, IReadOnlyCollection<object?> values)
+        => this with
+        {
+            Predicates =
+            [
+                .. Predicates.Select((predicate, i) => i == list.Predicate ? PrestoSqlFormatter.FormatIn(list.Column.Sql, values) : predicate)
+            ]
+        };
 
     public string ToSql()
     {
@@ -202,6 +227,14 @@ public sealed record AthenaQueryDefinition
         }
     }
 }
+
+/// <summary>
+/// A <c>column IN (values)</c> predicate of the server.
+/// </summary>
+/// <param name="Column">The column.</param>
+/// <param name="Values">The values, <c>null</c> stands for a missing value.</param>
+/// <param name="Predicate">The index of the predicate in <see cref="AthenaQueryDefinition.Predicates"/>.</param>
+public sealed record AthenaInList(AthenaColumn Column, IReadOnlyList<object?> Values, int Predicate);
 
 /// <summary>
 /// An item of the <c>ORDER BY</c> clause.

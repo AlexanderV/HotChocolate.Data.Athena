@@ -224,6 +224,8 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         {
             var children = await query
                 .WhereIn(childKey, keys)
+                // The rows are grouped by the key right below.
+                .GroupedByInList()
                 .Take(maxRows)
                 .RequireComplete()
                 .ToListAsync(cancellationToken);

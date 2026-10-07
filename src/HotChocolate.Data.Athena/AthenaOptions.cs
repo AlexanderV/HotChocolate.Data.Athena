@@ -33,6 +33,12 @@ public sealed class AthenaOptions
     public AthenaWorkGroupCheckOptions WorkGroupCheck { get; set; } = new();
 
     /// <summary>
+    /// The longest statement that is sent, in bytes of UTF-8. Athena accepts 262 144 bytes. A longer statement
+    /// with a server-side <c>WhereIn</c> is split into several queries, any other one is rejected.
+    /// </summary>
+    public int MaxQueryLength { get; set; } = 262_144;
+
+    /// <summary>
     /// Compares the entities registered with <c>AddAthenaTableCheck</c> with their tables when the host starts:
     /// missing columns, types that do not fit, partition keys. Off by default.
     /// </summary>

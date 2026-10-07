@@ -94,6 +94,15 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
     private async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, bool readRows, CancellationToken cancellationToken)
     {
+        // Athena would reject the statement after it has waited in the queue.
+        if (System.Text.Encoding.UTF8.GetByteCount(statement.Sql) is var length && length > _options.MaxQueryLength)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"The query is {length} bytes long, Athena accepts {_options.MaxQueryLength}.")
+                .SetCode(AthenaErrorCodes.QueryTooLarge)
+                .Build());
+        }
+
         using var activity = AthenaDiagnostics.ActivitySource.StartActivity("athena.query", ActivityKind.Client);
         activity?.SetTag("db.system", "athena");
 

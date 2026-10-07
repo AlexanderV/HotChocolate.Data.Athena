@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
+using System.Text;
 using HotChocolate.Data.Athena.Antlr;
 using HotChocolate.Data.Athena.Metadata;
 using HotChocolate.Data.Athena.Sql;
@@ -145,6 +146,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     internal AthenaPrestoExecutable<T> WhereIn(AthenaColumn column, IEnumerable<object> values)
         => With(_query.WhereIn(column, values.Cast<object?>().ToArray()));
 
+    /// <summary>The rows are grouped by the values of the <c>WhereIn</c> list, see <see cref="AthenaQueryDefinition.IsGroupedByInList"/>.</summary>
+    internal AthenaPrestoExecutable<T> GroupedByInList() => With(_query with { IsGroupedByInList = true });
+
     /// <summary>
     /// Makes <see cref="ToListAsync"/> fail when there are more rows than the limit, instead of dropping them silently.
     /// </summary>
@@ -253,7 +257,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         EnsureDistinct(_query);
         EnsureOffset(_query);
 
-        return RunAsync(Limit(_query.Take ?? _options.DefaultLimit).ToSql(), cancellationToken);
+        return RunAsync(Limit(_query.Take ?? _options.DefaultLimit), count: false, cancellationToken);
     }
 
     public override async IAsyncEnumerable<T> ToAsyncEnumerable(
@@ -653,7 +657,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         EnsurePartitionFilter();
         EnsureDistinct(_query);
 
-        var result = await RunAsync(_query.ToCountSql(), cancellationToken);
+        var result = await RunAsync(_query, count: true, cancellationToken);
         var count = long.Parse(result.Rows[0][0]!, CultureInfo.InvariantCulture);
 
         if (count > int.MaxValue)
@@ -676,14 +680,101 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     public override string Print()
         => PrestoSqlAntlrProcessor.ValidateAndOptimize(Limit(_query.Take ?? _options.DefaultLimit).ToSql());
 
-    private AthenaStatement Prepare(string rawSql)
+    private AthenaStatement Prepare(string rawSql, bool ensureLength = true)
     {
         var statement = _options.UseExecutionParameters
             ? PrestoSqlAntlrProcessor.ValidateAndParameterize(rawSql)
             : PrestoSqlAntlrProcessor.ValidateAndOptimize(rawSql);
 
+        if (ensureLength && !Fits(statement))
+        {
+            throw TooLarge(statement);
+        }
+
         return statement with { WorkGroup = _query.WorkGroup, Timeout = _query.Timeout };
     }
+
+    private bool Fits(AthenaStatement statement) => Encoding.UTF8.GetByteCount(statement.Sql) <= _options.MaxQueryLength;
+
+    private GraphQLException TooLarge(AthenaStatement statement)
+        => new(ErrorBuilder.New()
+            .SetMessage(
+                $"The query is {Encoding.UTF8.GetByteCount(statement.Sql)} bytes long, Athena accepts {_options.MaxQueryLength}. "
+                + "Narrow the filter or pass fewer values.")
+            .SetCode(AthenaErrorCodes.QueryTooLarge)
+            .Build());
+
+    // Runs the query, or the queries it has to be split into to fit the statement length of Athena.
+    private async Task<AthenaResultSet> RunAsync(AthenaQueryDefinition query, bool count, CancellationToken cancellationToken)
+    {
+        var statement = Prepare(count ? query.ToCountSql() : query.ToSql(), ensureLength: false);
+
+        if (Fits(statement))
+        {
+            return await RunAsync(statement, cancellationToken);
+        }
+
+        var results = await Task.WhenAll(Split(query, count, statement).Select(part => RunAsync(part, cancellationToken)));
+
+        if (count)
+        {
+            var total = results.Sum(r => long.Parse(r.Rows[0][0]!, CultureInfo.InvariantCulture));
+            return new AthenaResultSet(results[0].Columns, [[total.ToString(CultureInfo.InvariantCulture)]]);
+        }
+
+        // Every part was limited on its own.
+        var rows = results.SelectMany(r => r.Rows);
+
+        return new AthenaResultSet(results[0].Columns, [.. query.Take is { } take ? rows.Take(take) : rows]);
+    }
+
+    /// <exception cref="GraphQLException">The query cannot be split, or a part with a single value is still too long.</exception>
+    private AthenaStatement[] Split(AthenaQueryDefinition query, bool count, AthenaStatement statement)
+    {
+        var list = query.InLists.MaxBy(l => l.Values.Count);
+
+        // The parts read different rows only when their values differ.
+        var values = list?.Values.Distinct().ToArray() ?? [];
+
+        if (list is null || values.Length < 2 || !CanSplit(query, count, list))
+        {
+            throw TooLarge(statement);
+        }
+
+        var parts = Math.Min(values.Length, Encoding.UTF8.GetByteCount(statement.Sql) / Math.Max(1, _options.MaxQueryLength) + 1);
+
+        while (true)
+        {
+            var size = (values.Length + parts - 1) / parts;
+            var statements = values
+                .Chunk(size)
+                .Select(chunk => query.WithValues(list, chunk))
+                .Select(part => Prepare(count ? part.ToCountSql() : part.ToSql(), ensureLength: false))
+                .ToArray();
+
+            if (statements.All(Fits))
+            {
+                return statements;
+            }
+
+            if (size == 1)
+            {
+                throw TooLarge(statement);
+            }
+
+            parts = Math.Min(values.Length, parts * 2);
+        }
+    }
+
+    // The rows of the parts are put together one after another: that has to be the result of the whole query.
+    private static bool CanSplit(AthenaQueryDefinition query, bool count, AthenaInList list)
+        => !query.IsAggregate
+            && query.GroupBy.Count == 0
+            // Rows of different parts differ when the column of the list is among the compared ones.
+            && (!query.IsDistinct || query.Columns.Contains(list.Column.SelectSql))
+            && (count
+                || (query.Skip is null or 0
+                    && (query.IsGroupedByInList || query.OrderBy.Count + query.OrderByExpressions.Count == 0)));
 
     private AthenaQueryDefinition Limit(int take)
         => _query with { Take = Math.Min(take, _options.MaxLimit) };
@@ -694,14 +785,14 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         EnsureDistinct(query);
         EnsureOffset(query);
 
-        return AthenaRowMapper.Map<T>(await RunAsync(query.ToSql(), cancellationToken), _options);
+        return AthenaRowMapper.Map<T>(await RunAsync(query, count: false, cancellationToken), _options);
     }
 
-    private async Task<AthenaResultSet> RunAsync(string rawSql, CancellationToken cancellationToken)
+    private async Task<AthenaResultSet> RunAsync(AthenaStatement statement, CancellationToken cancellationToken)
     {
         _scope?.EnsureBudget();
 
-        var result = await _runner.ExecuteAsync(Prepare(rawSql), cancellationToken);
+        var result = await _runner.ExecuteAsync(statement, cancellationToken);
 
         _scope?.Record(result);
         return result;
