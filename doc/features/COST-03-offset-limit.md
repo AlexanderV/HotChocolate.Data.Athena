@@ -8,9 +8,7 @@
 
 ## Призначення
 
-`OFFSET` в Athena не безкоштовний: рушій читає й відкидає пропущені рядки, тож `skip: 5000000` коштує
-майже як читання всієї таблиці, хоча клієнт дістає одну сторінку. Запит із `skip`, більшим за межу,
-відхиляється до старту — Athena його не бачить.
+`OFFSET` в Athena не безкоштовний: рушій читає й відкидає пропущені рядки, тож `skip: 5000000` коштує майже як читання всієї таблиці, хоча клієнт дістає одну сторінку. Запит із `skip`, більшим за межу, відхиляється до старту — Athena його не бачить.
 
 ## Використання
 
@@ -43,8 +41,7 @@ public Task<CollectionSegment<Species>> GetSpecies(IResolverContext context, Can
     => context.AthenaQuery<Species>("zoo_db.species").WithMaxOffset(int.MaxValue).ToCollectionSegmentAsync(context, ct);
 ```
 
-Те саме для агрегацій, які формує клієнт ([AGG-02](AGG-02-client-shaped-aggregations.md)):
-`context.AthenaAggregation<Order>("orders").WithMaxOffset(500)`.
+Те саме для агрегацій, які формує клієнт ([AGG-02](AGG-02-client-shaped-aggregations.md)): `context.AthenaAggregation<Order>("orders").WithMaxOffset(500)`.
 
 Відповідь на завеликий `skip`:
 
@@ -55,16 +52,11 @@ public Task<CollectionSegment<Species>> GetSpecies(IResolverContext context, Can
 ## Особливості й обмеження
 
 - Типова межа — 10 000 рядків. `skip`, що дорівнює межі, ще приймається.
-- Завеликий `skip` — це помилка, а не зменшення до межі: зі зменшеним `skip` клієнт дістав би інші рядки,
-  ніж просив, і не дізнався б про це. Вибір «обрізати чи відмовляти» для `take` і `skip` — COST-22.
-- Межа діє скрізь, де з'являється `OFFSET`: аргумент `skip` ([GQL-07](GQL-07-query-options-as-arguments.md)),
-  `.Skip(...)` у коді резолвера, сторінки `[UseOffsetPaging]` ([GQL-04](GQL-04-offset-paging.md)) і агрегації.
-  Код сервера, якому потрібен глибший `skip`, підіймає межу через `.WithMaxOffset(...)`.
+- Завеликий `skip` — це помилка, а не зменшення до межі: зі зменшеним `skip` клієнт дістав би інші рядки, ніж просив, і не дізнався б про це. Вибір «обрізати чи відмовляти» для `take` і `skip` — COST-22.
+- Межа діє скрізь, де з'являється `OFFSET`: аргумент `skip` ([GQL-07](GQL-07-query-options-as-arguments.md)), `.Skip(...)` у коді резолвера, сторінки `[UseOffsetPaging]` ([GQL-04](GQL-04-offset-paging.md)) і агрегації. Код сервера, якому потрібен глибший `skip`, підіймає межу через `.WithMaxOffset(...)`.
 - Запит лише за `totalCount` рядків не пропускає, тому межа його не стосується.
-- Курсорна пагінація ([GQL-05](GQL-05-cursor-paging.md)) `OFFSET` не використовує і межі не має — це й є
-  спосіб дістатися далеких рядків.
-- Межу на сутність і поле задають також шари налаштувань ([API-20](API-20-settings-layers.md)); на
-  користувача — ще ні (TEN-04).
+- Курсорна пагінація ([GQL-05](GQL-05-cursor-paging.md)) `OFFSET` не використовує і межі не має — це й є спосіб дістатися далеких рядків.
+- Межу на сутність і поле задають також шари налаштувань ([API-20](API-20-settings-layers.md)); на користувача — ще ні (TEN-04).
 
 ## Пов'язані пункти
 

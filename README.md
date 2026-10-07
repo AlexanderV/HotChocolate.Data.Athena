@@ -1,7 +1,6 @@
 # HotChocolate.Data.Athena
 
-GraphQL-шлюз до AWS Athena на Hot Chocolate 16: GraphQL-запит транслюється у Presto / Trino SQL,
-перевіряється граматикою ANTLR 4 і виконується в Athena.
+GraphQL-шлюз до AWS Athena на Hot Chocolate 16: GraphQL-запит транслюється у Presto / Trino SQL, перевіряється граматикою ANTLR 4 і виконується в Athena.
 
 ```
 GraphQL-запит ─► Hot Chocolate (схема, where / order / selection set)
@@ -87,25 +86,21 @@ GROUP BY "species" HAVING count(*) >= 5 ORDER BY avg("age") DESC LIMIT 100
 
 **Керує клієнт через GraphQL**
 
-- вибір полів (у `SELECT` лише запитане), фільтри за скалярами, масивами та вкладеними структурами,
-  regex і порівняння без урахування регістру, власні оператори;
+- вибір полів (у `SELECT` лише запитане), фільтри за скалярами, масивами та вкладеними структурами, regex і порівняння без урахування регістру, власні оператори;
 - сортування, `skip` / `take`, `distinct`, offset-сторінки з `totalCount`, курсорна пагінація в обидва боки;
-- агрегації: ключі групування, `count` / `sum` / `avg` / `min` / `max` / `countDistinct` / `approxDistinct`,
-  `having`, `ROLLUP` / `CUBE`;
+- агрегації: ключі групування, `count` / `sum` / `avg` / `min` / `max` / `countDistinct` / `approxDistinct`, `having`, `ROLLUP` / `CUBE`;
 - зв'язки між таблицями: один пакетний запит на зв'язок, зі своїми `where` та `order`;
 - за дозволом розробника: Iceberg time travel і вибірка (`asOf`, `sample`).
 
 **Контролює сервер**
 
-- обов'язковий фільтр по партиціях, глобальні фільтри рядків (multi-tenancy), авторизація колонок
-  у фільтрах, сортуванні й групуванні, підписані курсори;
+- обов'язковий фільтр по партиціях, глобальні фільтри рядків (multi-tenancy), авторизація колонок у фільтрах, сортуванні й групуванні, підписані курсори;
 - ліміт рядків, бюджет сканування й кількості запитів на GraphQL-запит, workgroup на поле;
 - ANTLR-guard «рівно один `SELECT`», екранування значень або параметри виконання.
 
 **Експлуатація**
 
-- повтори при тротлінгу, обмеження паралелізму й черги, таймаут, зупинка запитів при скасуванні
-  та при зупинці хоста, ідемпотентний старт;
+- повтори при тротлінгу, обмеження паралелізму й черги, таймаут, зупинка запитів при скасуванні та при зупинці хоста, ідемпотентний старт;
 - single-flight і кеш результатів у шлюзі, повторне використання результатів Athena;
 - журнал, трасування й метрики OpenTelemetry, статистика у відповіді, health check.
 
@@ -121,16 +116,11 @@ dotnet test tests/HotChocolate.Data.Athena.IntegrationTests  # потрібен 
 dotnet run --project samples/Athena.Gateway                  # http://localhost:5149/graphql
 ```
 
-Потрібні .NET 8 SDK і Java (ANTLR генерує лексер і парсер під час збірки; jar завантажується
-пакетом Antlr4BuildTasks). Параметри шлюзу — секція `Athena` в
-[appsettings.json](samples/Athena.Gateway/appsettings.json); облікові дані AWS беруться зі
-стандартного ланцюжка.
+Потрібні .NET 8 SDK і Java (ANTLR генерує лексер і парсер під час збірки; jar завантажується пакетом Antlr4BuildTasks). Параметри шлюзу — секція `Athena` в [appsettings.json](samples/Athena.Gateway/appsettings.json); облікові дані AWS беруться зі стандартного ланцюжка.
 
 ## Відмінності від вихідного опису
 
-- Граматика — `TrinoLexer.g4` / `TrinoParser.g4` з antlr/grammars-v4 (`sql/trino`): окремих
-  `Presto*.g4` там уже немає, а Athena engine v3 — це Trino.
+- Граматика — `TrinoLexer.g4` / `TrinoParser.g4` з antlr/grammars-v4 (`sql/trino`): окремих `Presto*.g4` там уже немає, а Athena engine v3 — це Trino.
 - Замість `Antlr4.CodeGenerator` використано `Antlr4BuildTasks` — він сумісний з `Antlr4.Runtime.Standard`.
-- Фільтр читається через `IFilterContext` (публічний API Hot Chocolate), а не через
-  `FilterVisitor<T>`: код з опису під Hot Chocolate 16 не компілюється.
+- Фільтр читається через `IFilterContext` (публічний API Hot Chocolate), а не через `FilterVisitor<T>`: код з опису під Hot Chocolate 16 не компілюється.
 - Виконання запиту винесено в `IAthenaQueryRunner`, тому його можна підмінити в тестах.

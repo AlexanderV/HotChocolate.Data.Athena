@@ -47,16 +47,12 @@ public class AnimalLog
 
 - Ім'я колонки — ім'я властивості малими літерами або значення `[AthenaColumn]`.
 - Колонкою вважається кожна публічна властивість, яку можна записати; зайві позначайте `[AthenaIgnore]`.
-- Для колонок, де можливий `NULL`, оголошуйте тип як nullable. `NULL` у властивості, яка його не приймає,
-  дає помилку `ATHENA_NULL_VALUE` — [BUG-04](BUG-04-null-in-non-null-fields.md).
-- Значення, яке не перетворюється на тип властивості, дає помилку `ATHENA_INVALID_VALUE` —
-  [BUG-05](BUG-05-invalid-values.md).
+- Для колонок, де можливий `NULL`, оголошуйте тип як nullable. `NULL` у властивості, яка його не приймає, дає помилку `ATHENA_NULL_VALUE` — [BUG-04](BUG-04-null-in-non-null-fields.md).
+- Значення, яке не перетворюється на тип властивості, дає помилку `ATHENA_INVALID_VALUE` — [BUG-05](BUG-05-invalid-values.md).
 - `NaN` та `±Infinity` у `double` і `real` — [BUG-07](BUG-07-nan-and-infinity.md).
 - Enum числом або з власними текстовими значеннями — [BUG-08](BUG-08-enum-storage.md).
-- `[AthenaColumn]` без імені лишає типове ім'я колонки й задає лише спосіб читання:
-  `[AthenaColumn(NullHandling = AthenaNullHandling.UseDefault)]`.
-- Значення `decimal(38, s)`, довші за 28–29 цифр, не вміщаються в `System.Decimal`; для таких колонок
-  є `AthenaDecimal` — [BUG-02](BUG-02-large-decimals.md).
+- `[AthenaColumn]` без імені лишає типове ім'я колонки й задає лише спосіб читання: `[AthenaColumn(NullHandling = AthenaNullHandling.UseDefault)]`.
+- Значення `decimal(38, s)`, довші за 28–29 цифр, не вміщаються в `System.Decimal`; для таких колонок є `AthenaDecimal` — [BUG-02](BUG-02-large-decimals.md).
 - Часові пояси — [BUG-19](BUG-19-time-zones.md), складні типи — [TYPE-02](TYPE-02-complex-types.md).
 
 ## Пов'язані пункти

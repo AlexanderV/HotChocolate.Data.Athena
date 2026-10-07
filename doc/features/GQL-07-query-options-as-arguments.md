@@ -35,13 +35,9 @@ public IExecutable<Order> GetOrders(IResolverContext context) => context.AthenaQ
 
 ## Особливості й обмеження
 
-На полі зв'язку `[AthenaRelation]` аргументи `skip` / `take` заборонені —
-[BUG-23](BUG-23-paging-arguments-on-relations.md); `asOf` разом із `sample` поєднуються —
-[BUG-22](BUG-22-time-travel-with-sampling.md).
+На полі зв'язку `[AthenaRelation]` аргументи `skip` / `take` заборонені — [BUG-23](BUG-23-paging-arguments-on-relations.md); `asOf` разом із `sample` поєднуються — [BUG-22](BUG-22-time-travel-with-sampling.md).
 
-За замовчуванням увімкнено `Paging | Distinct`. Time travel і вибірку розробник вмикає явно:
-вони мають сенс не для кожної таблиці. Аргументи з такими самими іменами, оголошені в резолвері
-вручну, теж застосовуються автоматично.
+За замовчуванням увімкнено `Paging | Distinct`. Time travel і вибірку розробник вмикає явно: вони мають сенс не для кожної таблиці. Аргументи з такими самими іменами, оголошені в резолвері вручну, теж застосовуються автоматично.
 
 ---
 

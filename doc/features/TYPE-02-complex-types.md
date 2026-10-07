@@ -46,12 +46,8 @@ SELECT "id", CAST("tags" AS JSON) AS "tags", CAST("address" AS JSON) AS "address
 
 - Кожна записувана властивість вважається колонкою. Властивість, якої в таблиці немає, позначайте `[AthenaIgnore]`.
 - Вкладений об'єкт читається цілком, навіть якщо запитано одне його поле.
-- `row` перетворюється на JSON-об'єкт з іменами полів лише в Athena engine v3: це зафіксовано в
-  [переліку змін engine v3](https://docs.aws.amazon.com/athena/latest/ug/engine-versions-reference-0003.html) («Casting a struct to JSON now
-  returns field names») і перевірено на Trino 435 (інтеграційні тести).
-- Значення типів `time`, `timestamp with time zone`, `varbinary` та `uuid` рушій на JSON не
-  перетворює, тому всередині `row` / `array` / `map` бібліотека спершу робить із них текст —
-  див. «[BUG-20](BUG-20-nested-dates-times-binaries.md). Вкладені дати, час і двійкові значення».
+- `row` перетворюється на JSON-об'єкт з іменами полів лише в Athena engine v3: це зафіксовано в [переліку змін engine v3](https://docs.aws.amazon.com/athena/latest/ug/engine-versions-reference-0003.html) («Casting a struct to JSON now returns field names») і перевірено на Trino 435 (інтеграційні тести).
+- Значення типів `time`, `timestamp with time zone`, `varbinary` та `uuid` рушій на JSON не перетворює, тому всередині `row` / `array` / `map` бібліотека спершу робить із них текст — див. «[BUG-20](BUG-20-nested-dates-times-binaries.md). Вкладені дати, час і двійкові значення».
 - Фільтрація за складними колонками — пункт [FLT-02](FLT-02-array-and-nested-filters.md). Сортування за ними не підтримується.
 
 ## Пов'язані пункти

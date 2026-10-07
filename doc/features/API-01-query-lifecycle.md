@@ -8,9 +8,7 @@
 
 ## Призначення
 
-Кожен SQL-запит проходить в Athena три кроки, і бібліотека веде його через усі: старт
-(`StartQueryExecution`), очікування завершення (`GetQueryExecution`) і читання всіх сторінок
-результату (`GetQueryResults`).
+Кожен SQL-запит проходить в Athena три кроки, і бібліотека веде його через усі: старт (`StartQueryExecution`), очікування завершення (`GetQueryExecution`) і читання всіх сторінок результату (`GetQueryResults`).
 
 ## Використання
 
@@ -27,10 +25,8 @@ builder.Services.AddAthenaGateway(o =>
 ## Особливості й обмеження
 
 - Результат читається повністю, сторінка за сторінкою, а не лише перша тисяча рядків.
-- Якщо запит не встиг за `QueryTimeout`, він зупиняється в Athena (`StopQueryExecution`), а клієнт
-  отримує помилку `ATHENA_QUERY_TIMEOUT`.
-- `QueryTimeout` стосується одного запуску; дедлайн на весь шлях запиту з чергою й перезапусками —
-  `TotalTimeout` і `.WithTimeout(…)` на полі, [BUG-12](BUG-12-total-timeout.md).
+- Якщо запит не встиг за `QueryTimeout`, він зупиняється в Athena (`StopQueryExecution`), а клієнт отримує помилку `ATHENA_QUERY_TIMEOUT`.
+- `QueryTimeout` стосується одного запуску; дедлайн на весь шлях запиту з чергою й перезапусками — `TotalTimeout` і `.WithTimeout(…)` на полі, [BUG-12](BUG-12-total-timeout.md).
 - Якщо клієнт скасував GraphQL-запит, запит Athena теж зупиняється і не сканує дані далі.
 - Запит, який Athena завершила з помилкою, дає `ATHENA_QUERY_FAILED` (або `ATHENA_SERVICE_ERROR`, `ATHENA_QUERY_CANCELLED`) з ідентифікатором виконання; текст Athena клієнтові типово не показується — [SEC-14](SEC-14-client-error-policy.md).
 - Повтори при тротлінгу — [PERF-01](PERF-01-throttling-and-retries.md), черга шлюзу — [PERF-03](PERF-03-bounded-queue.md), зупинка при зупинці хоста — [API-05](API-05-stop-queries-on-shutdown.md).

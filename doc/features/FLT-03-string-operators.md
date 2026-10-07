@@ -8,8 +8,7 @@
 
 ## Призначення
 
-`AddAthenaFiltering()` замінює `AddFiltering()` і додає до рядкових полів оператори, яких немає
-у стандартному наборі Hot Chocolate:
+`AddAthenaFiltering()` замінює `AddFiltering()` і додає до рядкових полів оператори, яких немає у стандартному наборі Hot Chocolate:
 
 ## Використання
 

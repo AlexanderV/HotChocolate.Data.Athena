@@ -8,8 +8,7 @@
 
 ## Призначення
 
-`RequireComplete()` перетворює мовчазне обрізання на помилку `ATHENA_RESULT_TRUNCATED`: запит бере
-на один рядок більше за ліміт і відмовляє, якщо той рядок існує. Обов'язково для DataLoader ([SRC-01](SRC-01-relations-with-dataloader.md)):
+`RequireComplete()` перетворює мовчазне обрізання на помилку `ATHENA_RESULT_TRUNCATED`: запит бере на один рядок більше за ліміт і відмовляє, якщо той рядок існує. Обов'язково для DataLoader ([SRC-01](SRC-01-relations-with-dataloader.md)):
 
 ## Використання
 

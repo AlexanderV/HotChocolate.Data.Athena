@@ -19,12 +19,9 @@ app.MapHealthChecks("/health");
 
 ## Особливості й обмеження
 
-Перевірка викликає `GetWorkGroup` для налаштованого workgroup (або `primary`): це підтверджує
-облікові дані, регіон і доступ до Athena й нічого не сканує. Вимкнений workgroup дає `Degraded`,
-помилка виклику — `Unhealthy`.
+Перевірка викликає `GetWorkGroup` для налаштованого workgroup (або `primary`): це підтверджує облікові дані, регіон і доступ до Athena й нічого не сканує. Вимкнений workgroup дає `Degraded`, помилка виклику — `Unhealthy`.
 
-Версію рушія, межу сканування й місце результатів того самого workgroup перевіряє старт застосунку —
-[API-06](API-06-workgroup-check-at-startup.md).
+Версію рушія, межу сканування й місце результатів того самого workgroup перевіряє старт застосунку — [API-06](API-06-workgroup-check-at-startup.md).
 
 ---
 

@@ -20,8 +20,7 @@ builder.Services.AddAthenaGateway(o => o.MaxQueriesPerRequest = 10);
 
 ## Особливості й обмеження
 
-На відміну від бюджету сканування ([COST-04](COST-04-scan-budget.md)), ліміт діє до виконання: одинадцятий запит Athena в межах
-одного GraphQL-запиту не стартує й повертає `ATHENA_QUERY_LIMIT_EXCEEDED`.
+На відміну від бюджету сканування ([COST-04](COST-04-scan-budget.md)), ліміт діє до виконання: одинадцятий запит Athena в межах одного GraphQL-запиту не стартує й повертає `ATHENA_QUERY_LIMIT_EXCEEDED`.
 
 ## Пов'язані пункти
 

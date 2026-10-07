@@ -29,12 +29,9 @@ context.AthenaQuery<Event>("events").Sample(10, AthenaSampleMethod.System);
 ## Особливості й обмеження
 
 - Time travel працює лише для таблиць Iceberg; для інших Athena поверне помилку запиту.
-- `BERNOULLI` відбирає рядки, але читає всю таблицю; `SYSTEM` відбирає цілі фрагменти даних і
-  справді зменшує просканований обсяг, зате вибірка грубіша.
-- Time travel і вибірку можна поєднати; `asOf` разом з `asOfVersion` — ні:
-  [BUG-22](BUG-22-time-travel-with-sampling.md).
-- Клієнт задає їх аргументами `asOf`, `asOfVersion`, `sample`, якщо сервер їх увімкнув
-  ([GQL-07](GQL-07-query-options-as-arguments.md)).
+- `BERNOULLI` відбирає рядки, але читає всю таблицю; `SYSTEM` відбирає цілі фрагменти даних і справді зменшує просканований обсяг, зате вибірка грубіша.
+- Time travel і вибірку можна поєднати; `asOf` разом з `asOfVersion` — ні: [BUG-22](BUG-22-time-travel-with-sampling.md).
+- Клієнт задає їх аргументами `asOf`, `asOfVersion`, `sample`, якщо сервер їх увімкнув ([GQL-07](GQL-07-query-options-as-arguments.md)).
 - Перевірено на Trino 435 з каталогом Iceberg.
 - Ці значення не стають параметрами виконання ([API-03](API-03-execution-parameters.md)).
 

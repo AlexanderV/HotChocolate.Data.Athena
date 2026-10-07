@@ -21,8 +21,7 @@
 
 ## Особливості й обмеження
 
-`AthenaQueryRunner` пише ці дані в `ILogger`: успішний запит — рівень `Information`,
-невдалий — `Warning` з причиною. Текст SQL пишеться на рівні `Debug`.
+`AthenaQueryRunner` пише ці дані в `ILogger`: успішний запит — рівень `Information`, невдалий — `Warning` з причиною. Текст SQL пишеться на рівні `Debug`.
 
 ## Пов'язані пункти
 
