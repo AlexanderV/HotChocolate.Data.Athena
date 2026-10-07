@@ -140,11 +140,16 @@ public class PrestoFilterVisitor
                 }
 
                 budget.Add(operation);
-                predicates.Add(VisitOperation(
-                    Operand(expression, operation, column.IsFixedLength),
-                    Adapt(operation, column.Property.PropertyType)));
 
-                if (prefix is null && IsNarrowing(operation))
+                var adapted = Adapt(operation, column.Property.PropertyType);
+
+                // A date that the partition stores in another form is compared in that form: only then
+                // does the engine prune partitions.
+                var stored = prefix is null && column.Encoding is { } encoding ? CompareStored(encoding, adapted) : null;
+
+                predicates.Add(stored ?? VisitOperation(Operand(expression, operation, column.IsFixedLength), adapted));
+
+                if (prefix is null && (column.Encoding is null || stored is not null) && IsNarrowing(operation))
                 {
                     restricted?.Columns.Add(column.Name);
 
@@ -299,6 +304,30 @@ public class PrestoFilterVisitor
         return enumerable is null || typeof(System.Collections.IDictionary).IsAssignableFrom(type)
             ? null
             : enumerable.GetGenericArguments()[0];
+    }
+
+    private static string? CompareStored(AthenaPartitionEncoding encoding, IFilterOperationInfo operation)
+    {
+        if ((operation.Value as IFilterValue)?.Value is not { } value)
+        {
+            return null;
+        }
+
+        return operation.Field.Id switch
+        {
+            DefaultFilterOperations.Equals => encoding.Compare("=", value),
+            DefaultFilterOperations.NotEquals => encoding.Compare("=", value) is { } equal ? $"NOT {Group(equal)}" : null,
+            DefaultFilterOperations.In => value is IEnumerable items ? encoding.In([.. items.Cast<object?>()]) : null,
+            DefaultFilterOperations.NotIn
+                => value is IEnumerable items && encoding.In([.. items.Cast<object?>()]) is { } any ? $"NOT {Group(any)}" : null,
+            DefaultFilterOperations.GreaterThan => encoding.Compare(">", value),
+            DefaultFilterOperations.GreaterThanOrEquals => encoding.Compare(">=", value),
+            DefaultFilterOperations.LowerThan => encoding.Compare("<", value),
+            DefaultFilterOperations.LowerThanOrEquals => encoding.Compare("<=", value),
+            _ => null
+        };
+
+        static string Group(string predicate) => predicate.StartsWith('(') ? predicate : $"({predicate})";
     }
 
     // The columns a filter narrows for the whole query, and those of them it narrows to single values.

@@ -72,6 +72,7 @@
 | [COST-05](COST-05-query-count-limit.md) | Ліміт запитів на GraphQL-запит | сервер |
 | [COST-06](COST-06-partition-column-policy.md) | Політика партицій на колонку | сервер |
 | [COST-07](COST-07-partition-range-width.md) | Ширина діапазону партиції | сервер |
+| [COST-08](COST-08-partition-date-formats.md) | Дата в партиції: формат і складені партиції | сервер |
 
 ### Безпека й авторизація
 

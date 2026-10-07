@@ -94,6 +94,37 @@ public class Query
     public IExecutable<Metric> GetNanMetrics(IResolverContext context)
         => context.AthenaQuery<Metric>("memory.default.metrics").WhereIn(m => m.Score, [double.NaN, double.NegativeInfinity]);
 
+    // The memory connector has no partitions: the check is lifted, the predicates are what is tested.
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<DailyFormatted> GetDailyFormatted(IResolverContext context)
+        => context.AthenaQuery<DailyFormatted>("memory.default.daily").AllowFullScan();
+
+    [UsePaging]
+    [UseSorting]
+    public Task<Connection<DailyFormatted>> GetDailyFormattedPages(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<DailyFormatted>("memory.default.daily").AllowFullScan().ToConnectionAsync(context, d => d.Id, ct);
+
+    [UsePaging]
+    [UseSorting]
+    public Task<Connection<DailySplit>> GetDailySplitPages(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<DailySplit>("memory.default.daily").AllowFullScan().ToConnectionAsync(context, d => d.Id, ct);
+
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<DailyEuropean> GetDailyEuropean(IResolverContext context)
+        => context.AthenaQuery<DailyEuropean>("memory.default.daily").AllowFullScan();
+
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<DailySplit> GetDailySplit(IResolverContext context)
+        => context.AthenaQuery<DailySplit>("memory.default.daily").AllowFullScan();
+
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<DailySplitText> GetDailySplitText(IResolverContext context)
+        => context.AthenaQuery<DailySplitText>("memory.default.daily").AllowFullScan();
+
     [UseFiltering]
     [UseSorting]
     public IExecutable<Ticket> GetTickets(IResolverContext context)
@@ -233,6 +264,40 @@ public class Ticket
     public TicketStatus? Status { get; set; }
 
     public List<TicketStatus>? Labels { get; set; }
+}
+
+public class DailyFormatted
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaPartition(Format = "yyyy/MM/dd")]
+    [AthenaColumn("dt")]
+    public DateOnly? Date { get; set; }
+}
+
+public class DailyEuropean
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaPartition(Format = "dd.MM.yyyy")]
+    [AthenaColumn("eu")]
+    public DateOnly? Date { get; set; }
+}
+
+public class DailySplit
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaPartition(Year = "year", Month = "month", Day = "day")]
+    public DateOnly? Date { get; set; }
+}
+
+public class DailySplitText
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaPartition(Year = "y", Month = "m", Day = "d", TextParts = true)]
+    public DateOnly? Date { get; set; }
 }
 
 public class LakeEvent

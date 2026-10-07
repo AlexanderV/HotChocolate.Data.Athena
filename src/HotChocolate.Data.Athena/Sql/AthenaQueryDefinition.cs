@@ -144,13 +144,13 @@ public sealed record AthenaQueryDefinition
     public AthenaQueryDefinition WhereEquals(AthenaColumn column, object? value)
         => value is null
             ? AddPredicate($"{column.Sql} IS NULL")
-            : AddPredicate(PrestoSqlFormatter.FormatEquals(column.Sql, value), [column.Name], [column.Name]);
+            : AddPredicate(column.EqualsSql(value), [column.Name], [column.Name]);
 
     /// <summary>
     /// Adds <c>column IN (values)</c>. Nothing is in an empty list, <c>null</c> in the list matches a missing value.
     /// </summary>
     public AthenaQueryDefinition WhereIn(AthenaColumn column, IReadOnlyCollection<object?> values)
-        => AddPredicate(PrestoSqlFormatter.FormatIn(column.Sql, values), [column.Name], IsValueList(values) ? [column.Name] : null) with
+        => AddPredicate(column.InSql(values), [column.Name], IsValueList(values) ? [column.Name] : null) with
         {
             InLists = [.. InLists, new AthenaInList(column, [.. values], Predicates.Count)]
         };
@@ -180,7 +180,7 @@ public sealed record AthenaQueryDefinition
         {
             Predicates =
             [
-                .. Predicates.Select((predicate, i) => i == list.Predicate ? PrestoSqlFormatter.FormatIn(list.Column.Sql, values) : predicate)
+                .. Predicates.Select((predicate, i) => i == list.Predicate ? list.Column.InSql(values) : predicate)
             ]
         };
 
@@ -191,7 +191,11 @@ public sealed record AthenaQueryDefinition
 
         if (OrderBy.Count + OrderByExpressions.Count > 0)
         {
-            sql.Append($" ORDER BY {string.Join(", ", OrderBy.Select(o => o.Sql).Concat(OrderByExpressions))}");
+            // A select item hides the column of its name in ORDER BY: the expression of a partition date that is
+            // selected would read its own result there, so the item is sorted by instead.
+            var items = OrderBy.Select(o => o.Column.Encoding is not null && Columns.Contains(o.SelectSql) ? (o with { UseAlias = true }).Sql : o.Sql);
+
+            sql.Append($" ORDER BY {string.Join(", ", items.Concat(OrderByExpressions))}");
         }
 
         if (Skip is > 0)
@@ -358,6 +362,9 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
     /// </summary>
     public bool NonFiniteAsNull { get; init; }
 
+    /// <summary>Sorts by the select item of the column instead of its expression.</summary>
+    internal bool UseAlias { get; init; }
+
     /// <summary>The expression the rows are sorted by.</summary>
     public string KeySql => NonFiniteAsNull ? $"IF(is_finite({Column.Sql}), {Column.Sql})" : Column.Sql;
 
@@ -399,7 +406,7 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
             }
 
             // Inside of ORDER BY the name of the column means the select item that replaced it.
-            var key = IsDistinct && NonFiniteAsNull ? Column.Alias : KeySql;
+            var key = UseAlias || (IsDistinct && NonFiniteAsNull) ? Column.Alias : KeySql;
 
             return $"{key} {direction}{(NullsFirst && IsNullable ? " NULLS FIRST" : "")}";
         }

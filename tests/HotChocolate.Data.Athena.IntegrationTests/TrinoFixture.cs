@@ -69,6 +69,19 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('m-3', -infinity(), NULL, NULL)
             """);
 
+        // COST-08: one date stored as text in two formats, as three numbers and as three padded texts.
+        await Runner.ExecuteAsync(
+            "CREATE TABLE memory.default.daily (id varchar, dt varchar, eu varchar, year integer, month integer, day integer, y varchar, m varchar, d varchar)");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.daily VALUES
+            ('d-1', '2023/12/31', '31.12.2023', 2023, 12, 31, '2023', '12', '31'),
+            ('d-2', '2024/01/05', '05.01.2024', 2024, 1, 5, '2024', '01', '05'),
+            ('d-3', '2024/01/20', '20.01.2024', 2024, 1, 20, '2024', '01', '20'),
+            ('d-4', '2024/02/01', '01.02.2024', 2024, 2, 1, '2024', '02', '01'),
+            ('d-5', '2025/01/01', '01.01.2025', 2025, 1, 1, '2025', '01', '01')
+            """);
+
         await Runner.ExecuteAsync(
             "CREATE TABLE memory.default.tickets (id varchar, priority integer, status varchar, labels array(varchar))");
         await Runner.ExecuteAsync(

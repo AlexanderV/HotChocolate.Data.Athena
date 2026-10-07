@@ -28,6 +28,7 @@ public sealed class AthenaEntityMap
             // The fields of a row without names are matched by the order of the properties in the class.
             .OrderBy(p => p.MetadataToken)
             .Select(p => (p, a: p.GetCustomAttribute<AthenaColumnAttribute>(), partition: p.GetCustomAttribute<AthenaPartitionAttribute>()))
+            .Select(x => (x.p, x.a, x.partition, encoding: AthenaPartitionEncoding.Create(x.p, x.partition, x.a?.Name ?? x.p.Name.ToLowerInvariant())))
             .Select(x => new AthenaColumn(
                 x.p,
                 x.a?.Name ?? x.p.Name.ToLowerInvariant(),
@@ -42,7 +43,8 @@ public sealed class AthenaEntityMap
                 NullHandling = x.a?.NullHandlingOverride,
                 InvalidValueHandling = x.a?.InvalidValueHandlingOverride,
                 NonFiniteNumberHandling = x.a?.NonFiniteNumberHandlingOverride,
-                Expression = x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql,
+                Encoding = x.encoding,
+                Expression = x.encoding?.ValueExpression ?? x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql,
                 IsNullable = Nullable.GetUnderlyingType(x.p.PropertyType) is not null
                     || (!x.p.PropertyType.IsValueType && nullability.Create(x.p).WriteState != NullabilityState.NotNull)
             })
@@ -120,6 +122,17 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
 
     /// <summary>The SQL expression the value is computed with, <c>null</c> for a plain column.</summary>
     public string? Expression { get; init; }
+
+    /// <summary>
+    /// The partition holds the date of this column in another form; <see cref="Expression"/> turns it into the date.
+    /// </summary>
+    internal AthenaPartitionEncoding? Encoding { get; init; }
+
+    /// <summary><c>column = value</c>, written against the stored form of a partition when it has one.</summary>
+    internal string EqualsSql(object value) => Encoding?.Compare("=", value) ?? PrestoSqlFormatter.FormatEquals(Sql, value);
+
+    /// <summary><c>column IN (values)</c>, written against the stored form of a partition when it has one.</summary>
+    internal string InSql(IReadOnlyCollection<object?> values) => Encoding?.In(values) ?? PrestoSqlFormatter.FormatIn(Sql, values);
 
     /// <summary>The quoted name of the column in the result.</summary>
     public string Alias { get; } = PrestoSqlFormatter.QuoteIdentifier(Name);

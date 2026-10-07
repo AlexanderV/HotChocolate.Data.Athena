@@ -77,7 +77,8 @@ The table `zoo_db.events` has no column `user_name` that `Event.UserName` is map
 
   Якщо колонку читає власний конвертер, порівняння типів вимикає `TableCheck.CheckTypes = false`.
 - Поля всередині `struct` / `row` і типи елементів масивів не звіряються — лише тип колонки верхнього рівня.
-- Обчислювані властивості (`[AthenaExpression]`) і `[AthenaIgnore]` не звіряються. Колонки таблиці, яких
+- Обчислювані властивості (`[AthenaExpression]`), дати партицій із форматом чи частинами
+  ([COST-08](COST-08-partition-date-formats.md)) і `[AthenaIgnore]` не звіряються. Колонки таблиці, яких
   немає в сутності, знахідкою не є.
 - Ознакою Iceberg вважається параметр таблиці `table_type = ICEBERG`. Для такої таблиці
   `[AthenaPartition]` не звіряється з ключами партицій: її партиції в каталозі ключами не значаться.
