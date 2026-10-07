@@ -264,8 +264,9 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | [COST-09](features/COST-09-iceberg-hidden-partitioning.md) приховане партиціювання Iceberg | фільтр за вихідною колонкою | `[AthenaPartition(Transform = …)]` на вихідній колонці | звірка перетворення з каталогом |
 | [COST-10](features/COST-10-relation-partition-pushdown.md) партиції батьків у запиті зв'язку | не потрібно: клієнт вибирає поле зв'язку як завжди | `ParentPartition` / `ChildPartition` у `[AthenaRelation]` | кілька колонок партиції (SRC-12) |
 | [COST-11](features/COST-11-stop-query-over-budget.md) зупинка запиту за бюджетом | нічого | `MaxScannedBytesPerQuery` глобально, на сутність і поле; залишок `MaxScannedBytesPerRequest` | клієнт не може звузити (GQL-25); на користувача (TEN-04) |
-| [COST-04](features/COST-04-scan-budget.md) бюджет сканування | нічого | `MaxScannedBytesPerRequest` — глобально | клієнт не може звузити (GQL-25); на операцію (COST-18), на користувача (TEN-04) |
-| [COST-05](features/COST-05-query-count-limit.md) ліміт запитів | нічого | `MaxQueriesPerRequest` — глобально | те саме: GQL-25, COST-18, TEN-04 |
+| [COST-23](features/COST-23-default-cost-limits.md) типові межі вартості | нічого | типові значення чотирьох меж в `AthenaOptions`; зняти межу — `null` у коді | вимога явного значення під час старту (DX-01) |
+| [COST-04](features/COST-04-scan-budget.md) бюджет сканування | нічого | `MaxScannedBytesPerRequest` — глобально (типово 10 ГБ, `null` — без межі) | клієнт не може звузити (GQL-25); на операцію (COST-18), на користувача (TEN-04) |
+| [COST-05](features/COST-05-query-count-limit.md) ліміт запитів | нічого | `MaxQueriesPerRequest` — глобально (типово 20, `null` — без межі) | те саме: GQL-25, COST-18, TEN-04 |
 
 ### Безпека й авторизація
 
@@ -337,7 +338,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | --- | --- | --- | --- |
 | [PERF-01](features/PERF-01-throttling-and-retries.md) тротлінг і повтори | не потрібно | `MaxRetries`, `RetryDelay`, `MaxConcurrentQueries` — глобально | політика ззовні (PERF-15); паралелізм на користувача (TEN-06) |
 | [PERF-02](features/PERF-02-single-flight-and-cache.md) single-flight і кеш | нічого | `CacheDuration`, `CacheMaxEntries` — глобально | `maxAge` клієнта і строк кешу на поле (PERF-09); вимикач single-flight (DX-09) |
-| [PERF-03](features/PERF-03-bounded-queue.md) черга | нічого | `MaxQueuedQueries`, `QueueTimeout` — глобально | класи пріоритету, які клієнт обирає в межах сервера (PERF-14) |
+| [PERF-03](features/PERF-03-bounded-queue.md) черга | нічого | `MaxQueuedQueries` (типово 100), `QueueTimeout` (типово 30 с) — глобально; `null` знімає межу | класи пріоритету, які клієнт обирає в межах сервера (PERF-14) |
 
 ### Спостережуваність і аудит
 

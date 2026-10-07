@@ -124,13 +124,16 @@ public sealed class AthenaOptions
     public int CacheMaxEntries { get; set; } = 1000;
 
     /// <summary>
-    /// The bytes all Athena queries of one GraphQL request may scan. Once reached, further queries are refused.
+    /// The bytes all Athena queries of one GraphQL request may scan. Once reached, further queries are refused,
+    /// and a running query is stopped when it has scanned what was left. 10 GB by default; <c>null</c> lifts
+    /// the limit. It is not a hard ceiling: that is <c>BytesScannedCutoffPerQuery</c> of the workgroup.
     /// </summary>
-    public long? MaxScannedBytesPerRequest { get; set; }
+    public long? MaxScannedBytesPerRequest { get; set; } = 10L * 1024 * 1024 * 1024;
 
     /// <summary>
     /// The bytes one Athena query may scan. The gateway watches the statistics of the running query and stops
-    /// it when it has scanned more; what was scanned until then is paid for. Not limited by default.
+    /// it when it has scanned more; what was scanned until then is paid for. By default only what is left of
+    /// <see cref="MaxScannedBytesPerRequest"/> limits a query.
     /// </summary>
     public long? MaxScannedBytesPerQuery { get; set; }
 
@@ -181,18 +184,21 @@ public sealed class AthenaOptions
 
     /// <summary>
     /// The number of queries that may wait for a free slot, further queries are refused right away.
+    /// 100 by default; <c>null</c> lets the queue grow without a limit.
     /// </summary>
-    public int? MaxQueuedQueries { get; set; }
+    public int? MaxQueuedQueries { get; set; } = 100;
 
     /// <summary>
-    /// The time a query may wait for a free slot before it is refused.
+    /// The time a query may wait for a free slot before it is refused. 30 seconds by default;
+    /// <c>null</c> lets it wait until its request is cancelled.
     /// </summary>
-    public TimeSpan? QueueTimeout { get; set; }
+    public TimeSpan? QueueTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// The number of Athena queries one GraphQL request may start.
+    /// The number of Athena queries one GraphQL request may start: aliases, relations, counts and the parts
+    /// of a split statement all count. 20 by default; <c>null</c> lifts the limit.
     /// </summary>
-    public int? MaxQueriesPerRequest { get; set; }
+    public int? MaxQueriesPerRequest { get; set; } = 20;
 
     /// <summary>
     /// Signs the cursors of keyset pagination (HMAC-SHA256) and binds them to the sort order and the filter.

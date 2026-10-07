@@ -181,7 +181,15 @@ public class QueryScanBudgetTests
         await TestGateway.ExecuteAsync<Query>("{ logs { id } }", runner, o => o.MaxScannedBytesPerQuery = 500);
         Assert.Equal(1_000_000, runner.LastStatement!.MaxScannedBytes);
 
+        // An entity can lift the budget of a query, but not the budget of the whole request.
         await TestGateway.ExecuteAsync<Query>("{ unlimited { id } }", runner, o => o.MaxScannedBytesPerQuery = 500);
+        Assert.Equal(new AthenaOptions().MaxScannedBytesPerRequest, runner.LastStatement!.MaxScannedBytes);
+
+        await TestGateway.ExecuteAsync<Query>("{ unlimited { id } }", runner, o =>
+        {
+            o.MaxScannedBytesPerQuery = 500;
+            o.MaxScannedBytesPerRequest = null;
+        });
         Assert.Null(runner.LastStatement!.MaxScannedBytes);
     }
 

@@ -25,6 +25,14 @@ builder.Services.AddAthenaGateway(o =>
 Коли всі `MaxConcurrentQueries` зайняті, нові запити чекають. Без меж черга росте разом з
 навантаженням; з межами зайві запити одразу отримують `ATHENA_BUSY`.
 
+Типово в черзі може стояти 100 запитів, і кожен чекає не довше 30 секунд; `null` знімає відповідну межу
+([COST-23](COST-23-default-cost-limits.md)).
+
+## Пов'язані пункти
+
+- [COST-23](COST-23-default-cost-limits.md) — Типові межі вартості
+- [BUG-29](BUG-29-strict-queue-limit.md) — Межа черги під сплеском
+
 ---
 
 [Усі можливості](README.md) · [Чекліст](../checklist.md)

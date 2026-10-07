@@ -14,8 +14,10 @@
 ## Використання
 
 ```csharp
-builder.Services.AddAthenaGateway(o => o.MaxScannedBytesPerRequest = 10L * 1024 * 1024 * 1024);
+builder.Services.AddAthenaGateway(o => o.MaxScannedBytesPerRequest = 50L * 1024 * 1024 * 1024);
 ```
+
+Типово бюджет — 10 ГБ; `null` його знімає ([COST-23](COST-23-default-cost-limits.md)).
 
 ## Особливості й обмеження
 
@@ -33,6 +35,7 @@ builder.Services.AddAthenaGateway(o => o.MaxScannedBytesPerRequest = 10L * 1024 
 ## Пов'язані пункти
 
 - [COST-11](COST-11-stop-query-over-budget.md) — Зупинка запиту, що перевищив бюджет
+- [COST-23](COST-23-default-cost-limits.md) — Типові межі вартості
 - [API-02](API-02-idempotent-start-and-result-reuse.md) — Ідемпотентний старт і повторне використання результатів
 - [PERF-02](PERF-02-single-flight-and-cache.md) — Об'єднання однакових запитів і кеш шлюзу
 

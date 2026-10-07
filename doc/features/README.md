@@ -76,6 +76,7 @@
 | [COST-09](COST-09-iceberg-hidden-partitioning.md) | Приховане партиціювання Iceberg | сервер |
 | [COST-10](COST-10-relation-partition-pushdown.md) | Партиції батьків у запиті зв'язку | сервер |
 | [COST-11](COST-11-stop-query-over-budget.md) | Зупинка запиту, що перевищив бюджет | сервер |
+| [COST-23](COST-23-default-cost-limits.md) | Типові межі вартості | сервер |
 
 ### Безпека й авторизація
 

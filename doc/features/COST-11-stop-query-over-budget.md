@@ -19,6 +19,9 @@
 - `MaxScannedBytesPerQuery` — межа на один запит;
 - залишок `MaxScannedBytesPerRequest` на момент старту — те, що GraphQL-запит іще не витратив.
 
+`MaxScannedBytesPerRequest` типово дорівнює 10 ГБ ([COST-23](COST-23-default-cost-limits.md)), тож зупинка
+діє й тоді, коли жодної межі не задано.
+
 ## Використання
 
 ```csharp
