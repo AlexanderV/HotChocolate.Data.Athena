@@ -114,6 +114,9 @@ public sealed class TrinoQueryRunner(HttpClient client) : IAthenaQueryRunner
 {
     public List<string> Statements { get; } = [];
 
+    /// <summary>The number of statements that came with execution parameters.</summary>
+    public int Parameterized;
+
     public async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
     {
         lock (Statements)
@@ -123,7 +126,7 @@ public sealed class TrinoQueryRunner(HttpClient client) : IAthenaQueryRunner
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "/v1/statement")
         {
-            Content = new StringContent(statement.Sql)
+            Content = new StringContent(ToTrinoSql(statement))
         };
         request.Headers.Add("X-Trino-User", "test");
 
@@ -158,6 +161,20 @@ public sealed class TrinoQueryRunner(HttpClient client) : IAthenaQueryRunner
 
             page = await client.GetFromJsonAsync<JsonElement>(nextUri.GetString(), cancellationToken);
         }
+    }
+
+    // Athena binds the parameters itself; EXECUTE IMMEDIATE is the same binding in Trino.
+    private string ToTrinoSql(AthenaStatement statement)
+    {
+        if (statement.Parameters.Count == 0)
+        {
+            return statement.Sql;
+        }
+
+        Interlocked.Increment(ref Parameterized);
+
+        var text = statement.Sql.Replace("'", "''");
+        return $"EXECUTE IMMEDIATE '{text}' USING {string.Join(", ", statement.Parameters)}";
     }
 
     private static string? ToText(JsonElement value)
