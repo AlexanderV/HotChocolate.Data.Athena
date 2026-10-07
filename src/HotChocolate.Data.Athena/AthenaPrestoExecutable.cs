@@ -131,6 +131,13 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             ? With(_query with { MaxOffset = maxOffset })
             : throw new ArgumentOutOfRangeException(nameof(maxOffset), "The limit must not be negative.");
 
+    /// <summary>
+    /// Selects a column in addition to the selected ones. <see cref="IAthenaColumnAuthorizer"/> is not asked:
+    /// the server reads the column for itself, e.g. the key a loader groups the rows by.
+    /// </summary>
+    public AthenaPrestoExecutable<T> Include<TValue>(Expression<Func<T, TValue>> property)
+        => Include(AthenaEntityMap.For<T>().GetColumn(property));
+
     /// <summary>Selects <paramref name="column"/> in addition to the columns the selection set asks for.</summary>
     internal AthenaPrestoExecutable<T> Include(AthenaColumn column)
         => With(_query with { Columns = [.. _query.Columns.Union([column.SelectSql])] });

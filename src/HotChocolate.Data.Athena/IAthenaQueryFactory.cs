@@ -10,7 +10,9 @@ namespace HotChocolate.Data.Athena;
 public interface IAthenaQueryFactory
 {
     /// <summary>
-    /// Creates a query that selects all mapped columns of <paramref name="table"/>.
+    /// Creates a query that selects the mapped columns of <paramref name="table"/> the registered
+    /// <see cref="IAthenaColumnAuthorizer"/> lets the current user read. The properties of the other columns
+    /// keep their default values; <c>.Include(...)</c> reads one of them for the server itself.
     /// </summary>
     AthenaPrestoExecutable<T> Query<T>(AthenaTable table) where T : class, new();
 }
@@ -20,14 +22,31 @@ internal sealed class AthenaQueryFactory(
     IOptions<AthenaOptions> options,
     IServiceProvider services,
     IEnumerable<IAthenaQueryInterceptor> interceptors,
-    AthenaRequestScope? scope = null) : IAthenaQueryFactory
+    AthenaRequestScope? scope = null,
+    IAthenaColumnAuthorizer? authorizer = null) : IAthenaQueryFactory
 {
     public AthenaPrestoExecutable<T> Query<T>(AthenaTable table) where T : class, new()
-        => new(
+    {
+        var map = AthenaEntityMap.For<T>();
+        var guard = new AthenaColumnGuard(authorizer, typeof(T));
+
+        // The same rule as for a field whose resolver needs the entity: what the user may not read is left out.
+        var columns = map.Columns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)).ToArray();
+
+        if (columns.Length == 0)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"None of the fields of `{typeof(T).Name}` may be read.")
+                .SetCode(AthenaErrorCodes.ColumnForbidden)
+                .Build());
+        }
+
+        return new(
             runner,
             options.Value,
             interceptors.Aggregate(
-                AthenaQueryDefinition.Create(table, AthenaEntityMap.For<T>()),
+                AthenaQueryDefinition.Create(table, map) with { Columns = columns.Select(c => c.SelectSql).ToArray() },
                 (query, interceptor) => interceptor.Apply(typeof(T), query, services)),
             scope);
+    }
 }

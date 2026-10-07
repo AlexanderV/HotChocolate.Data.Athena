@@ -263,6 +263,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | [SEC-02](features/SEC-02-server-predicates.md) серверні предикати | `.Where()`, `.WhereIn()` на поле | лише рівність та `IN` (SEC-09) |
 | [SEC-03](features/SEC-03-row-filters.md) фільтри рядків | на сутність, значення з сервісів запиту | ті самі оператори (SEC-09) |
 | [SEC-04](features/SEC-04-column-authorization.md) авторизація колонок | на колонку, вид використання й користувача | маскування замість відмови (SEC-10) |
+| [SEC-17](features/SEC-17-column-authorization-in-factory-queries.md) колонки в запитах фабрики | той самий `IAthenaColumnAuthorizer`; `.Include()` читає колонку для самого сервера | один шлях створення запиту (ARCH-03) |
 | [SEC-05](features/SEC-05-filter-complexity-limits.md) складність фільтра | `FilterLimits` глобально (умови, глибина, список `in`, довжина шаблону); `[AthenaFilterLimits]` на поле, зв'язок і агрегацію | на сутність і користувача (API-20, TEN-04); межі сортування й групування (AGG-21) |
 | [SEC-06](features/SEC-06-values-in-logs-and-traces.md) значення в журналах | `IncludeValuesInDiagnostics` — глобально | |
 | [SEC-07](features/SEC-07-authorization.md) авторизація | засоби Hot Chocolate і серверні предикати | |

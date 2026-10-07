@@ -29,6 +29,16 @@ builder.Services.AddScoped<IAthenaColumnAuthorizer, SalaryAuthorizer>();
 `usage` — `Select`, `Filter`, `Sort`, `Group` або `Aggregate`. Відмова повертає
 `ATHENA_COLUMN_FORBIDDEN`, запит до Athena не надсилається.
 
+- Поле, резолверу якого потрібна вся сутність, і запити `IAthenaQueryFactory` заборонені для читання
+  колонки не відхиляють, а лишають поза `SELECT` — [SEC-17](SEC-17-column-authorization-in-factory-queries.md).
+- Перевіряється те, що попросив клієнт. Серверні предикати `.Where(...)` / `.WhereIn(...)`, фільтри рядків
+  і `.Include(...)` авторизатора не питають: це рішення коду сервера.
+
+## Пов'язані пункти
+
+- [SEC-17](SEC-17-column-authorization-in-factory-queries.md) — Авторизація колонок у запитах фабрики
+- [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
+
 ---
 
 [Усі можливості](README.md) · [Чекліст](../checklist.md)
