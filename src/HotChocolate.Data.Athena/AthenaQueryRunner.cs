@@ -167,6 +167,12 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         {
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "failed"));
+
+            if (ex is AmazonAthenaException rejected)
+            {
+                throw RequestFailed(rejected);
+            }
+
             throw;
         }
         finally
@@ -271,7 +277,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             }
             catch (RetryableQueryException ex)
             {
-                throw QueryFailed(ex.QueryExecutionId, ex.Message);
+                throw QueryFailed(ex.QueryExecutionId, ex.Status);
             }
         }
     }
@@ -405,10 +411,10 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             {
                 if (status.AthenaError?.Retryable == true)
                 {
-                    throw new RetryableQueryException(queryExecutionId, status.StateChangeReason);
+                    throw new RetryableQueryException(queryExecutionId, status);
                 }
 
-                throw QueryFailed(queryExecutionId, status.StateChangeReason);
+                throw QueryFailed(queryExecutionId, status);
             }
 
             // The query is still running: stopping it now saves what it has not scanned yet.
@@ -527,16 +533,77 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
     private TimeSpan GetRetryDelay(int attempt)
         => TimeSpan.FromTicks(_options.RetryDelay.Ticks * (1L << Math.Min(attempt, 10)));
 
-    private GraphQLException QueryFailed(string queryExecutionId, string? reason)
+    // What Athena says about a failure names S3 paths, tables and principals: the client gets a general
+    // message, a code and the id, the text goes to the log and to the exception of the error.
+    private GraphQLException QueryFailed(string queryExecutionId, QueryExecutionStatus status)
     {
-        _logger.LogWarning("Athena query {QueryExecutionId} failed: {Reason}", queryExecutionId, reason);
+        var reason = status.StateChangeReason;
+        var error = status.AthenaError;
+        var cancelled = status.State == QueryExecutionState.CANCELLED;
 
-        return new GraphQLException(ErrorBuilder.New()
-            .SetMessage($"Athena execution failed: {reason}")
-            .SetCode(AthenaErrorCodes.QueryFailed)
+        _logger.LogWarning(
+            "Athena query {QueryExecutionId} {Outcome}: {Reason} (category {ErrorCategory}, type {ErrorType})",
+            queryExecutionId,
+            cancelled ? "was cancelled" : "failed",
+            reason,
+            error?.ErrorCategory,
+            error?.ErrorType);
+
+        // Category 1 is an error of the service, 2 of the query or its data, 3 anything else.
+        var (code, message) = cancelled ? (AthenaErrorCodes.QueryCancelled, "The Athena query was cancelled")
+            : error?.ErrorCategory == 1 ? (AthenaErrorCodes.ServiceError, "Athena could not run the query, try again later")
+            : (AthenaErrorCodes.QueryFailed, "The Athena query failed");
+
+        var builder = ErrorBuilder.New()
+            .SetMessage(Describe(message, reason))
+            .SetCode(code)
             .SetExtension("queryExecutionId", queryExecutionId)
-            .Build());
+            .SetException(new AthenaQueryException(reason ?? message)
+            {
+                QueryExecutionId = queryExecutionId,
+                ErrorCategory = error?.ErrorCategory,
+                ErrorType = error?.ErrorType,
+                Retryable = error?.Retryable
+            });
+
+        if (error?.ErrorCategory is { } category)
+        {
+            builder.SetExtension("errorCategory", category switch { 1 => "SYSTEM", 2 => "USER", _ => "OTHER" });
+        }
+
+        if (error?.ErrorType is { } type)
+        {
+            builder.SetExtension("errorType", type);
+        }
+
+        if (error?.Retryable is { } retryable)
+        {
+            builder.SetExtension("retryable", retryable);
+        }
+
+        return new GraphQLException(builder.Build());
     }
+
+    // The API refused a call: no access, an unknown workgroup, a statement the engine does not accept.
+    private GraphQLException RequestFailed(AmazonAthenaException exception)
+    {
+        _logger.LogError(exception, "Athena rejected a request ({ErrorCode})", exception.ErrorCode);
+
+        var builder = ErrorBuilder.New()
+            .SetMessage(Describe("Athena rejected the request", exception.Message))
+            .SetCode(AthenaErrorCodes.RequestFailed)
+            .SetException(new AthenaQueryException(exception.Message, exception) { AwsErrorCode = exception.ErrorCode });
+
+        if (!string.IsNullOrEmpty(exception.ErrorCode))
+        {
+            builder.SetExtension("awsErrorCode", exception.ErrorCode);
+        }
+
+        return new GraphQLException(builder.Build());
+    }
+
+    private string Describe(string message, string? details)
+        => _options.IncludeErrorDetails && !string.IsNullOrEmpty(details) ? $"{message}: {details}" : $"{message}.";
 
     private static AthenaQueryStatistics CreateStatistics(QueryExecution execution, string queryExecutionId)
     {
@@ -565,8 +632,11 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         }
     }
 
-    private sealed class RetryableQueryException(string queryExecutionId, string? reason) : Exception(reason)
+    private sealed class RetryableQueryException(string queryExecutionId, QueryExecutionStatus status)
+        : Exception(status.StateChangeReason)
     {
         public string QueryExecutionId { get; } = queryExecutionId;
+
+        public QueryExecutionStatus Status { get; } = status;
     }
 }

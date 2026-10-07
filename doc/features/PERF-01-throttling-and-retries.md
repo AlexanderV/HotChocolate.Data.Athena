@@ -18,7 +18,7 @@ Athena обмежує кількість одночасних запитів і 
 | Запитів більше, ніж `MaxConcurrentQueries` | зайві чекають у черзі шлюзу, до Athena не надсилаються |
 | `TooManyRequestsException` / `ThrottlingException` на будь-якому виклику | повтор цього виклику з подвоєнням паузи від `RetryDelay`, до `MaxRetries` разів |
 | Запит завершився `FAILED` з `AthenaError.Retryable = true` | запит запускається заново, до `MaxRetries` разів |
-| Повтори вичерпано | помилка `ATHENA_THROTTLED` або `ATHENA_QUERY_FAILED` |
+| Повтори вичерпано | помилка `ATHENA_THROTTLED`, `ATHENA_SERVICE_ERROR` або `ATHENA_QUERY_FAILED` ([SEC-14](SEC-14-client-error-policy.md)) |
 
 ```csharp
 builder.Services.AddAthenaGateway(o =>

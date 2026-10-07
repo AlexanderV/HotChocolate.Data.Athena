@@ -788,9 +788,23 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
     private AthenaStatement Prepare(string rawSql, bool ensureLength = true)
     {
-        var statement = _options.UseExecutionParameters
-            ? PrestoSqlAntlrProcessor.ValidateAndParameterize(rawSql, CheckSources)
-            : PrestoSqlAntlrProcessor.ValidateAndOptimize(rawSql, inspect: CheckSources);
+        AthenaStatement statement;
+
+        try
+        {
+            statement = _options.UseExecutionParameters
+                ? PrestoSqlAntlrProcessor.ValidateAndParameterize(rawSql, CheckSources)
+                : PrestoSqlAntlrProcessor.ValidateAndOptimize(rawSql, inspect: CheckSources);
+        }
+        catch (GraphQLException ex) when (!_options.IncludeErrorDetails && ex.Errors is [{ Code: AthenaErrorCodes.InvalidSql } refused])
+        {
+            // Why the statement was refused quotes parts of it: names of tables, columns and functions.
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage("The generated SQL was refused before it reached Athena.")
+                .SetCode(AthenaErrorCodes.InvalidSql)
+                .SetException(new AthenaQueryException(refused.Message))
+                .Build());
+        }
 
         if (ensureLength && !Fits(statement))
         {

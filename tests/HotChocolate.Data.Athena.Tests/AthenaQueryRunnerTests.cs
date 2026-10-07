@@ -57,7 +57,9 @@ public class AthenaQueryRunnerTests
         var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.QueryFailed, exception.Errors[0].Code);
-        Assert.Contains("TABLE_NOT_FOUND", exception.Errors[0].Message);
+        // SEC-14: the text of Athena stays on the server.
+        Assert.Equal("The Athena query failed.", exception.Errors[0].Message);
+        Assert.Contains("TABLE_NOT_FOUND", exception.Errors[0].Exception!.Message);
     }
 
     [Fact]

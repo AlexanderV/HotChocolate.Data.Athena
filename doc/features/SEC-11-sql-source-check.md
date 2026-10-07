@@ -36,7 +36,14 @@ public class Item
 ```
 
 ```json
-{ "errors": [{ "message": "The generated Presto SQL is not allowed: it reads the table `other_db.species`, which is neither the table of the query nor one of SqlSources.AllowedTables.", "extensions": { "code": "ATHENA_INVALID_SQL" } }] }
+{ "errors": [{ "message": "The generated SQL was refused before it reached Athena.", "extensions": { "code": "ATHENA_INVALID_SQL" } }] }
+```
+
+Причину клієнт не бачить ([SEC-14](SEC-14-client-error-policy.md)): вона називає таблиці сервера. З
+`IncludeErrorDetails = true` повідомлення каже, що саме не так:
+
+```text
+The generated Presto SQL is not allowed: it reads the table `other_db.species`, which is neither the table of the query nor one of SqlSources.AllowedTables.
 ```
 
 Дозволити довідкову таблицю, обмежити чи заборонити функції:

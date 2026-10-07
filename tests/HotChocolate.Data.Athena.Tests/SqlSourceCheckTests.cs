@@ -240,7 +240,12 @@ public class SqlSourceCheckTests
         configureServices?.Invoke(services);
 
         var executor = await TestGateway.BuildAsync(services
-            .AddAthenaGateway(configure)
+            .AddAthenaGateway(o =>
+            {
+                // The reason of a refusal is hidden from the client by default (SEC-14).
+                o.IncludeErrorDetails = true;
+                configure?.Invoke(o);
+            })
             .AddGraphQLServer()
             .ModifyCostOptions(o => o.EnforceCostLimits = false)
             .AddQueryType<Query>()

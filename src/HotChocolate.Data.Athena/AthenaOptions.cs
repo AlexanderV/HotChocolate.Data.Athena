@@ -156,6 +156,14 @@ public sealed class AthenaOptions
     public bool IncludeValuesInDiagnostics { get; set; }
 
     /// <summary>
+    /// Puts what Athena said about a failure into the message of the GraphQL error and of the health check.
+    /// Off by default: such texts name S3 paths, databases, tables and IAM principals. The client gets a
+    /// general message, the code and the id of the query; the full text goes to the log and to
+    /// <see cref="AthenaQueryException"/>, the exception of the error. Meant for development.
+    /// </summary>
+    public bool IncludeErrorDetails { get; set; }
+
+    /// <summary>
     /// Adds the statistics of the Athena queries to the <c>extensions</c> of the GraphQL response.
     /// </summary>
     public bool IncludeStatisticsInExtensions { get; set; }

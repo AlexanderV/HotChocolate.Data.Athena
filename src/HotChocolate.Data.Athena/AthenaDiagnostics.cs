@@ -53,13 +53,19 @@ internal sealed class AthenaHealthCheck(IAmazonAthena athenaClient, IOptions<Ath
                 new GetWorkGroupRequest { WorkGroup = workGroup },
                 cancellationToken);
 
+            // The page of a health check is often public: the name of the workgroup and the text of AWS,
+            // with its ARNs, are shown only when the server asks for details.
+            var name = options.Value.IncludeErrorDetails ? $"The workgroup `{workGroup}`" : "The workgroup";
+
             return response.WorkGroup?.State == WorkGroupState.ENABLED
-                ? HealthCheckResult.Healthy($"The workgroup `{workGroup}` is enabled.")
-                : HealthCheckResult.Degraded($"The workgroup `{workGroup}` is {response.WorkGroup?.State}.");
+                ? HealthCheckResult.Healthy($"{name} is enabled.")
+                : HealthCheckResult.Degraded($"{name} is {response.WorkGroup?.State}.");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return HealthCheckResult.Unhealthy($"Athena is not reachable: {ex.Message}", ex);
+            return HealthCheckResult.Unhealthy(
+                options.Value.IncludeErrorDetails ? $"Athena is not reachable: {ex.Message}" : "Athena is not reachable.",
+                ex);
         }
     }
 }
