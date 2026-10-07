@@ -71,6 +71,13 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         => With(_query.WhereEquals(AthenaEntityMap.For<T>().GetColumn(property), value));
 
     /// <summary>
+    /// Adds a predicate with any operators: <c>e => e.Day >= from &amp;&amp; e.Region != "x"</c>.
+    /// The client cannot weaken it. What does not read a property of the entity is computed here and now.
+    /// </summary>
+    /// <exception cref="NotSupportedException">A part of the predicate has no translation into SQL.</exception>
+    public AthenaPrestoExecutable<T> Where(Expression<Func<T, bool>> predicate) => With(_query.Where(predicate));
+
+    /// <summary>
     /// Adds <c>column IN (values)</c>. The client cannot weaken this predicate.
     /// </summary>
     public AthenaPrestoExecutable<T> WhereIn<TValue>(Expression<Func<T, TValue>> property, IEnumerable<TValue> values)

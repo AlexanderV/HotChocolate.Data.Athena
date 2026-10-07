@@ -32,6 +32,7 @@ builder.Services.AddAthenaRowFilter<Event>((filter, services) =>
 ## Пов'язані пункти
 
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
+- [SEC-09](SEC-09-server-predicate-expressions.md) — Серверні предикати з довільними операторами: `filter.Where(e => …)`
 
 ---
 

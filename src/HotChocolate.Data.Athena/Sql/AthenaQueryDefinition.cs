@@ -159,6 +159,14 @@ public sealed record AthenaQueryDefinition
             InLists = [.. InLists, new AthenaInList(column, [.. values], Predicates.Count)]
         };
 
+    /// <summary>
+    /// Adds a predicate written as an expression: <c>e => e.Day >= from &amp;&amp; e.Region != "x"</c>.
+    /// The conditions joined with <c>&amp;&amp;</c> at the top restrict their columns for the partition check.
+    /// </summary>
+    /// <exception cref="NotSupportedException">A part of the predicate has no translation into SQL.</exception>
+    public AthenaQueryDefinition Where<T>(System.Linq.Expressions.Expression<Func<T, bool>> predicate)
+        => AthenaPredicateTranslator.Apply(this, predicate, AthenaEntityMap.For<T>());
+
     private static Dictionary<string, AthenaRangeBounds> Merge(
         IReadOnlyDictionary<string, AthenaRangeBounds> first,
         IReadOnlyDictionary<string, AthenaRangeBounds> second)

@@ -259,7 +259,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | [COST-03](features/COST-03-offset-limit.md) межа для `skip` | `skip` | `MaxOffset` глобально (типово 10 000, `null` — без межі); `.WithMaxOffset()` на поле й на агрегацію; шари сутності й поля | на користувача (TEN-04); вибір «обрізати чи відмовляти» (COST-22) |
 | [COST-02](features/COST-02-partition-filter-guard.md) фільтр по партиціях | фільтр у `where` | глобальний вимикач, `[AthenaPartition]`, `.AllowFullScan()` на поле і зв'язок | клієнт не може явно погодитися на повне сканування там, де сервер не проти (GQL-26) |
 | [COST-06](features/COST-06-partition-column-policy.md) політика партицій на колонку | фільтр у `where`: клієнт виконує вимогу сам | `[AthenaPartition(Required = true)]`, `[AthenaPartition(Equality = true)]`; `RequireAllPartitionFilters` глобально, на сутність і поле; `.AllowFullScan()` знімає | на користувача (TEN-04) |
-| [COST-07](features/COST-07-partition-range-width.md) ширина діапазону партиції | межі діапазону у `where`: клієнт виконує вимогу сам | `[AthenaPartition(BoundedRange = true)]`, `[AthenaPartition(MaxRange = …)]`; `RequireBoundedPartitionRanges` глобально, на сутність і поле | серверні діапазони (SEC-09); межа кількості партицій; на користувача (TEN-04) |
+| [COST-07](features/COST-07-partition-range-width.md) ширина діапазону партиції | межі діапазону у `where`: клієнт виконує вимогу сам | `[AthenaPartition(BoundedRange = true)]`, `[AthenaPartition(MaxRange = …)]`; `RequireBoundedPartitionRanges` глобально, на сутність і поле | межа кількості партицій; на користувача (TEN-04) |
 | [COST-08](features/COST-08-partition-date-formats.md) дата в партиції | фільтр і сортування за полем дати, як за звичайним | `[AthenaPartition(Format = …)]`, `[AthenaPartition(Year = …, Month = …, Day = …)]`, `TextParts` | година й партиції за місяцем |
 | [COST-09](features/COST-09-iceberg-hidden-partitioning.md) приховане партиціювання Iceberg | фільтр за вихідною колонкою | `[AthenaPartition(Transform = …)]` на вихідній колонці | звірка перетворення з каталогом |
 | [COST-10](features/COST-10-relation-partition-pushdown.md) партиції батьків у запиті зв'язку | не потрібно: клієнт вибирає поле зв'язку як завжди | `ParentPartition` / `ChildPartition` у `[AthenaRelation]` | кілька колонок партиції (SRC-12) |
@@ -275,8 +275,9 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | Пункт | На сервері | Бракує |
 | --- | --- | --- |
 | [SEC-01](features/SEC-01-sql-injection-protection.md) захист від ін'єкцій | завжди ввімкнено, вимкнути не можна — так і має бути | перелік дозволених таблиць і функцій (SEC-11) |
-| [SEC-02](features/SEC-02-server-predicates.md) серверні предикати | `.Where()`, `.WhereIn()` на поле | лише рівність та `IN` (SEC-09) |
-| [SEC-03](features/SEC-03-row-filters.md) фільтри рядків | на сутність, значення з сервісів запиту | ті самі оператори (SEC-09) |
+| [SEC-02](features/SEC-02-server-predicates.md) серверні предикати | `.Where()`, `.WhereIn()` на поле | серверний предикат на зв'язок (SRC-29) |
+| [SEC-03](features/SEC-03-row-filters.md) фільтри рядків | на сутність, значення з сервісів запиту | маскування колонок (SEC-10) |
+| [SEC-09](features/SEC-09-server-predicate-expressions.md) предикат-вираз | `.Where(e => …)` з довільними операторами на поле, у фільтрі рядків, агрегації й перехоплювачі; клієнт має власний `where` | арифметика й функції над колонкою — через `[AthenaExpression]` |
 | [SEC-04](features/SEC-04-column-authorization.md) авторизація колонок | на колонку, вид використання й користувача | маскування замість відмови (SEC-10) |
 | [SEC-17](features/SEC-17-column-authorization-in-factory-queries.md) колонки в запитах фабрики | той самий `IAthenaColumnAuthorizer`; `.Include()` читає колонку для самого сервера | один шлях створення запиту (ARCH-03) |
 | [SEC-05](features/SEC-05-filter-complexity-limits.md) складність фільтра | `FilterLimits` глобально (умови, глибина, список `in`, довжина шаблону); `[AthenaFilterLimits]` на поле, зв'язок і агрегацію; шари сутності й поля | на користувача (TEN-04); межі сортування й групування (AGG-21) |
@@ -410,7 +411,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | Рівні серверного керування | HC-17, SRC-26, AGG-21, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
 | API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-13, COST-15, COST-16, COST-19, COST-21 |
-| Безпека, орендарі | SEC-09 – SEC-16, TEN-01 – TEN-06 |
+| Безпека, орендарі | SEC-10 – SEC-16, TEN-01 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-09, GQL-21 – GQL-24, HC-01, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04 – PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-02, OBS-05 – OBS-11, DX-01 – DX-08 |

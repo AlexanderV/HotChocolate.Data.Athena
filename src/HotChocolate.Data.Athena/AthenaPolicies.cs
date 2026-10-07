@@ -33,6 +33,14 @@ public sealed class AthenaRowFilter<T>
         return this;
     }
 
+    /// <summary>Adds a predicate with any operators: <c>e => e.Day >= from &amp;&amp; e.Region != "x"</c>.</summary>
+    /// <exception cref="NotSupportedException">A part of the predicate has no translation into SQL.</exception>
+    public AthenaRowFilter<T> Where(Expression<Func<T, bool>> predicate)
+    {
+        Query = Query.Where(predicate);
+        return this;
+    }
+
     /// <summary>Adds <c>column IN (values)</c>.</summary>
     public AthenaRowFilter<T> WhereIn<TValue>(Expression<Func<T, TValue>> property, IEnumerable<TValue> values)
     {

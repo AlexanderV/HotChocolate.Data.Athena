@@ -30,7 +30,14 @@ SELECT "id" FROM "events" WHERE ("day" = '2024-01-15' OR "tenant" = 'other') AND
 
 - `Where(e => e.Prop, null)` дає `IS NULL`;
 - `WhereIn` з порожнім списком дає `false` — запит не повертає рядків;
-- значення екрануються так само, як значення клієнтського фільтра.
+- значення екрануються так само, як значення клієнтського фільтра;
+- діапазони, «не дорівнює», `or` та інші оператори — предикат-вираз
+  `.Where(e => e.Day >= from && e.Kind != "debug")`, [SEC-09](SEC-09-server-predicate-expressions.md).
+
+## Пов'язані пункти
+
+- [SEC-09](SEC-09-server-predicate-expressions.md) — Серверні предикати з довільними операторами
+- [SEC-03](SEC-03-row-filters.md) — Глобальні фільтри рядків
 
 ---
 

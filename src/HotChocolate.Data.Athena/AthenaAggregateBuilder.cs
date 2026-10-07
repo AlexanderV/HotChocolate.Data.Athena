@@ -126,6 +126,17 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     }
 
     /// <summary>
+    /// Restricts the source rows with a predicate of any operators: <c>e => e.Day >= from &amp;&amp; e.Size > 0</c>.
+    /// The client cannot weaken this predicate.
+    /// </summary>
+    /// <exception cref="NotSupportedException">A part of the predicate has no translation into SQL.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> Where(Expression<Func<TSource, bool>> predicate)
+    {
+        _predicates.Add(query => AthenaPredicateTranslator.Apply(query, predicate, _sourceMap));
+        return this;
+    }
+
+    /// <summary>
     /// Restricts the source rows with <c>column IN (values)</c>. The client cannot weaken this predicate.
     /// </summary>
     public AthenaAggregateBuilder<TSource, TResult> WhereIn<TValue>(
