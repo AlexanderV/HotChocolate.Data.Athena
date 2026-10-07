@@ -85,6 +85,39 @@ public class HardeningTests
         Assert.Equal("""SELECT "id", "kind", "tenant" FROM "events" WHERE "kind" = 'a' ORDER BY "kind" ASC LIMIT 100""", _runner.Sql);
     }
 
+    // ---- BUG-31: the column that is read when the selection names none
+
+    [Theory]
+    [InlineData("{ events { __typename } }", """SELECT "id" FROM "events" LIMIT 100""", null)]
+    [InlineData("{ events { __typename } }", """SELECT "kind" FROM "events" LIMIT 100""", nameof(Event.Kind))]
+    [InlineData("{ events { label } }", """SELECT "kind" FROM "events" LIMIT 100""", nameof(Event.Kind))]
+    [InlineData("{ eventPages { totalCount } }", """SELECT count(*) FROM "events" """, nameof(Event.Kind))]
+    public async Task The_column_read_for_an_empty_selection_is_an_allowed_one(string query, string expected, string? allowed)
+    {
+        var json = await ExecuteAsync(query, services =>
+        {
+            if (allowed is not null)
+            {
+                services.AddSingleton<IAthenaColumnAuthorizer>(new Only(allowed));
+            }
+        });
+
+        Assert.False(json.Contains("\"errors\""), json);
+        Assert.Equal(expected.Trim(), _runner.Sql);
+    }
+
+    [Theory]
+    [InlineData("{ events { __typename } }")]
+    [InlineData("{ events { label } }")]
+    [InlineData("{ eventPages { items { __typename } } }")]
+    public async Task An_entity_without_a_readable_column_is_not_read(string query)
+    {
+        var json = await ExecuteAsync(query, services => services.AddSingleton<IAthenaColumnAuthorizer>(new Only()));
+
+        Assert.Contains(AthenaErrorCodes.ColumnForbidden, json);
+        Assert.Empty(_runner.Statements);
+    }
+
     // ---- SEC-08: signed cursors
 
     [Fact]
@@ -317,6 +350,12 @@ public class HardeningTests
     {
         public bool IsAllowed(Type entityType, PropertyInfo property, AthenaColumnUsage usage)
             => property.Name != nameof(Event.Secret);
+    }
+
+    public sealed class Only(params string[] allowed) : IAthenaColumnAuthorizer
+    {
+        public bool IsAllowed(Type entityType, PropertyInfo property, AthenaColumnUsage usage)
+            => allowed.Contains(property.Name);
     }
 
     public class Query

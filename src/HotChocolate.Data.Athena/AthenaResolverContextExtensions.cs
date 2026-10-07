@@ -47,7 +47,15 @@ public static class AthenaResolverContextExtensions
         if (columns.Count == 0)
         {
             // Only __typename is selected: the rows still have to be counted, one column is enough.
-            columns = [map.Columns[0]];
+            // It is read from the table like any other, so it has to be one the user may read.
+            columns =
+            [
+                map.Columns.FirstOrDefault(c => guard.IsAllowed(c, AthenaColumnUsage.Select))
+                    ?? throw new GraphQLException(ErrorBuilder.New()
+                        .SetMessage($"None of the fields of `{typeof(T).Name}` may be read.")
+                        .SetCode(AthenaErrorCodes.ColumnForbidden)
+                        .Build())
+            ];
         }
 
         var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard) with

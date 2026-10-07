@@ -178,6 +178,7 @@
 | [BUG-28](BUG-28-relation-key-types.md) | Ключі зв'язку різних типів | сервер |
 | [BUG-29](BUG-29-strict-queue-limit.md) | Сувора межа черги | сервер |
 | [BUG-30](BUG-30-cursor-paging-over-nan.md) | Курсорна пагінація за колонкою з `NaN` | сервер |
+| [BUG-31](BUG-31-fallback-column-authorization.md) | Колонка, що читається, коли вибірка не називає жодної | сервер |
 
 ## Як додати сторінку
 
