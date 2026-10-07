@@ -12,8 +12,14 @@ public static class PrestoSqlAntlrProcessor
     /// <summary>
     /// Validates <paramref name="rawSql"/> and returns the SQL rendered by <paramref name="optimizer"/>.
     /// </summary>
+    /// <param name="rawSql">The statement.</param>
+    /// <param name="optimizer">Renders the statement; the default renders it as it is.</param>
+    /// <param name="inspect">Looks at the parsed statement before it is rendered and throws when it must not run.</param>
     /// <exception cref="GraphQLException">The SQL is not a single valid query.</exception>
-    public static string ValidateAndOptimize(string rawSql, PrestoOptimizationVisitor? optimizer = null)
+    public static string ValidateAndOptimize(
+        string rawSql,
+        PrestoOptimizationVisitor? optimizer = null,
+        Action<Antlr4.Runtime.Tree.IParseTree>? inspect = null)
     {
         var lexer = new TrinoLexer(new AntlrInputStream(rawSql));
         lexer.RemoveErrorListeners();
@@ -37,6 +43,8 @@ public static class PrestoSqlAntlrProcessor
             throw Invalid("Only queries are allowed.");
         }
 
+        inspect?.Invoke(statement);
+
         return (optimizer ?? new PrestoOptimizationVisitor()).Visit(statement);
     }
 
@@ -44,10 +52,10 @@ public static class PrestoSqlAntlrProcessor
     /// Validates <paramref name="rawSql"/> and moves its literals into execution parameters.
     /// </summary>
     /// <exception cref="GraphQLException">The SQL is not a single valid query.</exception>
-    public static AthenaStatement ValidateAndParameterize(string rawSql)
+    public static AthenaStatement ValidateAndParameterize(string rawSql, Action<Antlr4.Runtime.Tree.IParseTree>? inspect = null)
     {
         var visitor = new PrestoParameterizingVisitor();
-        var sql = ValidateAndOptimize(rawSql, visitor);
+        var sql = ValidateAndOptimize(rawSql, visitor, inspect);
 
         return new AthenaStatement(sql, visitor.Parameters);
     }

@@ -1,3 +1,4 @@
+using HotChocolate.Data.Athena.Antlr;
 using HotChocolate.Execution;
 using HotChocolate.Execution.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -6,6 +7,9 @@ namespace HotChocolate.Data.Athena.Tests;
 
 internal sealed class FakeRunner : IAthenaQueryRunner
 {
+    // The functions the entities, masks and operators of the tests bring along.
+    private static readonly HashSet<string> s_testFunctions = ["upper", "round", "date_trunc", "soundex", "current_user"];
+
     public List<string> Statements { get; } = [];
 
     public string? Sql => Statements.LastOrDefault();
@@ -29,6 +33,13 @@ internal sealed class FakeRunner : IAthenaQueryRunner
             Statements.Add(sql);
             Parameters = statement.Parameters;
             LastStatement = statement;
+        }
+
+        // SEC-11: the list of built-in functions has to cover whatever the library writes into a statement.
+        if (AthenaSqlSources.Read(sql).Functions.FirstOrDefault(f => !AthenaSqlSources.BuiltInFunctions.Contains(f) && !s_testFunctions.Contains(f)) is { } unknown)
+        {
+            throw new InvalidOperationException(
+                $"The statement calls `{unknown}`, which is neither in AthenaSqlSources.BuiltInFunctions nor a function of the tests: {sql}");
         }
 
         return Task.FromResult(Handler?.Invoke(sql) ?? ResultSet);

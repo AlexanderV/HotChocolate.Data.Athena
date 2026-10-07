@@ -780,13 +780,17 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// Returns the SQL that <see cref="ToListAsync"/> sends to Athena.
     /// </summary>
     public override string Print()
-        => PrestoSqlAntlrProcessor.ValidateAndOptimize(Limit(_query.Take ?? _options.DefaultLimit).ToSql());
+        => PrestoSqlAntlrProcessor.ValidateAndOptimize(Limit(_query.Take ?? _options.DefaultLimit).ToSql(), inspect: CheckSources);
+
+    // The statement may read the table of the query and call what the server allows, nothing else.
+    private void CheckSources(Antlr4.Runtime.Tree.IParseTree statement)
+        => new AthenaSqlSourcePolicy(_query.Table, _options.SqlSources).Check(statement);
 
     private AthenaStatement Prepare(string rawSql, bool ensureLength = true)
     {
         var statement = _options.UseExecutionParameters
-            ? PrestoSqlAntlrProcessor.ValidateAndParameterize(rawSql)
-            : PrestoSqlAntlrProcessor.ValidateAndOptimize(rawSql);
+            ? PrestoSqlAntlrProcessor.ValidateAndParameterize(rawSql, CheckSources)
+            : PrestoSqlAntlrProcessor.ValidateAndOptimize(rawSql, inspect: CheckSources);
 
         if (ensureLength && !Fits(statement))
         {

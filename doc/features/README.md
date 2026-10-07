@@ -92,6 +92,7 @@
 | [SEC-08](SEC-08-signed-cursors.md) | Підписані курсори | сервер |
 | [SEC-09](SEC-09-server-predicate-expressions.md) | Серверні предикати з довільними операторами | сервер |
 | [SEC-10](SEC-10-column-masking.md) | Маскування колонок | сервер |
+| [SEC-11](SEC-11-sql-source-check.md) | Перевірка джерел у згенерованому SQL | сервер |
 | [SEC-17](SEC-17-column-authorization-in-factory-queries.md) | Авторизація колонок у запитах фабрики | сервер |
 
 ### SQL: фільтри, сортування, оператори

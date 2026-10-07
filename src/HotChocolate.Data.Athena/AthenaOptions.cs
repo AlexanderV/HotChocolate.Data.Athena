@@ -73,6 +73,11 @@ public sealed class AthenaOptions
     public AthenaTableCheckOptions TableCheck { get; set; } = new();
 
     /// <summary>
+    /// What the generated SQL may read and call: by default only the table of its query, and any function.
+    /// </summary>
+    public AthenaSqlSourceOptions SqlSources { get; set; } = new();
+
+    /// <summary>
     /// The <c>LIMIT</c> that is applied when the GraphQL request does not ask for one.
     /// </summary>
     public int DefaultLimit { get; set; } = 100;
