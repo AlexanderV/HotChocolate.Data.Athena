@@ -1,0 +1,60 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using Amazon.Athena;
+using Amazon.Athena.Model;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
+
+namespace HotChocolate.Data.Athena;
+
+/// <summary>
+/// The tracing source and the meter of the gateway, both named <see cref="Name"/>.
+/// </summary>
+public static class AthenaDiagnostics
+{
+    public const string Name = "HotChocolate.Data.Athena";
+
+    internal static readonly ActivitySource ActivitySource = new(Name);
+
+    private static readonly Meter s_meter = new(Name);
+
+    internal static readonly Counter<long> Queries =
+        s_meter.CreateCounter<long>("athena.queries", description: "The number of executed queries.");
+
+    internal static readonly Counter<long> DataScanned =
+        s_meter.CreateCounter<long>("athena.data_scanned", "By", "The bytes scanned by the queries.");
+
+    internal static readonly Histogram<double> Duration =
+        s_meter.CreateHistogram<double>("athena.query.duration", "ms", "The total time of a query.");
+
+    internal static readonly UpDownCounter<long> Waiting =
+        s_meter.CreateUpDownCounter<long>("athena.queries.waiting", description: "The queries waiting in the gateway.");
+}
+
+/// <summary>
+/// Checks the credentials, the region and the workgroup without scanning any data.
+/// </summary>
+internal sealed class AthenaHealthCheck(IAmazonAthena athenaClient, IOptions<AthenaOptions> options) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(
+        HealthCheckContext context,
+        CancellationToken cancellationToken = default)
+    {
+        var workGroup = options.Value.WorkGroup ?? "primary";
+
+        try
+        {
+            var response = await athenaClient.GetWorkGroupAsync(
+                new GetWorkGroupRequest { WorkGroup = workGroup },
+                cancellationToken);
+
+            return response.WorkGroup?.State == WorkGroupState.ENABLED
+                ? HealthCheckResult.Healthy($"The workgroup `{workGroup}` is enabled.")
+                : HealthCheckResult.Degraded($"The workgroup `{workGroup}` is {response.WorkGroup?.State}.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return HealthCheckResult.Unhealthy($"Athena is not reachable: {ex.Message}", ex);
+        }
+    }
+}

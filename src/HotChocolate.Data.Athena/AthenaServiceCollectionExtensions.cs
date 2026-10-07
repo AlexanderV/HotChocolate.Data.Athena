@@ -1,0 +1,61 @@
+using Amazon.Athena;
+using HotChocolate.Data.Athena;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Options;
+
+namespace Microsoft.Extensions.DependencyInjection;
+
+public static class AthenaServiceCollectionExtensions
+{
+    /// <summary>
+    /// Registers the Athena gateway. Unless an <see cref="IAmazonAthena"/> is registered,
+    /// a client with the default AWS credentials and region resolution is used.
+    /// </summary>
+    public static IServiceCollection AddAthenaGateway(
+        this IServiceCollection services,
+        Action<AthenaOptions>? configure = null)
+    {
+        var options = services.AddOptions<AthenaOptions>();
+
+        if (configure is not null)
+        {
+            options.Configure(configure);
+        }
+
+        services.TryAddSingleton<IAmazonAthena>(_ => new AmazonAthenaClient());
+        services.TryAddSingleton<AthenaQueryRunner>();
+        services.TryAddSingleton<IAthenaQueryRunner>(sp => new CachingAthenaQueryRunner(
+            sp.GetRequiredService<AthenaQueryRunner>(),
+            sp.GetRequiredService<IOptions<AthenaOptions>>()));
+        services.TryAddScoped<AthenaRequestScope>();
+        services.TryAddScoped<IAthenaQueryFactory, AthenaQueryFactory>();
+
+        return services;
+    }
+
+    /// <summary>
+    /// Adds predicates to every query against <typeparamref name="T"/>: field queries, aggregations,
+    /// counts and factory queries. The query is not executed when <paramref name="configure"/> throws.
+    /// </summary>
+    public static IServiceCollection AddAthenaRowFilter<T>(
+        this IServiceCollection services,
+        Action<AthenaRowFilter<T>, IServiceProvider> configure)
+        => services.AddSingleton<IAthenaQueryInterceptor>(new AthenaRowFilterInterceptor<T>(configure));
+
+    /// <summary>
+    /// Adds a health check that reads the configured workgroup.
+    /// </summary>
+    public static IHealthChecksBuilder AddAthena(
+        this IHealthChecksBuilder builder,
+        string name = "athena",
+        HealthStatus? failureStatus = null,
+        IEnumerable<string>? tags = null)
+        => builder.Add(new HealthCheckRegistration(
+            name,
+            sp => new AthenaHealthCheck(
+                sp.GetRequiredService<IAmazonAthena>(),
+                sp.GetRequiredService<IOptions<AthenaOptions>>()),
+            failureStatus,
+            tags));
+}

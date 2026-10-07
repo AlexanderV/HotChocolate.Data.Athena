@@ -1,0 +1,112 @@
+using Microsoft.Extensions.Options;
+
+namespace HotChocolate.Data.Athena;
+
+/// <summary>
+/// Runs identical statements that arrive at the same time only once and, when
+/// <see cref="AthenaOptions.CacheDuration"/> is set, keeps the results in memory.
+/// </summary>
+public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<AthenaOptions> options) : IAthenaQueryRunner
+{
+    private readonly AthenaOptions _options = options.Value;
+    private readonly object _sync = new();
+    private readonly Dictionary<Key, Flight> _flights = [];
+    private readonly Dictionary<Key, (AthenaResultSet Result, DateTime Expires)> _cache = [];
+    private readonly Queue<Key> _cacheOrder = new();
+
+    public async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
+    {
+        var key = new Key(statement.Sql, string.Join('\u001f', statement.Parameters), statement.WorkGroup);
+        Flight flight;
+
+        lock (_sync)
+        {
+            if (_cache.TryGetValue(key, out var cached) && cached.Expires > DateTime.UtcNow)
+            {
+                return cached.Result with { FromCache = true };
+            }
+
+            if (!_flights.TryGetValue(key, out flight!))
+            {
+                // The flight is registered before it starts: it removes itself when it is done.
+                flight = new Flight();
+                _flights.Add(key, flight);
+                flight.Task = RunAsync(key, statement, flight);
+            }
+
+            flight.Waiters++;
+        }
+
+        try
+        {
+            return await flight.Task.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            lock (_sync)
+            {
+                // The query keeps running for the other waiters.
+                if (--flight.Waiters == 0 && !flight.Task.IsCompleted)
+                {
+                    flight.Cancellation.Cancel();
+                }
+            }
+
+            throw;
+        }
+    }
+
+    private async Task<AthenaResultSet> RunAsync(Key key, AthenaStatement statement, Flight flight)
+    {
+        // Leaves the lock of the caller before the query starts.
+        await Task.Yield();
+
+        try
+        {
+            var result = await inner.ExecuteAsync(statement, flight.Cancellation.Token);
+
+            if (_options.CacheDuration is { } duration && duration > TimeSpan.Zero)
+            {
+                Store(key, result, DateTime.UtcNow + duration);
+            }
+
+            return result;
+        }
+        finally
+        {
+            lock (_sync)
+            {
+                _flights.Remove(key);
+            }
+        }
+    }
+
+    private void Store(Key key, AthenaResultSet result, DateTime expires)
+    {
+        lock (_sync)
+        {
+            if (!_cache.ContainsKey(key))
+            {
+                _cacheOrder.Enqueue(key);
+            }
+
+            _cache[key] = (result, expires);
+
+            while (_cache.Count > Math.Max(1, _options.CacheMaxEntries))
+            {
+                _cache.Remove(_cacheOrder.Dequeue());
+            }
+        }
+    }
+
+    private sealed record Key(string Sql, string Parameters, string? WorkGroup);
+
+    private sealed class Flight
+    {
+        public Task<AthenaResultSet> Task { get; set; } = null!;
+
+        public CancellationTokenSource Cancellation { get; } = new();
+
+        public int Waiters { get; set; }
+    }
+}

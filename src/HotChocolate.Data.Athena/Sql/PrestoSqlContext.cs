@@ -1,0 +1,33 @@
+using System.Text;
+
+namespace HotChocolate.Data.Athena.Sql;
+
+/// <summary>
+/// Accumulates the fragments of the SQL statement that is being generated.
+/// </summary>
+public class PrestoSqlContext
+{
+    private readonly StringBuilder _queryBuilder = new();
+
+    /// <summary>
+    /// The columns every row of the result is restricted by, used for the partition check.
+    /// </summary>
+    public HashSet<string> RestrictedColumns { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Called for every column of the entity the filter refers to, e.g. to check whether it may be used.
+    /// </summary>
+    public Action<Metadata.AthenaColumn>? ColumnUsed { get; init; }
+
+    public bool IsEmpty => _queryBuilder.Length == 0;
+
+    public PrestoSqlContext Append(string text)
+    {
+        _queryBuilder.Append(text);
+        return this;
+    }
+
+    public string GetSql() => _queryBuilder.ToString();
+
+    public override string ToString() => GetSql();
+}

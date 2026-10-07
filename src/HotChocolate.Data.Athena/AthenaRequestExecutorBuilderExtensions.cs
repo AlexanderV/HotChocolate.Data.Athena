@@ -1,0 +1,94 @@
+using HotChocolate.Collections.Immutable;
+using HotChocolate.Data;
+using HotChocolate.Data.Athena;
+using HotChocolate.Configuration;
+using HotChocolate.Data.Filters;
+using HotChocolate.Data.Filters.Expressions;
+using HotChocolate.Types;
+using HotChocolate.Execution;
+using HotChocolate.Execution.Configuration;
+using HotChocolate.Execution.Instrumentation;
+using Microsoft.Extensions.Options;
+
+namespace Microsoft.Extensions.DependencyInjection;
+
+public static class AthenaRequestExecutorBuilderExtensions
+{
+    /// <summary>
+    /// Adds filtering with the default operations of Hot Chocolate plus the string operations of
+    /// <see cref="AthenaFilterOperations"/>: <c>matches</c>, <c>ieq</c>, <c>icontains</c>,
+    /// <c>istartsWith</c>, <c>iendsWith</c>.
+    /// </summary>
+    public static IRequestExecutorBuilder AddAthenaFiltering(
+        this IRequestExecutorBuilder builder,
+        Action<IFilterConventionDescriptor>? configure = null)
+        => builder.AddFiltering(convention =>
+        {
+            convention.AddDefaults();
+
+            convention.Operation(AthenaFilterOperations.Matches).Name("matches");
+            convention.Operation(AthenaFilterOperations.IEquals).Name("ieq");
+            convention.Operation(AthenaFilterOperations.IContains).Name("icontains");
+            convention.Operation(AthenaFilterOperations.IStartsWith).Name("istartsWith");
+            convention.Operation(AthenaFilterOperations.IEndsWith).Name("iendsWith");
+
+            convention.Configure<StringOperationFilterInputType>(type =>
+            {
+                type.Operation(AthenaFilterOperations.Matches).Type<StringType>();
+                type.Operation(AthenaFilterOperations.IEquals).Type<StringType>();
+                type.Operation(AthenaFilterOperations.IContains).Type<StringType>();
+                type.Operation(AthenaFilterOperations.IStartsWith).Type<StringType>();
+                type.Operation(AthenaFilterOperations.IEndsWith).Type<StringType>();
+            });
+
+            // Hot Chocolate wants a handler for every operation; these are translated by PrestoFilterVisitor.
+            convention.AddProviderExtension(
+                new QueryableFilterProviderExtension(provider => provider.AddFieldHandler(new AthenaFilterFieldHandler())));
+
+            configure?.Invoke(convention);
+        });
+
+    /// <summary>
+    /// Writes the statistics of the Athena queries of a request into the <c>extensions</c> of its response
+    /// when <see cref="AthenaOptions.IncludeStatisticsInExtensions"/> is set.
+    /// </summary>
+    public static IRequestExecutorBuilder AddAthenaStatistics(this IRequestExecutorBuilder builder)
+        => builder.AddDiagnosticEventListener<AthenaStatisticsListener>();
+}
+
+/// <summary>
+/// Accepts the operations with an id of <see cref="AthenaFilterOperations.FirstCustomId"/> and above,
+/// so that the schema can be built. The filter itself is turned into SQL, never into an expression.
+/// </summary>
+internal sealed class AthenaFilterFieldHandler : FilterFieldHandler<QueryableFilterContext, System.Linq.Expressions.Expression>
+{
+    public override bool CanHandle(
+        ITypeCompletionContext context,
+        IFilterInputTypeConfiguration typeConfiguration,
+        IFilterFieldConfiguration fieldConfiguration)
+        => fieldConfiguration is FilterOperationFieldConfiguration { Id: >= AthenaFilterOperations.FirstCustomId };
+}
+
+internal sealed class AthenaStatisticsListener : ExecutionDiagnosticEventListener
+{
+    // The options live in the services of the application, which are only reachable through the request.
+    public override IDisposable ExecuteRequest(RequestContext context)
+    {
+        var options = context.RequestServices.GetService<IOptions<AthenaOptions>>()?.Value;
+        return options?.IncludeStatisticsInExtensions == true ? new RequestScope(context) : EmptyScope;
+    }
+
+    private sealed class RequestScope(RequestContext context) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (context.Result is OperationResult result
+                && context.ContextData.TryGetValue(AthenaRequestScope.ContextDataKey, out var value)
+                && value is AthenaRequestScope { Queries: > 0 } scope)
+            {
+                var extensions = result.Extensions ?? ImmutableOrderedDictionary<string, object?>.Empty;
+                result.Extensions = extensions.SetItem("athena", scope.ToExtension());
+            }
+        }
+    }
+}

@@ -1,0 +1,27 @@
+namespace HotChocolate.Data.Athena;
+
+/// <summary>
+/// The ids of the filter operations <c>AddAthenaFiltering</c> adds to the defaults of Hot Chocolate.
+/// </summary>
+public static class AthenaFilterOperations
+{
+    /// <summary>
+    /// Operations with this id or a higher one are left to <c>PrestoFilterVisitor</c>. Use ids from 2000 for your own.
+    /// </summary>
+    public const int FirstCustomId = 1000;
+
+    /// <summary><c>regexp_like(column, pattern)</c></summary>
+    public const int Matches = 1001;
+
+    /// <summary>Case insensitive <c>eq</c>.</summary>
+    public const int IEquals = 1002;
+
+    /// <summary>Case insensitive <c>contains</c>.</summary>
+    public const int IContains = 1003;
+
+    /// <summary>Case insensitive <c>startsWith</c>.</summary>
+    public const int IStartsWith = 1004;
+
+    /// <summary>Case insensitive <c>endsWith</c>.</summary>
+    public const int IEndsWith = 1005;
+}

@@ -1,0 +1,412 @@
+using System.Globalization;
+using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
+using HotChocolate.Data.Athena.Antlr;
+using HotChocolate.Data.Athena.Metadata;
+using HotChocolate.Data.Athena.Sql;
+using HotChocolate.Data.Projections.Context;
+using HotChocolate.Resolvers;
+using HotChocolate.Types.Pagination;
+
+namespace HotChocolate.Data.Athena;
+
+/// <summary>
+/// A deferred Athena query. The SQL is generated, validated with the Presto grammar
+/// and sent to Athena when the execution engine asks for the result.
+/// </summary>
+public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, new()
+{
+    private readonly IAthenaQueryRunner _runner;
+    private readonly AthenaOptions _options;
+    private readonly AthenaQueryDefinition _query;
+    private readonly AthenaRequestScope? _scope;
+
+    public AthenaPrestoExecutable(
+        IAthenaQueryRunner runner,
+        AthenaOptions options,
+        AthenaQueryDefinition query,
+        AthenaRequestScope? scope = null)
+    {
+        _runner = runner;
+        _options = options;
+        _query = query;
+        _scope = scope;
+    }
+
+    public override object Source => _query;
+
+    /// <summary>
+    /// Skips the first <paramref name="count"/> rows. <c>null</c> keeps the current value.
+    /// </summary>
+    public AthenaPrestoExecutable<T> Skip(int? count)
+    {
+        if (count is < 0)
+        {
+            throw new GraphQLException("`skip` must not be negative.");
+        }
+
+        return count is null ? this : With(_query with { Skip = count });
+    }
+
+    /// <summary>
+    /// Limits the number of rows. <c>null</c> keeps the current value.
+    /// </summary>
+    public AthenaPrestoExecutable<T> Take(int? count)
+    {
+        if (count is < 0)
+        {
+            throw new GraphQLException("`take` must not be negative.");
+        }
+
+        return count is null ? this : With(_query with { Take = count });
+    }
+
+    /// <summary>
+    /// Adds <c>column = value</c> (or <c>IS NULL</c>). The client cannot weaken this predicate.
+    /// </summary>
+    public AthenaPrestoExecutable<T> Where<TValue>(Expression<Func<T, TValue>> property, TValue value)
+        => With(_query.WhereEquals(AthenaEntityMap.For<T>().GetColumn(property), value));
+
+    /// <summary>
+    /// Adds <c>column IN (values)</c>. The client cannot weaken this predicate.
+    /// </summary>
+    public AthenaPrestoExecutable<T> WhereIn<TValue>(Expression<Func<T, TValue>> property, IEnumerable<TValue> values)
+        => With(_query.WhereIn(AthenaEntityMap.For<T>().GetColumn(property), values.Cast<object?>().ToArray()));
+
+    /// <summary>
+    /// Reads an Iceberg table as it was at <paramref name="timestamp"/>.
+    /// </summary>
+    public AthenaPrestoExecutable<T> AsOf(DateTimeOffset timestamp)
+        => With(_query with
+        {
+            TableSuffix = "FOR TIMESTAMP AS OF TIMESTAMP "
+                + $"'{timestamp.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)} UTC'"
+        });
+
+    /// <summary>
+    /// Reads the snapshot <paramref name="snapshotId"/> of an Iceberg table.
+    /// </summary>
+    public AthenaPrestoExecutable<T> AsOfVersion(long snapshotId)
+        => With(_query with { TableSuffix = $"FOR VERSION AS OF {snapshotId.ToString(CultureInfo.InvariantCulture)}" });
+
+    /// <summary>
+    /// Reads a random sample of about <paramref name="percent"/> percent of the table.
+    /// </summary>
+    public AthenaPrestoExecutable<T> Sample(double percent, AthenaSampleMethod method = AthenaSampleMethod.Bernoulli)
+    {
+        if (percent is not (> 0 and <= 100))
+        {
+            throw new ArgumentOutOfRangeException(nameof(percent), "The sample has to be within (0, 100] percent.");
+        }
+
+        var keyword = method == AthenaSampleMethod.System ? "SYSTEM" : "BERNOULLI";
+
+        return With(_query with
+        {
+            TableSuffix = $"TABLESAMPLE {keyword} ({percent.ToString("R", CultureInfo.InvariantCulture)})"
+        });
+    }
+
+    /// <summary>
+    /// Runs the query in <paramref name="workGroup"/> instead of the configured workgroup.
+    /// </summary>
+    public AthenaPrestoExecutable<T> WithWorkGroup(string workGroup) => With(_query with { WorkGroup = workGroup });
+
+    /// <summary>Selects <paramref name="column"/> in addition to the columns the selection set asks for.</summary>
+    internal AthenaPrestoExecutable<T> Include(AthenaColumn column)
+        => With(_query with { Columns = [.. _query.Columns.Union([column.SelectSql])] });
+
+    internal AthenaPrestoExecutable<T> WhereIn(AthenaColumn column, IEnumerable<object> values)
+        => With(_query.WhereIn(column, values.Cast<object?>().ToArray()));
+
+    /// <summary>
+    /// Makes <see cref="ToListAsync"/> fail when there are more rows than the limit, instead of dropping them silently.
+    /// </summary>
+    public AthenaPrestoExecutable<T> RequireComplete() => With(_query with { RequireComplete = true });
+
+    /// <summary>
+    /// Removes duplicate rows, compared by the selected columns.
+    /// </summary>
+    public AthenaPrestoExecutable<T> Distinct() => With(_query with { IsDistinct = true });
+
+    /// <summary>
+    /// Allows the query to run without a predicate on a partition column.
+    /// </summary>
+    public AthenaPrestoExecutable<T> AllowFullScan() => With(_query with { AllowFullScan = true });
+
+    private AthenaPrestoExecutable<T> With(AthenaQueryDefinition query) => new(_runner, _options, query, _scope);
+
+    private void EnsurePartitionFilter()
+    {
+        if (!_options.RequirePartitionFilter || _query.AllowFullScan)
+        {
+            return;
+        }
+
+        var partitions = _query.PartitionColumns;
+
+        if (partitions.Count > 0 && !partitions.Any(_query.RestrictedColumns.Contains))
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"The query has to filter by a partition column: {string.Join(", ", partitions)}.")
+                .SetCode(AthenaErrorCodes.PartitionFilterRequired)
+                .Build());
+        }
+    }
+
+    public override async ValueTask<List<T>> ToListAsync(CancellationToken cancellationToken = default)
+    {
+        var query = Limit(_query.Take ?? _options.DefaultLimit);
+
+        if (!_query.RequireComplete)
+        {
+            return await ExecuteAsync(query, cancellationToken);
+        }
+
+        // One row beyond the limit proves that the result would have been cut off.
+        var limit = query.Take!.Value;
+        var items = await ExecuteAsync(query with { Take = limit + 1 }, cancellationToken);
+
+        if (items.Count > limit)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"The query returns more than {limit} rows, the result would be incomplete.")
+                .SetCode(AthenaErrorCodes.ResultTruncated)
+                .Build());
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// Runs the query and returns the rows as Athena sent them.
+    /// </summary>
+    internal Task<AthenaResultSet> ToResultSetAsync(CancellationToken cancellationToken)
+    {
+        EnsurePartitionFilter();
+
+        return RunAsync(Limit(_query.Take ?? _options.DefaultLimit).ToSql(), cancellationToken);
+    }
+
+    public override async IAsyncEnumerable<T> ToAsyncEnumerable(
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        foreach (var item in await ToListAsync(cancellationToken))
+        {
+            yield return item;
+        }
+    }
+
+    public override async ValueTask<T?> FirstOrDefaultAsync(CancellationToken cancellationToken = default)
+        => (await ExecuteAsync(Limit(1), cancellationToken)).FirstOrDefault();
+
+    public override async ValueTask<T?> SingleOrDefaultAsync(CancellationToken cancellationToken = default)
+        => (await ExecuteAsync(Limit(2), cancellationToken)).SingleOrDefault();
+
+    /// <summary>
+    /// Reads the page that the <c>skip</c> / <c>take</c> arguments of an <c>[UseOffsetPaging]</c> field ask for.
+    /// The total count is only queried when the request selects it.
+    /// </summary>
+    public Task<CollectionSegment<T>> ToCollectionSegmentAsync(
+        IResolverContext context,
+        CancellationToken cancellationToken = default)
+    {
+        var selection = context.GetSelectedField();
+
+        return ToCollectionSegmentAsync(
+            context.ArgumentValue<int?>("skip"),
+            context.ArgumentValue<int?>("take"),
+            includeItems: selection.IsSelected("items") || selection.IsSelected("pageInfo"),
+            includeTotalCount: selection.IsSelected("totalCount"),
+            cancellationToken);
+    }
+
+    public async Task<CollectionSegment<T>> ToCollectionSegmentAsync(
+        int? skip,
+        int? take,
+        bool includeItems = true,
+        bool includeTotalCount = false,
+        CancellationToken cancellationToken = default)
+    {
+        var offset = Skip(skip)._query.Skip ?? 0;
+        var size = Math.Min(Take(take)._query.Take ?? _options.DefaultLimit, _options.MaxLimit);
+
+        // One row more than the page tells whether there is a next page.
+        var itemsTask = includeItems
+            ? ExecuteAsync(_query with { Skip = offset, Take = size + 1 }, cancellationToken)
+            : Task.FromResult(new List<T>());
+        var countTask = includeTotalCount ? CountAsync(cancellationToken).AsTask() : Task.FromResult(0);
+
+        await Task.WhenAll(itemsTask, countTask);
+
+        var items = itemsTask.Result;
+        var hasNextPage = items.Count > size;
+
+        if (hasNextPage)
+        {
+            items.RemoveAt(size);
+        }
+
+        return new CollectionSegment<T>(items, new CollectionSegmentInfo(hasNextPage, offset > 0), countTask.Result);
+    }
+
+    /// <summary>
+    /// Reads the page that the <c>first</c> / <c>after</c> or <c>last</c> / <c>before</c> arguments of an
+    /// <c>[UsePaging]</c> field ask for, using keyset pagination.
+    /// <paramref name="key"/> is a unique column that makes the order deterministic.
+    /// </summary>
+    public Task<Connection<T>> ToConnectionAsync<TKey>(
+        IResolverContext context,
+        Expression<Func<T, TKey>> key,
+        CancellationToken cancellationToken = default)
+    {
+        var selection = context.GetSelectedField();
+        var arguments = context.Selection.Field.Arguments;
+
+        return ToConnectionAsync(
+            key,
+            context.ArgumentValue<int?>("first"),
+            context.ArgumentValue<string?>("after"),
+            arguments.ContainsField("last") ? context.ArgumentValue<int?>("last") : null,
+            arguments.ContainsField("before") ? context.ArgumentValue<string?>("before") : null,
+            includeItems: selection.IsSelected("edges") || selection.IsSelected("nodes") || selection.IsSelected("pageInfo"),
+            includeTotalCount: selection.IsSelected("totalCount"),
+            cancellationToken);
+    }
+
+    public Task<Connection<T>> ToConnectionAsync<TKey>(
+        Expression<Func<T, TKey>> key,
+        int? first,
+        string? after,
+        bool includeItems = true,
+        bool includeTotalCount = false,
+        CancellationToken cancellationToken = default)
+        => ToConnectionAsync(key, first, after, null, null, includeItems, includeTotalCount, cancellationToken);
+
+    public async Task<Connection<T>> ToConnectionAsync<TKey>(
+        Expression<Func<T, TKey>> key,
+        int? first,
+        string? after,
+        int? last,
+        string? before,
+        bool includeItems = true,
+        bool includeTotalCount = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (_query.IsAggregate || _query.IsDistinct)
+        {
+            throw new NotSupportedException("Cursor pagination is not supported for aggregated or distinct queries.");
+        }
+
+        var backward = last is not null || before is not null;
+
+        if (backward && (first is not null || after is not null))
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage("Use either `first` / `after` or `last` / `before`.")
+                .SetCode(AthenaErrorCodes.InvalidCursor)
+                .Build());
+        }
+
+        var keyColumn = AthenaEntityMap.For<T>().GetColumn(key);
+        var size = Math.Min(Take(backward ? last : first)._query.Take ?? _options.DefaultLimit, _options.MaxLimit);
+        var cursor = backward ? before : after;
+
+        var orderBy = _query.OrderBy.Any(o => o.Column == keyColumn)
+            ? _query.OrderBy
+            : [.. _query.OrderBy, new AthenaSortItem(keyColumn, Descending: false)];
+
+        // A signed cursor is only valid for the sort order and the filter it was created for.
+        var signingKey = _options.CursorSigningKey;
+        var binding = string.Join('|', orderBy.Select(o => o.Sql).Concat(_query.Predicates));
+
+        var page = _query with
+        {
+            // The cursor is built from the sort columns, they have to be read.
+            Columns = [.. _query.Columns.Union(orderBy.Select(o => o.Column.SelectSql))],
+            // A backward page is read from its end and turned around afterwards.
+            OrderBy = backward ? [.. orderBy.Select(o => o.Reverse())] : orderBy,
+            Skip = null,
+            Take = size + 1
+        };
+
+        if (cursor is not null)
+        {
+            page = page.AddPredicate(
+                AthenaCursor.CreatePredicate(orderBy, AthenaCursor.Decode(cursor, orderBy, signingKey, binding), backward));
+        }
+
+        var itemsTask = includeItems ? ExecuteAsync(page, cancellationToken) : Task.FromResult(new List<T>());
+        var countTask = includeTotalCount ? CountAsync(cancellationToken).AsTask() : Task.FromResult(0);
+
+        await Task.WhenAll(itemsTask, countTask);
+
+        var items = itemsTask.Result;
+        var hasMore = items.Count > size;
+
+        if (hasMore)
+        {
+            items.RemoveAt(size);
+        }
+
+        if (backward)
+        {
+            items.Reverse();
+        }
+
+        var edges = items
+            .Select(item => new Edge<T>(item, AthenaCursor.Encode(item, orderBy, signingKey, binding)))
+            .ToArray();
+        var pageInfo = new ConnectionPageInfo(
+            hasNextPage: backward ? cursor is not null : hasMore,
+            hasPreviousPage: backward ? hasMore : cursor is not null,
+            edges.FirstOrDefault()?.Cursor,
+            edges.LastOrDefault()?.Cursor);
+
+        return new Connection<T>(edges, pageInfo, countTask.Result);
+    }
+
+    public override async ValueTask<int> CountAsync(CancellationToken cancellationToken = default)
+    {
+        EnsurePartitionFilter();
+
+        var result = await RunAsync(_query.ToCountSql(), cancellationToken);
+
+        return int.Parse(result.Rows[0][0]!, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Returns the SQL that <see cref="ToListAsync"/> sends to Athena.
+    /// </summary>
+    public override string Print()
+        => PrestoSqlAntlrProcessor.ValidateAndOptimize(Limit(_query.Take ?? _options.DefaultLimit).ToSql());
+
+    private AthenaStatement Prepare(string rawSql)
+    {
+        var statement = _options.UseExecutionParameters
+            ? PrestoSqlAntlrProcessor.ValidateAndParameterize(rawSql)
+            : PrestoSqlAntlrProcessor.ValidateAndOptimize(rawSql);
+
+        return statement with { WorkGroup = _query.WorkGroup };
+    }
+
+    private AthenaQueryDefinition Limit(int take)
+        => _query with { Take = Math.Min(take, _options.MaxLimit) };
+
+    private async Task<List<T>> ExecuteAsync(AthenaQueryDefinition query, CancellationToken cancellationToken)
+    {
+        EnsurePartitionFilter();
+
+        return AthenaRowMapper.Map<T>(await RunAsync(query.ToSql(), cancellationToken));
+    }
+
+    private async Task<AthenaResultSet> RunAsync(string rawSql, CancellationToken cancellationToken)
+    {
+        _scope?.EnsureBudget();
+
+        var result = await _runner.ExecuteAsync(Prepare(rawSql), cancellationToken);
+
+        _scope?.Record(result);
+        return result;
+    }
+}

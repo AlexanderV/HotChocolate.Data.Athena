@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/Athena.Gateway/Athena.Gateway.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/HotChocolate.Data.Athena/HotChocolate.Data.Athena.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HotChocolate.Data.Athena.IntegrationTests/HotChocolate.Data.Athena.IntegrationTests.csproj" />
+    <Project Path="tests/HotChocolate.Data.Athena.Tests/HotChocolate.Data.Athena.Tests.csproj" />
+  </Folder>
+</Solution>

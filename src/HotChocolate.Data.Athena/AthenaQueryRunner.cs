@@ -1,0 +1,394 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using Amazon.Athena;
+using Amazon.Athena.Model;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+
+namespace HotChocolate.Data.Athena;
+
+/// <summary>
+/// Drives the asynchronous life cycle of an Athena query: start, poll, read the result pages.
+/// </summary>
+public sealed class AthenaQueryRunner : IAthenaQueryRunner, IDisposable, IAsyncDisposable
+{
+    private readonly IAmazonAthena _athenaClient;
+    private readonly AthenaOptions _options;
+    private readonly ILogger _logger;
+    private readonly SemaphoreSlim _concurrency;
+    private readonly ConcurrentDictionary<string, byte> _running = new();
+    private int _waiting;
+
+    public AthenaQueryRunner(
+        IAmazonAthena athenaClient,
+        IOptions<AthenaOptions> options,
+        ILogger<AthenaQueryRunner>? logger = null)
+    {
+        _athenaClient = athenaClient;
+        _options = options.Value;
+        _logger = logger ?? NullLogger<AthenaQueryRunner>.Instance;
+        _concurrency = new SemaphoreSlim(Math.Max(1, _options.MaxConcurrentQueries));
+    }
+
+    public async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
+    {
+        using var activity = AthenaDiagnostics.ActivitySource.StartActivity("athena.query", ActivityKind.Client);
+        activity?.SetTag("db.system", "athena");
+        activity?.SetTag("db.statement", statement.Sql);
+
+        var started = Stopwatch.GetTimestamp();
+
+        await EnterQueueAsync(cancellationToken);
+
+        try
+        {
+            var result = await ExecuteWithRestartsAsync(statement, cancellationToken);
+
+            if (result.Statistics is { } statistics)
+            {
+                activity?.SetTag("athena.query_execution_id", statistics.QueryExecutionId);
+                activity?.SetTag("athena.data_scanned_bytes", statistics.DataScannedInBytes);
+                activity?.SetTag("athena.reused_previous_result", statistics.ReusedPreviousResult);
+                AthenaDiagnostics.DataScanned.Add(statistics.DataScannedInBytes);
+            }
+
+            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "succeeded"));
+            return result;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "failed"));
+            throw;
+        }
+        finally
+        {
+            AthenaDiagnostics.Duration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            _concurrency.Release();
+        }
+    }
+
+    public void Dispose() => _concurrency.Dispose();
+
+    /// <summary>
+    /// Stops the queries that are still running, so that a shutdown does not leave paid queries behind.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        await Task.WhenAll(_running.Keys.Select(StopAsync));
+        _concurrency.Dispose();
+    }
+
+    // Waits for a free slot, but neither in an unbounded queue nor forever.
+    private async Task EnterQueueAsync(CancellationToken cancellationToken)
+    {
+        if (_options.MaxQueuedQueries is { } maxQueued
+            && _concurrency.CurrentCount == 0
+            && Volatile.Read(ref _waiting) >= maxQueued)
+        {
+            throw Busy($"{maxQueued} queries are already waiting.");
+        }
+
+        Interlocked.Increment(ref _waiting);
+        AthenaDiagnostics.Waiting.Add(1);
+
+        try
+        {
+            if (!await _concurrency.WaitAsync(_options.QueueTimeout ?? Timeout.InfiniteTimeSpan, cancellationToken))
+            {
+                throw Busy($"No query slot became free within {_options.QueueTimeout}.");
+            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _waiting);
+            AthenaDiagnostics.Waiting.Add(-1);
+        }
+    }
+
+    private static GraphQLException Busy(string reason)
+        => new(ErrorBuilder.New()
+            .SetMessage($"The gateway is busy, try again later. {reason}")
+            .SetCode(AthenaErrorCodes.Busy)
+            .Build());
+
+    private async Task<AthenaResultSet> ExecuteWithRestartsAsync(AthenaStatement statement, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return await ExecuteOnceAsync(statement, cancellationToken);
+            }
+            catch (RetryableQueryException ex) when (attempt < _options.MaxRetries)
+            {
+                _logger.LogWarning(
+                    "Athena query {QueryExecutionId} failed with a retryable error, restarting: {Reason}",
+                    ex.QueryExecutionId,
+                    ex.Message);
+
+                await Task.Delay(GetRetryDelay(attempt), cancellationToken);
+            }
+            catch (RetryableQueryException ex)
+            {
+                throw QueryFailed(ex.QueryExecutionId, ex.Message);
+            }
+        }
+    }
+
+    private async Task<AthenaResultSet> ExecuteOnceAsync(AthenaStatement statement, CancellationToken cancellationToken)
+    {
+        // The token makes retries of the start call idempotent.
+        var request = CreateRequest(statement, Guid.NewGuid().ToString("N"));
+
+        _logger.LogDebug("Starting Athena query: {Sql}", statement.Sql);
+
+        var startResponse = await InvokeAsync(
+            () => _athenaClient.StartQueryExecutionAsync(request, cancellationToken),
+            cancellationToken);
+        var queryExecutionId = startResponse.QueryExecutionId;
+
+        QueryExecution execution;
+        _running.TryAdd(queryExecutionId, 0);
+
+        try
+        {
+            execution = await WaitForCompletionAsync(queryExecutionId, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // The client is gone, do not let the query burn money.
+            await StopAsync(queryExecutionId);
+            throw;
+        }
+        finally
+        {
+            _running.TryRemove(queryExecutionId, out _);
+        }
+
+        var statistics = CreateStatistics(execution, queryExecutionId);
+
+        _logger.LogInformation(
+            "Athena query {QueryExecutionId} scanned {DataScannedInBytes} bytes in {TotalMilliseconds} ms (reused: {Reused})",
+            statistics.QueryExecutionId,
+            statistics.DataScannedInBytes,
+            (long)statistics.TotalExecutionTime.TotalMilliseconds,
+            statistics.ReusedPreviousResult);
+
+        return await ReadResultsAsync(statistics, execution.StatementType, cancellationToken);
+    }
+
+    private StartQueryExecutionRequest CreateRequest(AthenaStatement statement, string clientRequestToken)
+    {
+        var request = new StartQueryExecutionRequest
+        {
+            QueryString = statement.Sql,
+            ClientRequestToken = clientRequestToken
+        };
+
+        if (statement.Parameters.Count > 0)
+        {
+            request.ExecutionParameters = [.. statement.Parameters];
+        }
+
+        if (_options.Database is not null || _options.Catalog is not null)
+        {
+            request.QueryExecutionContext = new QueryExecutionContext
+            {
+                Database = _options.Database,
+                Catalog = _options.Catalog
+            };
+        }
+
+        if ((statement.WorkGroup ?? _options.WorkGroup) is { } workGroup)
+        {
+            request.WorkGroup = workGroup;
+        }
+
+        if (_options.OutputLocation is not null)
+        {
+            request.ResultConfiguration = new ResultConfiguration { OutputLocation = _options.OutputLocation };
+        }
+
+        if (_options.ResultReuseMaxAge is { } maxAge)
+        {
+            request.ResultReuseConfiguration = new ResultReuseConfiguration
+            {
+                ResultReuseByAgeConfiguration = new ResultReuseByAgeConfiguration
+                {
+                    Enabled = true,
+                    MaxAgeInMinutes = (int)maxAge.TotalMinutes
+                }
+            };
+        }
+
+        return request;
+    }
+
+    private async Task<QueryExecution> WaitForCompletionAsync(string queryExecutionId, CancellationToken cancellationToken)
+    {
+        var request = new GetQueryExecutionRequest { QueryExecutionId = queryExecutionId };
+        var delay = _options.PollInterval;
+        var deadline = DateTime.UtcNow + _options.QueryTimeout;
+
+        while (true)
+        {
+            var response = await InvokeAsync(
+                () => _athenaClient.GetQueryExecutionAsync(request, cancellationToken),
+                cancellationToken);
+            var status = response.QueryExecution.Status;
+
+            if (status.State == QueryExecutionState.SUCCEEDED)
+            {
+                return response.QueryExecution;
+            }
+
+            if (status.State == QueryExecutionState.FAILED || status.State == QueryExecutionState.CANCELLED)
+            {
+                if (status.AthenaError?.Retryable == true)
+                {
+                    throw new RetryableQueryException(queryExecutionId, status.StateChangeReason);
+                }
+
+                throw QueryFailed(queryExecutionId, status.StateChangeReason);
+            }
+
+            if (DateTime.UtcNow + delay > deadline)
+            {
+                await StopAsync(queryExecutionId);
+
+                _logger.LogWarning(
+                    "Athena query {QueryExecutionId} was stopped after {Timeout}",
+                    queryExecutionId,
+                    _options.QueryTimeout);
+
+                throw new GraphQLException(ErrorBuilder.New()
+                    .SetMessage($"The Athena query did not finish within {_options.QueryTimeout}.")
+                    .SetCode(AthenaErrorCodes.QueryTimeout)
+                    .SetExtension("queryExecutionId", queryExecutionId)
+                    .Build());
+            }
+
+            await Task.Delay(delay, cancellationToken);
+
+            delay = TimeSpan.FromTicks(Math.Min((long)(delay.Ticks * 1.5), _options.MaxPollInterval.Ticks));
+        }
+    }
+
+    private async Task<AthenaResultSet> ReadResultsAsync(
+        AthenaQueryStatistics statistics,
+        StatementType? statementType,
+        CancellationToken cancellationToken)
+    {
+        var request = new GetQueryResultsRequest { QueryExecutionId = statistics.QueryExecutionId };
+        var columns = new List<string>();
+        var rows = new List<IReadOnlyList<string?>>();
+        var isFirstPage = true;
+
+        do
+        {
+            var response = await InvokeAsync(
+                () => _athenaClient.GetQueryResultsAsync(request, cancellationToken),
+                cancellationToken);
+            var pageRows = response.ResultSet?.Rows ?? [];
+
+            if (isFirstPage)
+            {
+                columns.AddRange((response.ResultSet?.ResultSetMetadata?.ColumnInfo ?? []).Select(c => c.Name));
+            }
+
+            foreach (var row in pageRows)
+            {
+                rows.Add((row.Data ?? []).Select(d => d.VarCharValue).ToArray());
+            }
+
+            // The first row of the first page of a query repeats the column names. Athena says whether the
+            // statement was a query; without that information the row is recognized by its content.
+            if (isFirstPage && rows.Count > 0 && (statementType == StatementType.DML || rows[0].SequenceEqual(columns)))
+            {
+                rows.RemoveAt(0);
+            }
+
+            isFirstPage = false;
+            request.NextToken = response.NextToken;
+        }
+        while (!string.IsNullOrEmpty(request.NextToken));
+
+        return new AthenaResultSet(columns, rows, statistics);
+    }
+
+    // Retries a single API call while Athena throttles it.
+    private async Task<TResponse> InvokeAsync<TResponse>(Func<Task<TResponse>> call, CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return await call();
+            }
+            catch (AmazonAthenaException ex) when (IsThrottling(ex))
+            {
+                if (attempt >= _options.MaxRetries)
+                {
+                    throw new GraphQLException(ErrorBuilder.New()
+                        .SetMessage("Athena is throttling requests, try again later.")
+                        .SetCode(AthenaErrorCodes.Throttled)
+                        .Build());
+                }
+
+                await Task.Delay(GetRetryDelay(attempt), cancellationToken);
+            }
+        }
+    }
+
+    private static bool IsThrottling(AmazonAthenaException exception)
+        => exception is TooManyRequestsException
+            || exception.ErrorCode is "ThrottlingException" or "TooManyRequestsException";
+
+    private TimeSpan GetRetryDelay(int attempt)
+        => TimeSpan.FromTicks(_options.RetryDelay.Ticks * (1L << Math.Min(attempt, 10)));
+
+    private GraphQLException QueryFailed(string queryExecutionId, string? reason)
+    {
+        _logger.LogWarning("Athena query {QueryExecutionId} failed: {Reason}", queryExecutionId, reason);
+
+        return new GraphQLException(ErrorBuilder.New()
+            .SetMessage($"Athena execution failed: {reason}")
+            .SetCode(AthenaErrorCodes.QueryFailed)
+            .SetExtension("queryExecutionId", queryExecutionId)
+            .Build());
+    }
+
+    private static AthenaQueryStatistics CreateStatistics(QueryExecution execution, string queryExecutionId)
+    {
+        var statistics = execution.Statistics;
+
+        return new AthenaQueryStatistics(
+            queryExecutionId,
+            statistics?.DataScannedInBytes ?? 0,
+            TimeSpan.FromMilliseconds(statistics?.EngineExecutionTimeInMillis ?? 0),
+            TimeSpan.FromMilliseconds(statistics?.QueryQueueTimeInMillis ?? 0),
+            TimeSpan.FromMilliseconds(statistics?.TotalExecutionTimeInMillis ?? 0),
+            statistics?.ResultReuseInformation?.ReusedPreviousResult ?? false);
+    }
+
+    private async Task StopAsync(string queryExecutionId)
+    {
+        try
+        {
+            await _athenaClient.StopQueryExecutionAsync(
+                new StopQueryExecutionRequest { QueryExecutionId = queryExecutionId },
+                CancellationToken.None);
+        }
+        catch (AmazonAthenaException)
+        {
+            // Best effort, the query may already be finished.
+        }
+    }
+
+    private sealed class RetryableQueryException(string queryExecutionId, string? reason) : Exception(reason)
+    {
+        public string QueryExecutionId { get; } = queryExecutionId;
+    }
+}

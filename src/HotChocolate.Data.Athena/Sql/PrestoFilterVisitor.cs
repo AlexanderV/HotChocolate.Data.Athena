@@ -1,0 +1,323 @@
+using System.Collections;
+using HotChocolate.Data.Athena.Metadata;
+using HotChocolate.Data.Filters;
+
+namespace HotChocolate.Data.Athena.Sql;
+
+/// <summary>
+/// Walks the filter tree of a <c>where</c> argument and translates it into a Presto SQL predicate.
+/// Any nesting depth of <c>and</c> / <c>or</c> ends up in properly parenthesized SQL.
+/// </summary>
+public class PrestoFilterVisitor
+{
+    public static readonly PrestoFilterVisitor Default = new();
+
+    /// <summary>
+    /// Appends the predicate of <paramref name="filter"/> to <paramref name="context"/>.
+    /// Nothing is appended when the filter has no conditions.
+    /// </summary>
+    public void Visit(IFilterInfo filter, AthenaEntityMap map, PrestoSqlContext context)
+    {
+        var predicates = VisitObject(filter, map, context.RestrictedColumns, columnUsed: context.ColumnUsed);
+
+        if (predicates.Count > 0)
+        {
+            context.Append(string.Join(" AND ", predicates));
+        }
+    }
+
+    // restricted collects the columns that are narrowed for the whole query, it is null inside of an OR
+    // and below a nested value. prefix is the expression the fields of filter belong to: a row or a lambda argument.
+    private List<string> VisitObject(
+        IFilterInfo filter,
+        AthenaEntityMap map,
+        HashSet<string>? restricted,
+        string? prefix = null,
+        int depth = 0,
+        Action<AthenaColumn>? columnUsed = null)
+    {
+        var predicates = new List<string>();
+
+        foreach (var field in filter.GetFields())
+        {
+            if (field.Value is not IFilterInfo operations)
+            {
+                continue;
+            }
+
+            var column = map.FindByMember(field.Field.Member)
+                ?? throw new GraphQLException($"The field `{field.Field.Name}` is not mapped to an Athena column.");
+
+            // Nested fields belong to their root column, which was reported on the way down.
+            columnUsed?.Invoke(column);
+
+            var expression = prefix is null ? column.Sql : $"{prefix}.{column.Sql}";
+            var elementType = GetElementType(column.Property.PropertyType);
+
+            if (column.Kind == AthenaColumnKind.Json && elementType is null)
+            {
+                // A row: its fields are dereferenced.
+                var rowType = Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
+                predicates.AddRange(VisitObject(operations, AthenaEntityMap.For(rowType), null, expression, depth));
+                continue;
+            }
+
+            foreach (var operation in operations.GetOperations())
+            {
+                if (elementType is not null)
+                {
+                    predicates.Add(VisitListOperation(expression, elementType, operation, depth));
+                    continue;
+                }
+
+                predicates.Add(VisitOperation(expression, operation));
+
+                if (prefix is null && IsNarrowing(operation))
+                {
+                    restricted?.Add(column.Name);
+                }
+            }
+        }
+
+        foreach (var operation in filter.GetOperations())
+        {
+            var combinator = operation.Field.Id switch
+            {
+                DefaultFilterOperations.And => " AND ",
+                DefaultFilterOperations.Or => " OR ",
+                _ => throw NotSupported(operation)
+            };
+
+            var isAnd = operation.Field.Id == DefaultFilterOperations.And;
+
+            if (VisitCombinator(operation.Value, map, combinator, isAnd ? restricted : null, prefix, depth, columnUsed) is { } predicate)
+            {
+                predicates.Add(predicate);
+            }
+        }
+
+        return predicates;
+    }
+
+    // any_match(array, x -> predicate)
+    private string VisitListOperation(string expression, Type elementType, IFilterOperationInfo operation, int depth)
+    {
+        if (operation.Field.Id == DefaultFilterOperations.Any)
+        {
+            return (operation.Value as IFilterValue)?.Value is false
+                ? $"cardinality({expression}) = 0"
+                : $"cardinality({expression}) > 0";
+        }
+
+        var function = operation.Field.Id switch
+        {
+            DefaultFilterOperations.Some => "any_match",
+            DefaultFilterOperations.All => "all_match",
+            DefaultFilterOperations.None => "none_match",
+            _ => throw NotSupported(operation)
+        };
+
+        if (operation.Value is not IFilterInfo element)
+        {
+            throw new GraphQLException($"The operator `{operation.Field.Name}` does not accept null.");
+        }
+
+        var argument = depth switch { 0 => "x", 1 => "y", 2 => "z", _ => $"v{depth}" };
+
+        var predicates = AthenaRowMapper.GetKind(elementType) == AthenaColumnKind.Scalar
+            ? element.GetOperations().Select(o => VisitOperation(argument, o)).ToList()
+            : VisitObject(element, AthenaEntityMap.For(elementType), null, argument, depth + 1);
+
+        var body = predicates.Count == 0 ? "true" : string.Join(" AND ", predicates);
+
+        return $"{function}({expression}, {argument} -> {body})";
+    }
+
+    private static Type? GetElementType(Type type)
+    {
+        if (type == typeof(string) || type == typeof(byte[]))
+        {
+            return null;
+        }
+
+        if (type.IsArray)
+        {
+            return type.GetElementType();
+        }
+
+        var enumerable = type.GetInterfaces()
+            .Append(type)
+            .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>));
+
+        // A dictionary is a map, not an array.
+        return enumerable is null || typeof(System.Collections.IDictionary).IsAssignableFrom(type)
+            ? null
+            : enumerable.GetGenericArguments()[0];
+    }
+
+    private static bool IsNarrowing(IFilterOperationInfo operation)
+        => operation.Field.Id is DefaultFilterOperations.Equals
+                or DefaultFilterOperations.In
+                or DefaultFilterOperations.GreaterThan
+                or DefaultFilterOperations.GreaterThanOrEquals
+                or DefaultFilterOperations.LowerThan
+                or DefaultFilterOperations.LowerThanOrEquals
+                or DefaultFilterOperations.StartsWith
+            && operation.Value is IFilterValue { Value: not null };
+
+    private string? VisitCombinator(
+        IFilterValueNode? value,
+        AthenaEntityMap map,
+        string combinator,
+        HashSet<string>? restricted,
+        string? prefix,
+        int depth,
+        Action<AthenaColumn>? columnUsed)
+    {
+        if (value is not IFilterValueCollection items)
+        {
+            return null;
+        }
+
+        var operands = new List<string>();
+
+        foreach (var item in items.OfType<IFilterInfo>())
+        {
+            var predicates = VisitObject(item, map, restricted, prefix, depth, columnUsed);
+
+            if (predicates.Count == 1)
+            {
+                operands.Add(predicates[0]);
+            }
+            else if (predicates.Count > 1)
+            {
+                operands.Add($"({string.Join(" AND ", predicates)})");
+            }
+        }
+
+        return operands.Count == 0 ? null : $"({string.Join(combinator, operands)})";
+    }
+
+    protected virtual string VisitOperation(string column, IFilterOperationInfo operation)
+    {
+        var value = (operation.Value as IFilterValue)?.Value;
+
+        switch (operation.Field.Id)
+        {
+            case DefaultFilterOperations.Equals:
+                return value is null ? $"{column} IS NULL" : $"{column} = {Format(value)}";
+            case DefaultFilterOperations.NotEquals:
+                return value is null ? $"{column} IS NOT NULL" : $"{column} <> {Format(value)}";
+
+            case DefaultFilterOperations.GreaterThan:
+                return $"{column} > {Format(NotNull(value, operation))}";
+            case DefaultFilterOperations.NotGreaterThan:
+                return $"NOT ({column} > {Format(NotNull(value, operation))})";
+            case DefaultFilterOperations.GreaterThanOrEquals:
+                return $"{column} >= {Format(NotNull(value, operation))}";
+            case DefaultFilterOperations.NotGreaterThanOrEquals:
+                return $"NOT ({column} >= {Format(NotNull(value, operation))})";
+            case DefaultFilterOperations.LowerThan:
+                return $"{column} < {Format(NotNull(value, operation))}";
+            case DefaultFilterOperations.NotLowerThan:
+                return $"NOT ({column} < {Format(NotNull(value, operation))})";
+            case DefaultFilterOperations.LowerThanOrEquals:
+                return $"{column} <= {Format(NotNull(value, operation))}";
+            case DefaultFilterOperations.NotLowerThanOrEquals:
+                return $"NOT ({column} <= {Format(NotNull(value, operation))})";
+
+            case DefaultFilterOperations.In:
+                return In(column, value, operation, negate: false);
+            case DefaultFilterOperations.NotIn:
+                return In(column, value, operation, negate: true);
+
+            case DefaultFilterOperations.Contains:
+                return Like(column, value, operation, anyPrefix: true, anySuffix: true, negate: false);
+            case DefaultFilterOperations.NotContains:
+                return Like(column, value, operation, anyPrefix: true, anySuffix: true, negate: true);
+            case DefaultFilterOperations.StartsWith:
+                return Like(column, value, operation, anyPrefix: false, anySuffix: true, negate: false);
+            case DefaultFilterOperations.NotStartsWith:
+                return Like(column, value, operation, anyPrefix: false, anySuffix: true, negate: true);
+            case DefaultFilterOperations.EndsWith:
+                return Like(column, value, operation, anyPrefix: true, anySuffix: false, negate: false);
+            case DefaultFilterOperations.NotEndsWith:
+                return Like(column, value, operation, anyPrefix: true, anySuffix: false, negate: true);
+
+            case AthenaFilterOperations.Matches:
+                return $"regexp_like({column}, {Format(Text(value, operation))})";
+            case AthenaFilterOperations.IEquals:
+                return $"lower({column}) = lower({Format(Text(value, operation))})";
+            case AthenaFilterOperations.IContains:
+                return Like(column, value, operation, anyPrefix: true, anySuffix: true, negate: false, ignoreCase: true);
+            case AthenaFilterOperations.IStartsWith:
+                return Like(column, value, operation, anyPrefix: false, anySuffix: true, negate: false, ignoreCase: true);
+            case AthenaFilterOperations.IEndsWith:
+                return Like(column, value, operation, anyPrefix: true, anySuffix: false, negate: false, ignoreCase: true);
+
+            default:
+                throw NotSupported(operation);
+        }
+    }
+
+    private static string Text(object? value, IFilterOperationInfo operation)
+        => NotNull(value, operation) as string
+            ?? throw new GraphQLException($"The operator `{operation.Field.Name}` expects a string.");
+
+    private static string In(string column, object? value, IFilterOperationInfo operation, bool negate)
+    {
+        if (NotNull(value, operation) is not IEnumerable values || value is string)
+        {
+            throw new GraphQLException($"The operator `{operation.Field.Name}` expects a list.");
+        }
+
+        var items = values.Cast<object?>().ToArray();
+
+        if (items.Length == 0)
+        {
+            // IN () is not valid SQL: nothing is in an empty list, everything is outside of it.
+            return negate ? "true" : "false";
+        }
+
+        return $"{column} {(negate ? "NOT IN" : "IN")} {PrestoSqlFormatter.FormatList(items)}";
+    }
+
+    private static string Like(
+        string column,
+        object? value,
+        IFilterOperationInfo operation,
+        bool anyPrefix,
+        bool anySuffix,
+        bool negate,
+        bool ignoreCase = false)
+    {
+        var pattern = PrestoSqlFormatter.FormatLikePattern(Text(value, operation), anyPrefix, anySuffix);
+        var escape = PrestoSqlFormatter.FormatString(PrestoSqlFormatter.LikeEscape);
+
+        if (ignoreCase)
+        {
+            column = $"lower({column})";
+            pattern = $"lower({pattern})";
+        }
+
+        return $"{column} {(negate ? "NOT LIKE" : "LIKE")} {pattern} ESCAPE {escape}";
+    }
+
+    private static string Format(object? value)
+    {
+        try
+        {
+            return PrestoSqlFormatter.FormatValue(value);
+        }
+        catch (NotSupportedException ex)
+        {
+            throw new GraphQLException(ex.Message);
+        }
+    }
+
+    private static object NotNull(object? value, IFilterOperationInfo operation)
+        => value ?? throw new GraphQLException($"The operator `{operation.Field.Name}` does not accept null.");
+
+    private static GraphQLException NotSupported(IFilterOperationInfo operation)
+        => new($"The operator `{operation.Field.Name}` is not supported for Athena.");
+}

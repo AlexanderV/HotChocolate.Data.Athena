@@ -1,0 +1,82 @@
+using HotChocolate.Execution;
+using HotChocolate.Execution.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace HotChocolate.Data.Athena.Tests;
+
+internal sealed class FakeRunner : IAthenaQueryRunner
+{
+    public List<string> Statements { get; } = [];
+
+    public string? Sql => Statements.LastOrDefault();
+
+    public AthenaResultSet ResultSet { get; init; } = new([], []);
+
+    /// <summary>Overrides <see cref="ResultSet"/> per statement.</summary>
+    public Func<string, AthenaResultSet>? Handler { get; init; }
+
+    public AthenaStatement? LastStatement { get; private set; }
+
+    /// <summary>The execution parameters of the last statement.</summary>
+    public IReadOnlyList<string> Parameters { get; private set; } = [];
+
+    public Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
+    {
+        var sql = statement.Sql;
+
+        lock (Statements)
+        {
+            Statements.Add(sql);
+            Parameters = statement.Parameters;
+            LastStatement = statement;
+        }
+
+        return Task.FromResult(Handler?.Invoke(sql) ?? ResultSet);
+    }
+}
+
+internal static class TestGateway
+{
+    /// <summary>Builds the executor and shows the schema errors when that fails.</summary>
+    public static async Task<IRequestExecutor> BuildAsync(IRequestExecutorBuilder builder)
+    {
+        try
+        {
+            return await builder.BuildRequestExecutorAsync();
+        }
+        catch (SchemaException ex)
+        {
+            throw new InvalidOperationException(string.Join(Environment.NewLine, ex.Errors.Select(e => e.Message)), ex);
+        }
+    }
+
+    public static async Task<IRequestExecutor> CreateExecutorAsync<TQuery>(
+        IAthenaQueryRunner runner,
+        Action<AthenaOptions>? configure = null,
+        Action<IRequestExecutorBuilder>? configureSchema = null)
+        where TQuery : class
+    {
+        var builder = new ServiceCollection()
+            .AddSingleton(runner)
+            .AddAthenaGateway(configure)
+            .AddGraphQLServer()
+            .AddQueryType<TQuery>()
+            .AddFiltering()
+            .AddSorting();
+
+        configureSchema?.Invoke(builder);
+
+        return await BuildAsync(builder);
+    }
+
+    /// <summary>Executes <paramref name="query"/> and returns the response as JSON.</summary>
+    public static async Task<string> ExecuteAsync<TQuery>(
+        string query,
+        FakeRunner runner,
+        Action<AthenaOptions>? configure = null)
+        where TQuery : class
+    {
+        var executor = await CreateExecutorAsync<TQuery>(runner, configure);
+        return (await executor.ExecuteAsync(query)).ToJson();
+    }
+}

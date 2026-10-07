@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- CS3021: the ANTLR generated lexer/parser carry CLSCompliant attributes. -->
+    <NoWarn>$(NoWarn);CS3021</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Antlr4.Runtime.Standard" Version="4.13.1" />
+    <PackageReference Include="Antlr4BuildTasks" Version="12.14.0" PrivateAssets="all" />
+    <PackageReference Include="AWSSDK.Athena" Version="4.0.100.15" />
+    <PackageReference Include="HotChocolate.Data" Version="16.6.7" />
+    <PackageReference Include="HotChocolate.Types.OffsetPagination" Version="16.6.7" />
+    <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="8.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.3" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="8.0.2" />
+  </ItemGroup>
+
+  <!-- Athena engine v3 speaks Trino (formerly PrestoSQL); the grammar comes from antlr/grammars-v4 (sql/trino). -->
+  <ItemGroup>
+    <Antlr4 Include="Grammar\TrinoLexer.g4">
+      <Package>HotChocolate.Data.Athena.Grammar</Package>
+      <Listener>false</Listener>
+      <Visitor>true</Visitor>
+    </Antlr4>
+    <Antlr4 Include="Grammar\TrinoParser.g4">
+      <Package>HotChocolate.Data.Athena.Grammar</Package>
+      <Listener>false</Listener>
+      <Visitor>true</Visitor>
+    </Antlr4>
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HotChocolate.Data.Athena.Tests" />
+  </ItemGroup>
+
+</Project>
