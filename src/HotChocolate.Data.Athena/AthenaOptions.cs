@@ -37,6 +37,13 @@ public sealed class AthenaOptions
     public int MaxLimit { get; set; } = 1000;
 
     /// <summary>
+    /// The upper bound for <c>OFFSET</c>: the engine reads the rows it skips, so a deep offset costs like
+    /// reading the table. A bigger <c>skip</c> is refused; <c>null</c> lifts the limit.
+    /// <c>.WithMaxOffset(...)</c> replaces it for a field.
+    /// </summary>
+    public int? MaxOffset { get; set; } = 10_000;
+
+    /// <summary>
     /// Rejects queries against entities with <see cref="AthenaPartitionAttribute"/> columns
     /// that do not restrict any of them.
     /// </summary>

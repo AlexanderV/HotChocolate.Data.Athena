@@ -68,6 +68,9 @@ public sealed record AthenaQueryDefinition
 
     public int? Skip { get; init; }
 
+    /// <summary>The upper bound for <see cref="Skip"/> instead of <see cref="AthenaOptions.MaxOffset"/>.</summary>
+    public int? MaxOffset { get; init; }
+
     public int? Take { get; init; }
 
     /// <summary>

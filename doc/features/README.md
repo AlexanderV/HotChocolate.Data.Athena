@@ -62,6 +62,7 @@
 | --- | --- | --- |
 | [COST-01](COST-01-row-limit.md) | Ліміт рядків: `skip` і `take` | клієнт у межах сервера |
 | [COST-02](COST-02-partition-filter-guard.md) | Обов'язковий фільтр по партиціях | сервер |
+| [COST-03](COST-03-offset-limit.md) | Межа для `skip` | клієнт у межах сервера |
 | [COST-04](COST-04-scan-budget.md) | Бюджет сканування на GraphQL-запит | сервер |
 | [COST-05](COST-05-query-count-limit.md) | Ліміт запитів на GraphQL-запит | сервер |
 

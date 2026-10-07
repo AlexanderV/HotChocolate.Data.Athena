@@ -47,6 +47,12 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             ? With(_query with { Timeout = timeout })
             : throw new ArgumentOutOfRangeException(nameof(timeout), "The timeout has to be positive.");
 
+    /// <summary>Sets the biggest <c>skip</c> instead of <see cref="AthenaOptions.MaxOffset"/>.</summary>
+    public AthenaAggregationQuery<T> WithMaxOffset(int maxOffset)
+        => maxOffset >= 0
+            ? With(_query with { MaxOffset = maxOffset })
+            : throw new ArgumentOutOfRangeException(nameof(maxOffset), "The limit must not be negative.");
+
     public async Task<IReadOnlyList<AthenaAggregateRow>> ExecuteAsync(CancellationToken cancellationToken = default)
     {
         var executable = _createExecutable(_query);

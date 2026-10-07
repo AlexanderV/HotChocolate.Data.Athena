@@ -123,6 +123,14 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             ? With(_query with { Timeout = timeout })
             : throw new ArgumentOutOfRangeException(nameof(timeout), "The timeout has to be positive.");
 
+    /// <summary>
+    /// Sets the biggest <c>skip</c> this query accepts instead of <see cref="AthenaOptions.MaxOffset"/>.
+    /// </summary>
+    public AthenaPrestoExecutable<T> WithMaxOffset(int maxOffset)
+        => maxOffset >= 0
+            ? With(_query with { MaxOffset = maxOffset })
+            : throw new ArgumentOutOfRangeException(nameof(maxOffset), "The limit must not be negative.");
+
     /// <summary>Selects <paramref name="column"/> in addition to the columns the selection set asks for.</summary>
     internal AthenaPrestoExecutable<T> Include(AthenaColumn column)
         => With(_query with { Columns = [.. _query.Columns.Union([column.SelectSql])] });
@@ -161,6 +169,20 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             throw new GraphQLException(ErrorBuilder.New()
                 .SetMessage($"The query has to filter by a partition column: {string.Join(", ", partitions)}.")
                 .SetCode(AthenaErrorCodes.PartitionFilterRequired)
+                .Build());
+        }
+    }
+
+    // OFFSET reads the rows it skips.
+    private void EnsureOffset(AthenaQueryDefinition query)
+    {
+        if ((query.MaxOffset ?? _options.MaxOffset) is { } max && query.Skip > max)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage(
+                    $"`skip` must not exceed {max}: the rows that are skipped are still read and paid for. "
+                    + "Use cursor paging or a narrower filter to reach rows this deep.")
+                .SetCode(AthenaErrorCodes.OffsetTooLarge)
                 .Build());
         }
     }
@@ -222,6 +244,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     {
         EnsurePartitionFilter();
         EnsureDistinct(_query);
+        EnsureOffset(_query);
 
         return RunAsync(Limit(_query.Take ?? _options.DefaultLimit).ToSql(), cancellationToken);
     }
@@ -267,6 +290,12 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         CancellationToken cancellationToken = default)
     {
         var offset = Skip(skip)._query.Skip ?? 0;
+
+        if (includeItems)
+        {
+            // The count starts together with the page.
+            EnsureOffset(_query with { Skip = offset });
+        }
         var size = Math.Min(Take(take)._query.Take ?? _options.DefaultLimit, _options.MaxLimit);
 
         // One row more than the page tells whether there is a next page.
@@ -505,6 +534,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     {
         EnsurePartitionFilter();
         EnsureDistinct(query);
+        EnsureOffset(query);
 
         return AthenaRowMapper.Map<T>(await RunAsync(query.ToSql(), cancellationToken), _options);
     }

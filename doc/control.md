@@ -199,6 +199,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | Workgroup | `WorkGroup` | — | `.WithWorkGroup()` | — |
 | `OutputLocation` | так | — | — | — (TEN-03) |
 | `DefaultLimit`, `MaxLimit` | так | — | — (API-20) | — (TEN-04) |
+| `MaxOffset` | так | — (API-20) | `.WithMaxOffset()` | — (TEN-04) |
 | Перевірка партицій | `RequirePartitionFilter` | `[AthenaPartition]` | `.AllowFullScan()` | — (TEN-04) |
 | Бюджет сканування, ліміт запитів | так | — | — (COST-18) | — (TEN-04) |
 | Таймаут, опитування | так | — | — (API-20) | — |
@@ -245,7 +246,8 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
-| [COST-01](features/COST-01-row-limit.md) ліміт рядків | `skip`, `take` | `DefaultLimit`, `MaxLimit` глобально; `.Take()` на поле; аргументи вмикає `[UseAthenaArguments]` | межі на поле (API-20); `skip` без меж (COST-03); `take` понад межу обрізається мовчки (COST-22); `skip` і `take` вмикаються лише разом (SRC-26) |
+| [COST-01](features/COST-01-row-limit.md) ліміт рядків | `skip`, `take` | `DefaultLimit`, `MaxLimit` глобально; `.Take()` на поле; аргументи вмикає `[UseAthenaArguments]` | межі на поле (API-20); `take` понад межу обрізається мовчки (COST-22); `skip` і `take` вмикаються лише разом (SRC-26) |
+| [COST-03](features/COST-03-offset-limit.md) межа для `skip` | `skip` | `MaxOffset` глобально (типово 10 000, `null` — без межі); `.WithMaxOffset()` на поле й на агрегацію | на сутність і користувача (API-20, TEN-04); вибір «обрізати чи відмовляти» (COST-22) |
 | [COST-02](features/COST-02-partition-filter-guard.md) фільтр по партиціях | фільтр у `where` | глобальний вимикач, `[AthenaPartition]`, `.AllowFullScan()` на поле і зв'язок | клієнт не може явно погодитися на повне сканування там, де сервер не проти (GQL-26); вимоги на колонку (COST-06) |
 | [COST-04](features/COST-04-scan-budget.md) бюджет сканування | нічого | `MaxScannedBytesPerRequest` — глобально | клієнт не може звузити (GQL-25); на операцію (COST-18), на користувача (TEN-04) |
 | [COST-05](features/COST-05-query-count-limit.md) ліміт запитів | нічого | `MaxQueriesPerRequest` — глобально | те саме: GQL-25, COST-18, TEN-04 |
@@ -388,7 +390,7 @@ AGG-03, SRC-03, PERF-09, GQL-15, GQL-16, SRC-28.
 | --- | --- |
 | Рівні серверного керування | API-20, HC-17, SRC-26, AGG-21, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
 | API Athena | API-04, API-06 – API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
-| Вартість | COST-03, COST-06 – COST-11, COST-13, COST-15, COST-16, COST-19, COST-21 |
+| Вартість | COST-06 – COST-11, COST-13, COST-15, COST-16, COST-19, COST-21 |
 | Безпека, орендарі | SEC-05, SEC-09 – SEC-16, TEN-01 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-09, GQL-21 – GQL-24, HC-01, HC-03 – HC-05, HC-07 – HC-12, HC-14 |

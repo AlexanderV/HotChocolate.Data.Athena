@@ -123,7 +123,7 @@
 
 - [x] **COST-01** `skip` / `take`, `LIMIT` завжди присутній і обмежений `MaxLimit` — [опис](features/COST-01-row-limit.md)
 - [x] **COST-02** Обов'язковий фільтр по партиціях (`[AthenaPartition]`) — [опис](features/COST-02-partition-filter-guard.md)
-- [ ] **COST-03** Обмеження `skip` (`MaxOffset`): `OFFSET` читає пропущені рядки, глибокий offset коштує як повний скан.
+- [x] **COST-03** Обмеження `skip` (`MaxOffset`, типово 10 000): `OFFSET` читає пропущені рядки, глибокий offset коштує як повний скан. Більший `skip` відхиляється до старту з `ATHENA_OFFSET_TOO_LARGE`; поле замінює межу через `.WithMaxOffset(…)` — [опис](features/COST-03-offset-limit.md)
 
 #### Безпека й авторизація
 
