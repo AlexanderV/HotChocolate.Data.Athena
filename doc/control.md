@@ -237,8 +237,9 @@
 | [SEC-02](features/SEC-02-server-predicates.md) серверні предикати | `.Where()`, `.WhereIn()` на поле | серверний предикат на зв'язок (SRC-29) |
 | [SEC-03](features/SEC-03-row-filters.md) фільтри рядків | на сутність, значення з сервісів запиту | на користувача як шар налаштувань (TEN-04) |
 | [SEC-09](features/SEC-09-server-predicate-expressions.md) предикат-вираз | `.Where(e => …)` з довільними операторами на поле, у фільтрі рядків, агрегації й перехоплювачі; клієнт має власний `where` | арифметика й функції над колонкою — через `[AthenaExpression]` |
-| [SEC-04](features/SEC-04-column-authorization.md) авторизація колонок | на колонку, вид використання й користувача | успадкування вимог обчислюваними колонками (SEC-15) |
-| [SEC-10](features/SEC-10-column-masking.md) маскування колонок | нічого: клієнт читає, фільтрує, сортує й групує масковане значення як звичайне поле | `AddAthenaColumnMask<T>(властивість, маска, when)` або `IAthenaColumnMasker`; маски `Null`, `Sha256`, `KeepFirst`, `KeepLast`, `Replace`, `Sql` | маски в атрибуті; успадкування обчислюваними колонками (SEC-15) |
+| [SEC-04](features/SEC-04-column-authorization.md) авторизація колонок | на колонку, вид використання й користувача; обчислювані колонки успадковують вимоги колонок, які читають ([SEC-15](features/SEC-15-computed-column-access.md)) | вимоги в атрибуті властивості |
+| [SEC-10](features/SEC-10-column-masking.md) маскування колонок | нічого: клієнт читає, фільтрує, сортує й групує масковане значення як звичайне поле | `AddAthenaColumnMask<T>(властивість, маска, when)` або `IAthenaColumnMasker`; маски `Null`, `Sha256`, `KeepFirst`, `KeepLast`, `Replace`, `Sql` | маски в атрибуті |
+| [SEC-15](features/SEC-15-computed-column-access.md) захист обчислюваних колонок | заборони й маски колонок, які читає вираз, діють і на обчислювану колонку; `[AthenaExpression(..., InheritAccess = false)]` — виняток, який задає сервер | успадкування для шаблонів `AthenaColumnMask.Sql` і власних відвідувачів фільтра |
 | [SEC-17](features/SEC-17-column-authorization-in-factory-queries.md) колонки в запитах фабрики | той самий `IAthenaColumnAuthorizer`; `.Include()` читає колонку для самого сервера | один шлях створення запиту (ARCH-03) |
 | [SEC-05](features/SEC-05-filter-complexity-limits.md) складність фільтра | `FilterLimits` глобально (умови, глибина, список `in`, довжина шаблону); `[AthenaFilterLimits]` на поле, зв'язок і агрегацію; шари сутності й поля | на користувача (TEN-04); межа кількості ключів сортування |
 | [SEC-06](features/SEC-06-values-in-logs-and-traces.md) значення в журналах | `IncludeValuesInDiagnostics` — глобально | |
@@ -331,7 +332,7 @@
 | [BUG-04](features/BUG-04-null-in-non-null-fields.md) `NULL` у non-null, [BUG-05](features/BUG-05-invalid-values.md) значення, що не читаються, [BUG-15](features/BUG-15-dates-beyond-dotnet-range.md) дати поза діапазоном | сервер: `NullHandling`, `InvalidValueHandling` — глобально і на колонку (`[AthenaColumn]`); на сутність, поле й користувача — API-20. Клієнт не керує: це відповідність даних схемі |
 | [BUG-06](features/BUG-06-table-names.md) імена таблиць | сервер: `AthenaTable` у резолвері, `Database` / `Catalog` у `[AthenaRelation]`. Клієнт таблицю не обирає; вибір набору даних за логічним іменем — TEN-05 |
 | [BUG-31](features/BUG-31-fallback-column-authorization.md) колонка для вибірки без полів | сервер: `IAthenaColumnAuthorizer` вирішує, яку колонку можна прочитати; без жодної дозволеної запит відхиляється. Клієнтові керувати нічим |
-| [BUG-32](features/BUG-32-rollup-by-expression.md) `ROLLUP` / `CUBE` за виразом, [BUG-33](features/BUG-33-percentile-of-decimal.md) перцентиль `decimal` | керувати нічим: бібліотека пише SQL, який рушій приймає й рахує без втрати цифр |
+| [BUG-32](features/BUG-32-rollup-by-expression.md) `ROLLUP` / `CUBE` за виразом, [BUG-33](features/BUG-33-percentile-of-decimal.md) перцентиль `decimal`, [BUG-34](features/BUG-34-computed-sort-key-behind-select-item.md) сортування за обчислюваною колонкою | керувати нічим: бібліотека пише SQL, який рушій приймає й рахує без втрати цифр |
 | [BUG-30](features/BUG-30-cursor-paging-over-nan.md) сторінки за колонкою з `NaN` | сервер: порядок сторінок визначає `NonFiniteNumberHandling` колонки (глобально або `[AthenaColumn]`). Клієнтові керувати нічим: він сортує як завжди |
 | [BUG-07](features/BUG-07-nan-and-infinity.md) `NaN` та `Infinity` | клієнт: оператори `isNan`, `isFinite` у `where`. Сервер: `NonFiniteNumberHandling` — глобально і на колонку; оператори вмикає `AddAthenaFiltering()` і може прибрати налаштуванням типу фільтра; на сутність, поле й користувача — API-20 |
 | [BUG-08](features/BUG-08-enum-storage.md) зберігання enum | сервер: `[AthenaEnum]` і `[EnumMember]` на типі enum; інше зберігання для окремої колонки — конвертер TYPE-05. Клієнт завжди бачить імена GraphQL |
@@ -382,7 +383,7 @@
 | Рівні серверного керування | HC-17, SRC-26, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
 | API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-13, COST-15, COST-16, COST-19, COST-21 |
-| Безпека, орендарі | SEC-12, SEC-13, SEC-15, SEC-16, TEN-03 – TEN-06 |
+| Безпека, орендарі | SEC-12, SEC-13, SEC-16, TEN-03 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-09, GQL-21 – GQL-24, HC-01, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04 – PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-02, OBS-05 – OBS-11, DX-01 – DX-08 |

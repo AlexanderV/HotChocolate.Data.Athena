@@ -206,14 +206,18 @@ public sealed partial record AthenaQueryDefinition
     public string ToSql()
     {
         var sql = new PrestoSqlContext();
-        AppendSelect(sql);
+        var sortKeys = GetSortKeys();
+
+        AppendSelect(sql, sortKeys.Values.Select(key => $"{key.Sql} AS {key.Alias}"));
 
         if (OrderBy.Count + OrderByExpressions.Count > 0)
         {
             // A select item hides the column of its name in ORDER BY: the expression of a partition date or of
             // a mask that is selected would read its own result there, so the item is sorted by instead.
-            var items = OrderBy.Select(o
-                => (o.Column.Encoding is not null || o.Column.IsMasked) && Columns.Contains(o.SelectSql) ? (o with { UseAlias = true }).Sql : o.Sql);
+            var items = OrderBy.Select((o, i)
+                => sortKeys.TryGetValue(i, out var key) ? (o with { KeyAlias = key.Alias }).Sql
+                    : (o.Column.Encoding is not null || o.Column.IsMasked || ReadsHidden(o.Column)) && Columns.Contains(o.SelectSql) ? (o with { UseAlias = true }).Sql
+                    : o.Sql);
 
             var derived = GetDerivedKeys();
 
@@ -261,13 +265,45 @@ public sealed partial record AthenaQueryDefinition
         return sql.GetSql();
     }
 
-    private void AppendSelect(PrestoSqlContext sql)
+    private void AppendSelect(PrestoSqlContext sql, IEnumerable<string>? sortKeys = null)
     {
         var derived = GetDerivedKeys();
+        var items = Columns.Select(c => UseDerivedKey(c, derived)).Concat(sortKeys ?? []);
 
-        sql.Append($"SELECT {(IsDistinct ? "DISTINCT " : "")}{string.Join(", ", Columns.Select(c => UseDerivedKey(c, derived)))}");
+        sql.Append($"SELECT {(IsDistinct ? "DISTINCT " : "")}{string.Join(", ", items)}");
         AppendFromWhereGroupBy(sql);
     }
+
+    /// <summary>
+    /// A computed column reads other columns by their names, and in <c>ORDER BY</c> the name of a column that is
+    /// selected as an expression - a partition date, a mask, a value read as JSON - means that select item. Such
+    /// a sort key is computed as a select item of its own, which no property is mapped to, and sorted by its name.
+    /// </summary>
+    private Dictionary<int, (string Sql, string Alias)> GetSortKeys()
+    {
+        var keys = new Dictionary<int, (string Sql, string Alias)>();
+
+        // The sort keys of distinct rows are select items already, and an aggregation is sorted by its own items.
+        if (IsDistinct || IsAggregate)
+        {
+            return keys;
+        }
+
+        for (var i = 0; i < OrderBy.Count; i++)
+        {
+            if (ReadsHidden(OrderBy[i].Column) && !Columns.Contains(OrderBy[i].SelectSql))
+            {
+                keys.Add(i, (OrderBy[i].KeySql, PrestoSqlFormatter.QuoteIdentifier($"athena_s{keys.Count + 1}")));
+            }
+        }
+
+        return keys;
+    }
+
+    private bool ReadsHidden(AthenaColumn column)
+        => column.Reads
+            .Select(read => MaskedColumns.GetValueOrDefault(read.Column.Name) ?? read.Column)
+            .Any(source => source.SelectSql != source.Alias && Columns.Contains(source.SelectSql));
 
     /// <summary>
     /// <c>ROLLUP</c> and <c>CUBE</c> take nothing but column references. A key that is an expression - a time
@@ -428,6 +464,9 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
     /// <summary>Sorts by the select item of the column instead of its expression.</summary>
     internal bool UseAlias { get; init; }
 
+    /// <summary>Sorts by the select item of this name, which holds <see cref="KeySql"/>.</summary>
+    internal string? KeyAlias { get; init; }
+
     /// <summary>The expression the rows are sorted by.</summary>
     public string KeySql => NonFiniteAsNull ? $"IF(is_finite({Column.Sql}), {Column.Sql})" : Column.Sql;
 
@@ -465,11 +504,11 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
 
             if (HasNullRank)
             {
-                return $"{(IsDistinct ? NullRankAlias : $"{KeySql} IS NULL")} DESC, {KeySql} {direction}";
+                return $"{(IsDistinct ? NullRankAlias : $"{KeyAlias ?? KeySql} IS NULL")} DESC, {KeyAlias ?? KeySql} {direction}";
             }
 
             // Inside of ORDER BY the name of the column means the select item that replaced it.
-            var key = UseAlias || (IsDistinct && NonFiniteAsNull) ? Column.Alias : KeySql;
+            var key = KeyAlias ?? (UseAlias || (IsDistinct && NonFiniteAsNull) ? Column.Alias : KeySql);
 
             return $"{key} {direction}{(NullsFirst && IsNullable ? " NULLS FIRST" : "")}";
         }

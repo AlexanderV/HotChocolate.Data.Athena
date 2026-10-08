@@ -140,7 +140,8 @@ public sealed class AthenaColumnMask
             Expression = _render(column.ValueSql),
             Encoding = null,
             IsFixedLength = false,
-            IsMasked = true
+            IsMasked = true,
+            MaskedReads = null
         };
     }
 }

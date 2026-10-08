@@ -290,6 +290,9 @@ public class DailyFormatted
     [AthenaPartition(Format = "yyyy/MM/dd")]
     [AthenaColumn("dt")]
     public DateOnly? Date { get; set; }
+
+    [AthenaExpression("substr(\"dt\", 1, 4)")]
+    public string? Year { get; set; }
 }
 
 public class DailyEuropean

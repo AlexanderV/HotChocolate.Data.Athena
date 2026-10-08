@@ -83,7 +83,7 @@ public sealed class AthenaSqlSources
     private static string Normalize(TrinoParser.QualifiedNameContext name)
         => string.Join('.', name.identifier().Select(Normalize));
 
-    private static string Normalize(TrinoParser.IdentifierContext identifier)
+    internal static string Normalize(TrinoParser.IdentifierContext identifier)
     {
         var text = identifier.GetText();
 

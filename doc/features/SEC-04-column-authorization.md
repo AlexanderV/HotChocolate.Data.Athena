@@ -29,11 +29,13 @@ builder.Services.AddScoped<IAthenaColumnAuthorizer, SalaryAuthorizer>();
 - Поле, резолверу якого потрібна вся сутність, і запити `IAthenaQueryFactory` заборонені для читання колонки не відхиляють, а лишають поза `SELECT` — [SEC-17](SEC-17-column-authorization-in-factory-queries.md).
 - Коли вибірка не називає жодної колонки (лише `__typename`), читається перша дозволена; якщо дозволеної немає, запит відхиляється — [BUG-31](BUG-31-fallback-column-authorization.md).
 - Перевіряється те, що попросив клієнт. Серверні предикати `.Where(...)` / `.WhereIn(...)`, фільтри рядків і `.Include(...)` авторизатора не питають: це рішення коду сервера.
+- Обчислювана колонка `[AthenaExpression]` вимагає того самого дозволу на кожну колонку, яку читає її вираз, — [SEC-15](SEC-15-computed-column-access.md).
 
 ## Пов'язані пункти
 
 - [SEC-17](SEC-17-column-authorization-in-factory-queries.md) — Авторизація колонок у запитах фабрики
 - [SEC-10](SEC-10-column-masking.md) — Маскування колонок: показати поле без справжнього значення замість відмови
+- [SEC-15](SEC-15-computed-column-access.md) — Обчислювані колонки успадковують захист колонок, які читають
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 
 ---

@@ -19,7 +19,7 @@ public sealed class AthenaEntityMap
     {
         var nullability = new NullabilityInfoContext();
 
-        Columns = type
+        var columns = type
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.CanWrite
                 && p.GetIndexParameters().Length == 0
@@ -51,6 +51,17 @@ public sealed class AthenaEntityMap
             })
             .ToArray();
 
+        // What a computed column reads decides who may use it and what they see of it.
+        var stored = columns
+            .Where(c => c.Encoding is not null || !c.Property.IsDefined(typeof(AthenaExpressionAttribute)))
+            .ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
+
+        Columns = columns
+            .Select(c => GetReads(type, c, stored) is { Count: > 0 } reads
+                ? c with { Reads = reads, InheritsAccess = c.Property.GetCustomAttribute<AthenaExpressionAttribute>()!.InheritAccess }
+                : c)
+            .ToArray();
+
         IsPositional = type.GetCustomAttribute<AthenaRowAttribute>()?.Positional == true;
 
         _byProperty = Columns.ToDictionary(c => c.Property.Name);
@@ -58,6 +69,33 @@ public sealed class AthenaEntityMap
     }
 
     public IReadOnlyList<AthenaColumn> Columns { get; }
+
+    private static IReadOnlyList<AthenaColumnRead> GetReads(Type type, AthenaColumn column, Dictionary<string, AthenaColumn> stored)
+    {
+        var expression = column.Property.GetCustomAttribute<AthenaExpressionAttribute>();
+
+        if (expression is null || column.Encoding is not null)
+        {
+            return [];
+        }
+
+        try
+        {
+            return AthenaExpressionReads.Find(expression.Sql, stored.GetValueOrDefault);
+        }
+        catch (GraphQLException) when (!expression.InheritAccess)
+        {
+            // Nothing depends on what such a column reads but the way it is sorted by.
+            return [];
+        }
+        catch (GraphQLException error)
+        {
+            throw new InvalidOperationException(
+                $"The expression of `{type.Name}.{column.Property.Name}` is not a single SQL expression, so the columns "
+                + $"it reads cannot be found: {error.Message} Correct it, or set "
+                + $"{nameof(AthenaExpressionAttribute.InheritAccess)} = false when the value needs no protection of its columns.");
+        }
+    }
 
     public bool HasPartitions => Columns.Any(c => c.IsPartition);
 
@@ -147,6 +185,21 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
     /// </summary>
     public bool IsMasked { get; init; }
 
+    /// <summary>Where the expression of a computed column reads the columns of the table.</summary>
+    internal IReadOnlyList<AthenaColumnRead> Reads { get; init; } = [];
+
+    /// <summary>The computed column is as protected as the columns it reads, see <see cref="AthenaExpressionAttribute.InheritAccess"/>.</summary>
+    internal bool InheritsAccess { get; init; }
+
+    /// <summary>The reads whose permissions and masks the column takes over.</summary>
+    internal IReadOnlyList<AthenaColumnRead> ProtectedReads => InheritsAccess ? Reads : [];
+
+    /// <summary>
+    /// The computed column reads masked columns, and <see cref="Expression"/> reads their masked values.
+    /// <c>null</c> when it reads none, or when the column has a mask of its own on top.
+    /// </summary>
+    internal AthenaMaskedReads? MaskedReads { get; init; }
+
     /// <summary>The quoted name of the column in the result.</summary>
     public string Alias { get; } = PrestoSqlFormatter.QuoteIdentifier(Name);
 
@@ -168,7 +221,7 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
         {
             var value = Expression ?? Alias;
 
-            if (IsMasked)
+            if (IsMasked && MaskedReads is null)
             {
                 // The mask is the whole value: there is nothing left to convert to JSON or to trim.
                 return $"{value} AS {Alias}";

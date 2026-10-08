@@ -94,8 +94,11 @@ internal sealed class AthenaColumnGuard(
     private readonly IAthenaColumnMasker[] _maskers = maskers?.ToArray() ?? [];
     private readonly Dictionary<string, AthenaColumn> _masked = new(StringComparer.Ordinal);
 
+    /// <summary>A computed column is used the way the columns it reads are: it needs their permissions too.</summary>
     public bool IsAllowed(AthenaColumn column, AthenaColumnUsage usage)
-        => authorizer is null || authorizer.IsAllowed(entityType, column.Property, usage);
+        => authorizer is null
+            || (authorizer.IsAllowed(entityType, column.Property, usage)
+                && column.ProtectedReads.All(read => authorizer.IsAllowed(entityType, read.Column.Property, usage)));
 
     /// <summary>The columns the current user sees masked, by the name of the column.</summary>
     public IReadOnlyDictionary<string, AthenaColumn> Masked => _masked;
@@ -113,16 +116,38 @@ internal sealed class AthenaColumnGuard(
             return masked;
         }
 
+        var read = ReadMasked(column);
+
         // The first masker that has a mask for the column decides.
         var mask = _maskers.Select(m => m.GetMask(entityType, column.Property)).FirstOrDefault(m => m is not null);
 
-        if (mask is null)
+        if (mask is null && ReferenceEquals(read, column))
         {
             return column;
         }
 
-        _masked.Add(column.Name, masked = mask.Apply(column));
+        _masked.Add(column.Name, masked = mask?.Apply(read) ?? read);
         return masked;
+    }
+
+    // A computed column reads the masked values of the masked columns, so it reveals no more than they do.
+    private AthenaColumn ReadMasked(AthenaColumn column)
+    {
+        var masked = column.ProtectedReads
+            .Select(read => read.Column)
+            .Distinct()
+            .Select(Mask)
+            .Where(source => source.IsMasked)
+            .ToDictionary(source => source.Name);
+
+        if (masked.Count == 0)
+        {
+            return column;
+        }
+
+        var reads = new AthenaMaskedReads(column, masked);
+
+        return column with { Expression = reads.Render(), IsMasked = true, MaskedReads = reads };
     }
 
     /// <summary>Checks all columns of the entity, so that <see cref="Masked"/> is complete.</summary>

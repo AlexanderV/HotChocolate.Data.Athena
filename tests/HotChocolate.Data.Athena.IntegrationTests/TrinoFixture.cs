@@ -256,7 +256,8 @@ public sealed class TrinoFixture : IAsyncLifetime
         return document.RootElement.GetProperty("data");
     }
 
-    // The port answers before the engine accepts queries.
+    // The port answers before the engine accepts queries, and the engine answers `SELECT 1` before a node
+    // that runs tasks has registered: a write at that moment fails with "Invalid bucketCount: 0".
     private async Task WaitUntilReadyAsync()
     {
         var deadline = DateTime.UtcNow.AddMinutes(3);
@@ -265,13 +266,23 @@ public sealed class TrinoFixture : IAsyncLifetime
         {
             try
             {
-                await Runner.ExecuteAsync("SELECT 1");
-                return;
+                var nodes = await Runner.ExecuteAsync("SELECT count(*) FROM system.runtime.nodes WHERE state = 'active'");
+
+                if (long.Parse(nodes.Rows[0][0]!) > 0)
+                {
+                    return;
+                }
             }
             catch (Exception) when (DateTime.UtcNow < deadline)
             {
-                await Task.Delay(1000);
             }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new TimeoutException("Trino has no active node after three minutes.");
+            }
+
+            await Task.Delay(1000);
         }
     }
 }

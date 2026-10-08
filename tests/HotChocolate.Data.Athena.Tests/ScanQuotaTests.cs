@@ -312,6 +312,9 @@ public class ScanQuotaTests
     [Fact]
     public async Task The_gateway_counts_in_the_distributed_cache_when_asked_to()
     {
+        // The cache forgets its entries by the clock of the machine, not by the clock of the test.
+        _clock.Now = DateTimeOffset.UtcNow;
+
         var executor = await ExecutorAsync(
             o => o.DailyScanQuota = 4 * Megabyte,
             s => s.AddDistributedMemoryCache().AddAthenaDistributedQuotaStore());
