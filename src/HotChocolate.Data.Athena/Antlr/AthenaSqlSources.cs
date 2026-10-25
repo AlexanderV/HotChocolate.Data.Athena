@@ -50,6 +50,9 @@ public sealed class AthenaSqlSources
         // Aggregations.
         "count", "sum", "avg", "min", "max", "approx_distinct", "approx_percentile", "grouping", "date_trunc",
 
+        // The rows of each parent of a relation.
+        "row_number",
+
         // Masks.
         "sha256", "to_utf8", "concat", "regexp_replace"
     };

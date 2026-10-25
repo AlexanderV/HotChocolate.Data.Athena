@@ -5,14 +5,23 @@ namespace HotChocolate.Data.Athena.Tests;
 // BUG-23
 public class RelationArgumentTests
 {
+    // Since SRC-03 they count the rows of each parent instead of the whole batch.
     [Fact]
-    public async Task Skip_and_take_on_a_relation_are_rejected_when_the_schema_is_built()
+    public async Task Skip_and_take_on_a_relation_no_longer_cut_the_batch()
     {
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => TestGateway.CreateExecutorAsync<PagedQuery>(new FakeRunner()));
+        var runner = new FakeRunner
+        {
+            Handler = sql => sql.Contains("\"zones\"") ? new AthenaResultSet(["id"], [["A"], ["B"]]) : new AthenaResultSet([], [])
+        };
 
-        Assert.Contains("`PagedZone.Logs`", exception.Message);
-        Assert.Contains("`skip` and `take`", exception.Message);
+        var json = await TestGateway.ExecuteAsync<PagedQuery>("{ zones { logs(skip: 5, take: 2) { species } } }", runner);
+
+        Assert.DoesNotContain("errors", json);
+
+        var sql = Assert.Single(runner.Statements, s => s.Contains("\"logs\""));
+
+        Assert.Contains("""WHERE "athena_rn" > 5 AND "athena_rn" <= 7 ORDER BY "athena_rn" LIMIT 1001""", sql);
+        Assert.DoesNotContain("OFFSET", sql);
     }
 
     [Fact]

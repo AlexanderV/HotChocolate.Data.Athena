@@ -176,6 +176,35 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     internal AthenaPrestoExecutable<T> GroupedByInList() => With(_query with { IsGroupedByInList = true });
 
     /// <summary>
+    /// The <c>skip</c> and <c>take</c> set so far apply to the rows of every group of <paramref name="keys"/>
+    /// instead of the whole result; <paramref name="max"/> is the most rows a group may have in any case.
+    /// The rows of a group are numbered in the order of the query, without one in the order of <paramref name="defaultOrder"/>.
+    /// </summary>
+    internal AthenaPrestoExecutable<T> LimitPerGroup(IReadOnlyList<AthenaColumn> keys, int? max, AthenaColumn? defaultOrder)
+    {
+        var take = _query.Take is { } requested ? Math.Min(requested, _options.MaxLimit) : (int?)null;
+
+        if (max is not null)
+        {
+            take = take is null ? max : Math.Min(take.Value, max.Value);
+        }
+
+        var query = _query with { Skip = null, Take = null };
+
+        if (_query.Skip is not > 0 && take is null)
+        {
+            return With(query);
+        }
+
+        // The rows the client does not see are numbered by what it may sort by: a masked column by its mask.
+        var order = _query.OrderBy.Count > 0 || defaultOrder is null
+            ? _query.OrderBy
+            : [new AthenaSortItem(_query.MaskedColumns.GetValueOrDefault(defaultOrder.Name) ?? defaultOrder, Descending: false)];
+
+        return With(query with { GroupLimit = new AthenaGroupLimit(keys, _query.Skip, take, order) });
+    }
+
+    /// <summary>
     /// Makes <see cref="ToListAsync"/> fail when there are more rows than the limit, instead of dropping them silently.
     /// </summary>
     public AthenaPrestoExecutable<T> RequireComplete() => With(_query with { RequireComplete = true });

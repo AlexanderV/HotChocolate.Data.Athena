@@ -55,6 +55,14 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
     /// <summary>The partition property of the related entity that <see cref="ParentPartition"/> is compared with.</summary>
     public string? ChildPartition { get; set; }
 
+    /// <summary>
+    /// The most related rows a parent gets, <c>0</c> for no limit. With the arguments <c>skip</c> and <c>take</c>
+    /// (<see cref="UseAthenaArgumentsAttribute"/> with <see cref="AthenaArguments.Paging"/>) the client may ask for
+    /// fewer, never for more. The rows are counted in the order of the <c>order</c> argument, without one by the
+    /// property <c>Id</c> of the related entity when it has one.
+    /// </summary>
+    public int MaxPerParent { get; set; }
+
     protected override void OnConfigure(
         IDescriptorContext context,
         IObjectFieldDescriptor descriptor,
@@ -65,6 +73,13 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
 
         // A wrong name fails the schema, not the first request.
         _ = Table;
+
+        if (MaxPerParent < 0)
+        {
+            throw new SchemaException(SchemaErrorBuilder.New()
+                .SetMessage($"{nameof(MaxPerParent)} of the relation `{property.DeclaringType!.Name}.{property.Name}` must not be negative.")
+                .Build());
+        }
 
         var childType = GetElementType(property.PropertyType) ?? property.PropertyType;
         var isMany = childType != property.PropertyType;
@@ -87,19 +102,25 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
 
         descriptor.Resolve(new FieldResolverDelegate(resolver.ResolveAsync));
 
-        // The related rows of all parents come from one query: skip and take would cut that batch, not the
-        // rows of each parent. Limits per parent need a different query (SRC-03).
+        // A parent of a to-one relation has one related row: there is nothing to skip or to take.
         descriptor.Extend().OnBeforeCompletion((_, field) =>
         {
-            if (field.Arguments.Any(argument => argument.Name is "skip" or "take"))
+            if (!isMany && field.Arguments.Any(argument => argument.Name is "skip" or "take"))
             {
                 throw new SchemaException(SchemaErrorBuilder.New()
                     .SetMessage(
-                        $"The relation `{property.DeclaringType!.Name}.{property.Name}` cannot have the arguments `skip` and `take`: "
-                        + "they would apply to the rows of all parents together. Remove AthenaArguments.Paging from the relation.")
+                        $"The relation `{property.DeclaringType!.Name}.{property.Name}` reads one row: it cannot have the arguments "
+                        + "`skip` and `take`. Remove AthenaArguments.Paging from the relation.")
                     .Build());
             }
         });
+
+        if (!isMany && MaxPerParent > 0)
+        {
+            throw new SchemaException(SchemaErrorBuilder.New()
+                .SetMessage($"The relation `{property.DeclaringType!.Name}.{property.Name}` reads one row: {nameof(MaxPerParent)} has no meaning there.")
+                .Build());
+        }
     }
 
     internal static Type? GetElementType(Type type)
@@ -236,6 +257,12 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         {
             query = query.AllowFullScan();
         }
+
+        // `skip` and `take` of the field count the rows of each parent, the batch is limited below.
+        query = query.LimitPerGroup(
+            _childPartition is null ? [_childKey] : [_childKey, _childPartition],
+            _relation.MaxPerParent > 0 ? _relation.MaxPerParent : null,
+            AthenaEntityMap.For<TChild>().Columns.FirstOrDefault(c => c.Property.Name == "Id"));
 
         // The settings of the child entity and of the relation field.
         var options = query.Options;

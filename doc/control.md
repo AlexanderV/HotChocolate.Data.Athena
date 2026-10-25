@@ -279,7 +279,8 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [SRC-01](features/SRC-01-relations-with-dataloader.md) зв'язки вручну | вкладене поле | увесь запит пише резолвер | |
-| [SRC-02](features/SRC-02-declarative-relations.md) декларативні зв'язки | вкладене поле | `[AthenaRelation]`, `AllowFullScan`; ліміт пакета = глобальний `MaxLimit` | ліміт на батька (SRC-03); власний ліміт, предикат і сортування зв'язку (SRC-29); `skip` / `take` на зв'язку заборонені до SRC-03 ([BUG-23](features/BUG-23-paging-arguments-on-relations.md)) |
+| [SRC-02](features/SRC-02-declarative-relations.md) декларативні зв'язки | вкладене поле | `[AthenaRelation]`, `AllowFullScan`; ліміт пакета = `MaxLimit` (глобально або `[AthenaSettings]` на властивості) | власний предикат і сортування зв'язку (SRC-29) |
+| [SRC-03](features/SRC-03-rows-per-parent.md) рядки на кожного батька | `skip`, `take` на полі зв'язку «до багатьох» — де сервер увімкнув | `[UseAthenaArguments(AthenaArguments.Paging)]` на властивості; межа `[AthenaRelation(MaxPerParent = n)]`, клієнт лише звужує | типове значення `take` і межі на користувача (SRC-26); connection на батька (HC-06) |
 | [SRC-04](features/SRC-04-relation-projection-filter-sort.md) фільтр і сортування дочірніх | selection set, `where`, `order` поля зв'язку | `[UseFiltering]`, `[UseSorting]` на властивості | |
 | [SRC-05](features/SRC-05-resolver-field-columns.md) колонки поля-резолвера | вибірка полів | `[AthenaRequires]` на полі; оголошені колонки проходять перевірку доступу SEC-04 | |
 | [SRC-06](features/SRC-06-time-travel-and-sampling.md) time travel і вибірка | `asOf`, `asOfVersion`, `sample` — де сервер увімкнув | `.AsOf()`, `.AsOfVersion()`, `.Sample()` — значення сервера заміняє те саме налаштування клієнта; time travel і вибірка поєднуються ([BUG-22](features/BUG-22-time-travel-with-sampling.md)) | меж і типових значень немає (SRC-26); метод вибірки (SRC-28) |
@@ -360,7 +361,7 @@
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
 | AGG-06 – AGG-08, AGG-11 – AGG-16, AGG-19, AGG-20, MIX-02, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
 | AGG-05, AGG-09, AGG-10, AGG-17, SRC-10, SRC-23, MIX-03, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
-| SRC-03, HC-06 | `take`, а далі `first` / `after` на полі зв'язку | межі — SRC-26, налаштування зв'язку — SRC-29 |
+| HC-06 | `first` / `after` на полі зв'язку, поверх SRC-03 | межі — SRC-26, налаштування зв'язку — SRC-29 |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |
 | GQL-25, SRC-17 | директива операції `@athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:, asOf:)` | межі з налаштувань; клієнт лише звужує; сервер може заповнити ті самі значення сам, наприклад із заголовка |

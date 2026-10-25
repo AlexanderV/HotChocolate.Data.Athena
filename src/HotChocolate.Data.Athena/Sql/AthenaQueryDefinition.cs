@@ -114,6 +114,12 @@ public sealed partial record AthenaQueryDefinition
     public bool IsGroupedByInList { get; init; }
 
     /// <summary>
+    /// Limits the rows of every group instead of the rows of the whole result, see <see cref="AthenaGroupLimit"/>.
+    /// <see cref="Skip"/> and <see cref="Take"/> still limit the whole result.
+    /// </summary>
+    public AthenaGroupLimit? GroupLimit { get; init; }
+
+    /// <summary>
     /// Creates a query that selects all columns of <paramref name="map"/>.
     /// </summary>
     public static AthenaQueryDefinition Create(AthenaTable table, AthenaEntityMap map)
@@ -206,6 +212,18 @@ public sealed partial record AthenaQueryDefinition
     public string ToSql()
     {
         var sql = new PrestoSqlContext();
+
+        if (GroupLimit is not null && !IsAggregate)
+        {
+            AppendLimitedGroups(sql);
+
+            // The rows of each group in their order; the groups are put together by the caller.
+            sql.Append($" ORDER BY {AthenaGroupLimit.RowNumber}");
+            AppendSkipTake(sql);
+
+            return sql.GetSql();
+        }
+
         var sortKeys = GetSortKeys();
 
         AppendSelect(sql, sortKeys.Values.Select(key => $"{key.Sql} AS {key.Alias}"));
@@ -224,6 +242,13 @@ public sealed partial record AthenaQueryDefinition
             sql.Append($" ORDER BY {string.Join(", ", items.Concat(OrderByExpressions.Select(o => UseDerivedKey(o, derived))))}");
         }
 
+        AppendSkipTake(sql);
+
+        return sql.GetSql();
+    }
+
+    private void AppendSkipTake(PrestoSqlContext sql)
+    {
         if (Skip is > 0)
         {
             sql.Append($" OFFSET {Skip}");
@@ -233,8 +258,57 @@ public sealed partial record AthenaQueryDefinition
         {
             sql.Append($" LIMIT {Take}");
         }
+    }
 
-        return sql.GetSql();
+    /// <summary>
+    /// <c>SELECT * FROM (SELECT ..., row_number() OVER (PARTITION BY key ORDER BY ...) AS "athena_rn" FROM ...)
+    /// WHERE "athena_rn" &lt;= n</c>. The number is not a property of the entity: the rows are mapped without it.
+    /// </summary>
+    private void AppendLimitedGroups(PrestoSqlContext sql)
+    {
+        var limit = GroupLimit!;
+
+        sql.Append("SELECT * FROM (");
+
+        if (IsDistinct)
+        {
+            // Rows are numbered after they are made distinct, otherwise the number would make every row unique.
+            // Over the distinct rows the columns are known by the names of their select items.
+            var order = limit.Order
+                .Where(o => Columns.Contains(o.SelectSql))
+                .Select(o => (o with { KeyAlias = o.Column.Alias }).Sql);
+
+            sql.Append($"SELECT *, {RowNumber(limit.Keys.Select(k => k.Alias), order)} FROM (");
+            AppendSelect(sql);
+            sql.Append(")");
+        }
+        else
+        {
+            // In the window the names mean the columns of the table, whatever the select items are called.
+            AppendSelect(sql, [RowNumber(limit.Keys.Select(k => k.Sql), limit.Order.Select(o => o.Sql))]);
+        }
+
+        var bounds = new List<string>();
+
+        if (limit.Skip is > 0)
+        {
+            bounds.Add($"{AthenaGroupLimit.RowNumber} > {limit.Skip}");
+        }
+
+        if (limit.Take is not null)
+        {
+            bounds.Add($"{AthenaGroupLimit.RowNumber} <= {(long)(limit.Skip ?? 0) + limit.Take}");
+        }
+
+        sql.Append($"){(bounds.Count > 0 ? $" WHERE {string.Join(" AND ", bounds)}" : "")}");
+    }
+
+    private static string RowNumber(IEnumerable<string> keys, IEnumerable<string> order)
+    {
+        var items = order.ToArray();
+
+        return $"row_number() OVER (PARTITION BY {string.Join(", ", keys)}"
+            + $"{(items.Length > 0 ? $" ORDER BY {string.Join(", ", items)}" : "")}) AS {AthenaGroupLimit.RowNumber}";
     }
 
     /// <summary>
@@ -244,7 +318,13 @@ public sealed partial record AthenaQueryDefinition
     {
         var sql = new PrestoSqlContext();
 
-        if (IsDistinct)
+        if (GroupLimit is not null && !IsAggregate)
+        {
+            sql.Append("SELECT count(*) FROM (");
+            AppendLimitedGroups(sql);
+            sql.Append(")");
+        }
+        else if (IsDistinct)
         {
             sql.Append("SELECT count(*) FROM (");
             AppendSelect(sql);
@@ -437,6 +517,20 @@ public sealed record AthenaRangeBounds(object? Lower, object? Upper)
             out var date)
                 ? date
                 : null;
+}
+
+/// <summary>
+/// At most <paramref name="Take"/> rows, after the first <paramref name="Skip"/>, for every value of
+/// <paramref name="Keys"/>: the rows of a group are numbered in the order of <paramref name="Order"/>.
+/// </summary>
+/// <param name="Keys">The columns that make a group, e.g. the key a relation is loaded by.</param>
+/// <param name="Skip">The rows of each group to skip, <c>null</c> for none.</param>
+/// <param name="Take">The rows of each group to return, <c>null</c> for all.</param>
+/// <param name="Order">The order the rows of a group are numbered in; without it the engine picks the rows.</param>
+public sealed record AthenaGroupLimit(IReadOnlyList<AthenaColumn> Keys, int? Skip, int? Take, IReadOnlyList<AthenaSortItem> Order)
+{
+    /// <summary>The name of the number of a row within its group.</summary>
+    public const string RowNumber = "\"athena_rn\"";
 }
 
 /// <summary>

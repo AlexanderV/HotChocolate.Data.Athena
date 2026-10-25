@@ -227,6 +227,17 @@ public class Customer
     [UseFiltering]
     [UseSorting]
     public List<Order> Orders { get; set; } = [];
+
+    // SRC-03
+    [AthenaRelation("memory.default.orders", nameof(Id), nameof(Order.Customer))]
+    [UseAthenaArguments(AthenaArguments.Paging | AthenaArguments.Distinct)]
+    [UseSorting]
+    public List<Order> PagedOrders { get; set; } = [];
+
+    [AthenaRelation("memory.default.orders", nameof(Id), nameof(Order.Customer), MaxPerParent = 1)]
+    [UseAthenaArguments(AthenaArguments.Paging)]
+    [UseSorting]
+    public List<Order> TopOrder { get; set; } = [];
 }
 
 public class Metric

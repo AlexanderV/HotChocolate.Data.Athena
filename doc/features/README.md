@@ -121,6 +121,7 @@
 | --- | --- | --- |
 | [SRC-01](SRC-01-relations-with-dataloader.md) | Зв'язки між таблицями без N+1 | сервер |
 | [SRC-02](SRC-02-declarative-relations.md) | Декларативні зв'язки | клієнт у межах сервера |
+| [SRC-03](SRC-03-rows-per-parent.md) | Не більше N дочірніх рядків на кожного батька | клієнт у межах сервера |
 | [SRC-04](SRC-04-relation-projection-filter-sort.md) | Проєкція, фільтр і сортування в запитах зв'язків | клієнт |
 | [SRC-05](SRC-05-resolver-field-columns.md) | Колонки для полів-резолверів | сервер |
 | [SRC-06](SRC-06-time-travel-and-sampling.md) | Iceberg time travel і вибірка | клієнт у межах сервера |
