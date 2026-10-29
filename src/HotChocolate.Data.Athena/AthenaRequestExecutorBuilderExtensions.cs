@@ -69,6 +69,23 @@ public static class AthenaRequestExecutorBuilderExtensions
         => builder.BindRuntimeType<AthenaDecimal, AthenaDecimalType>();
 
     /// <summary>
+    /// Adds the directive <c>query @athena(timeout: 10, maxScannedBytes: 1000000, maxQueries: 3, maxAge: 60)</c>:
+    /// the client narrows what the whole operation may do with Athena. The server's limits stay, the smaller
+    /// of the two applies. Without this call the directive does not exist.
+    /// </summary>
+    /// <param name="builder">The schema builder.</param>
+    /// <param name="configure">Turns single arguments off; an argument that is off is not in the schema.</param>
+    public static IRequestExecutorBuilder AddAthenaDirective(
+        this IRequestExecutorBuilder builder,
+        Action<AthenaDirectiveOptions>? configure = null)
+    {
+        var options = new AthenaDirectiveOptions();
+        configure?.Invoke(options);
+
+        return builder.AddDirectiveType(new AthenaDirectiveType(options));
+    }
+
+    /// <summary>
     /// Writes the statistics of the Athena queries of a request into the <c>extensions</c> of its response
     /// when <see cref="AthenaOptions.IncludeStatisticsInExtensions"/> is set.
     /// </summary>

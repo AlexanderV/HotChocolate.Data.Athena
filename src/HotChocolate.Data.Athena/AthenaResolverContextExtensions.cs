@@ -164,6 +164,7 @@ public static class AthenaResolverContextExtensions
         {
             // The statistics listener finds the scope of the request here.
             context.ContextData[AthenaRequestScope.ContextDataKey] = scope;
+            scope.ReadLimits(context);
         }
 
         return new AthenaPrestoExecutable<T>(

@@ -1,0 +1,161 @@
+using System.Globalization;
+using HotChocolate.Language;
+using HotChocolate.Resolvers;
+using HotChocolate.Types;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace HotChocolate.Data.Athena;
+
+/// <summary>
+/// What limits the Athena work of one GraphQL request on top of <see cref="AthenaOptions"/>. A limit can
+/// only narrow the options: the smaller of the two applies.
+/// </summary>
+public sealed record AthenaRequestLimits
+{
+    /// <summary>The time the Athena queries of the request may take altogether, from the first of them.</summary>
+    public TimeSpan? Timeout { get; init; }
+
+    /// <summary>The bytes the request may scan, see <see cref="AthenaOptions.MaxScannedBytesPerRequest"/>.</summary>
+    public long? MaxScannedBytes { get; init; }
+
+    /// <summary>The number of Athena queries the request may run, see <see cref="AthenaOptions.MaxQueriesPerRequest"/>.</summary>
+    public int? MaxQueries { get; init; }
+
+    /// <summary>
+    /// How old a result of the gateway cache or of the reuse in Athena may be. Zero asks for fresh data.
+    /// Reuse in Athena counts whole minutes, so anything under a minute turns it off.
+    /// </summary>
+    public TimeSpan? MaxAge { get; init; }
+
+    /// <summary>The smaller of every limit that both sides set.</summary>
+    public AthenaRequestLimits Narrow(AthenaRequestLimits? other)
+        => other is null
+            ? this
+            : new AthenaRequestLimits
+            {
+                Timeout = Smaller(Timeout, other.Timeout),
+                MaxScannedBytes = Smaller(MaxScannedBytes, other.MaxScannedBytes),
+                MaxQueries = Smaller(MaxQueries, other.MaxQueries),
+                MaxAge = Smaller(MaxAge, other.MaxAge)
+            };
+
+    internal static T? Smaller<T>(T? first, T? second) where T : struct, IComparable<T>
+        => first is null ? second : second is null || first.Value.CompareTo(second.Value) <= 0 ? first : second;
+
+    /// <summary>
+    /// The limits of the request of <paramref name="context"/>: those of <see cref="IAthenaRequestLimitsProvider"/>
+    /// and those of the directive <c>@athena</c> on the operation, the smaller of each.
+    /// </summary>
+    internal static AthenaRequestLimits Read(IResolverContext context)
+    {
+        var fromServer = context.Services.GetService<IAthenaRequestLimitsProvider>()?.GetLimits(context) ?? new AthenaRequestLimits();
+
+        foreach (var directive in context.Operation.Definition.Directives)
+        {
+            if (directive.Name.Value != AthenaDirectiveType.DirectiveName)
+            {
+                continue;
+            }
+
+            return fromServer.Narrow(new AthenaRequestLimits
+            {
+                Timeout = Seconds(context, directive, AthenaDirectiveType.Timeout),
+                MaxScannedBytes = Number(context, directive, AthenaDirectiveType.MaxScannedBytes, minimum: 1),
+                MaxQueries = (int?)Number(context, directive, AthenaDirectiveType.MaxQueries, minimum: 1),
+                MaxAge = Seconds(context, directive, AthenaDirectiveType.MaxAge, minimum: 0)
+            });
+        }
+
+        return fromServer;
+    }
+
+    private static TimeSpan? Seconds(IResolverContext context, DirectiveNode directive, string argument, long minimum = 1)
+        => Number(context, directive, argument, minimum) is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
+
+    private static long? Number(IResolverContext context, DirectiveNode directive, string argument, long minimum)
+    {
+        var node = directive.Arguments.FirstOrDefault(a => a.Name.Value == argument)?.Value;
+
+        if (node is VariableNode variable)
+        {
+            node = context.Variables.GetValue<IValueNode>(variable.Name.Value);
+        }
+
+        if (node is not IntValueNode integer)
+        {
+            return null;
+        }
+
+        var value = long.Parse(integer.Value, CultureInfo.InvariantCulture);
+
+        return value >= minimum
+            ? value
+            : throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"`@athena({argument}:)` must be at least {minimum}.")
+                .SetCode(AthenaErrorCodes.ArgumentOutOfRange)
+                .Build());
+    }
+}
+
+/// <summary>
+/// Sets limits for a request from the server's side: from a header behind a gateway, from the claims of the
+/// user, from a plan. It is asked once per request, by the first Athena query a resolver creates.
+/// </summary>
+public interface IAthenaRequestLimitsProvider
+{
+    /// <summary>The limits of the request, <c>null</c> for none. They narrow the options like the directive does.</summary>
+    AthenaRequestLimits? GetLimits(IResolverContext context);
+}
+
+/// <summary>Which arguments the directive <c>@athena</c> has. An argument that is off is not in the schema.</summary>
+public sealed class AthenaDirectiveOptions
+{
+    /// <summary><c>timeout</c>: seconds for the Athena queries of the request altogether.</summary>
+    public bool Timeout { get; set; } = true;
+
+    /// <summary><c>maxScannedBytes</c>: the bytes the request may scan.</summary>
+    public bool MaxScannedBytes { get; set; } = true;
+
+    /// <summary><c>maxQueries</c>: the number of Athena queries of the request.</summary>
+    public bool MaxQueries { get; set; } = true;
+
+    /// <summary><c>maxAge</c>: the age in seconds a result may have.</summary>
+    public bool MaxAge { get; set; } = true;
+}
+
+internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : DirectiveType
+{
+    public const string DirectiveName = "athena";
+    public const string Timeout = "timeout";
+    public const string MaxScannedBytes = "maxScannedBytes";
+    public const string MaxQueries = "maxQueries";
+    public const string MaxAge = "maxAge";
+
+    protected override void Configure(IDirectiveTypeDescriptor descriptor)
+    {
+        descriptor
+            .Name(DirectiveName)
+            .Description("Limits the Athena work of the operation. The server's limits stay: the smaller of the two applies.")
+            .Location(Types.DirectiveLocation.Query | Types.DirectiveLocation.Mutation);
+
+        if (options.Timeout)
+        {
+            descriptor.Argument(Timeout).Type<IntType>().Description("Seconds the Athena queries of the operation may take altogether.");
+        }
+
+        if (options.MaxScannedBytes)
+        {
+            descriptor.Argument(MaxScannedBytes).Type<LongType>().Description("Bytes the operation may have Athena scan.");
+        }
+
+        if (options.MaxQueries)
+        {
+            descriptor.Argument(MaxQueries).Type<IntType>().Description("Athena queries the operation may run.");
+        }
+
+        if (options.MaxAge)
+        {
+            descriptor.Argument(MaxAge).Type<IntType>().Description("Seconds old a result may be; 0 asks for fresh data.");
+        }
+    }
+}

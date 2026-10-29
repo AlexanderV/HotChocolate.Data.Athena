@@ -27,7 +27,7 @@
 - **Серверне керування майже все глобальне.** З 22 властивостей `AthenaOptions` на рівні окремого запиту можна змінити лише дві: workgroup (`.WithWorkGroup()`) і перевірку партицій (`.AllowFullScan()`). Ліміти, таймаут, кеш, повтори, бюджет — однакові для всіх полів і всіх користувачів. Рівні сутності й поля вже є — [API-20](features/API-20-settings-layers.md); рівень користувача — TEN-04.
 - **Сервер не має останнього слова.** `IAthenaQueryInterceptor` працює *до* аргументів клієнта, тому не може ні перевірити, ні змінити те, що клієнт вибрав. Потрібен другий етап — після аргументів (HC-17).
 - **Ручки клієнта не мали меж і типових значень** — [SRC-26](features/SRC-26-client-argument-policy.md) зроблено. `[UseAthenaArguments]` лише вмикав аргумент; тепер сервер задає дозвіл, типове значення й межі в `AthenaArgumentPolicy`, на користувача — TEN-04.
-- **Запитових ручок у клієнта немає.** Клієнт не може сказати «не чекаю довше 10 секунд», «не витрачай на мене понад 1 ГБ» чи «покажи статистику» — усе це безпечно, бо лише звужує серверні межі (GQL-25, OBS-12).
+- **Запитових ручок у клієнта не було.** Клієнт не міг сказати «не чекаю довше 10 секунд», «не витрачай на мене понад 1 ГБ» чи «покажи статистику» — усе це безпечно, бо лише звужує серверні межі. Перші три тепер є в директиві [GQL-25](features/GQL-25-request-directive.md), статистика — OBS-12.
 - **Знайдено два дефекти** в чинному коді: BUG-22 і BUG-23 — обидва вже виправлено.
 
 ### Що заведено в чекліст
@@ -38,7 +38,7 @@
 | API-20 (розширено; зроблено для сутності й поля) | кожне налаштування `AthenaOptions` — на сутність, поле й запит | 2 |
 | SRC-26 (розширено, тепер високий; зроблено) | типове значення, межі й дозвіл для кожного аргументу клієнта | 2 |
 | AGG-21 (зроблено) | налаштування `[UseAthenaAggregation]`: функції, ключі, режими, межі | 2 |
-| GQL-25 | директива операції `@athena(...)` для того, що діє на весь запит: дедлайн, бюджет, кількість запитів — лише в бік звуження | 1 |
+| GQL-25 (зроблено) | директива операції `@athena(...)` для того, що діє на весь запит: дедлайн, бюджет, кількість запитів — лише в бік звуження | 1 |
 | GQL-26 | аргумент `fullScan: true` — явна згода клієнта там, де сервер дозволив | 1 |
 | OBS-12 | статистика у відповіді на вимогу клієнта і за рішенням сервера для кожного запиту | 1, 2 |
 | SRC-29 | налаштування зв'язку: ліміт пакета, серверний предикат, типове сортування | 2 |
@@ -115,7 +115,7 @@
 - Заголовки й `extensions` (Ґ, Д) клієнтові не пропонуються, але сервер може сам заповнити ті самі запитові налаштування з будь-якого джерела — наприклад, із заголовка, якщо перед ним стоїть шлюз федерації. Це частина правила 2, а не ще один клієнтський спосіб.
 - Усі запитові значення клієнта лише звужують серверні: береться менше з двох.
 
-Пункти чекліста: GQL-25 (директива), SRC-26 (зроблено: аргументи поля і їхні межі), PERF-09, GQL-26, OBS-12, GQL-14, PERF-14.
+Пункти чекліста: GQL-25 (зроблено: директива), SRC-26 (зроблено: аргументи поля і їхні межі), PERF-09, GQL-26, OBS-12, GQL-14, PERF-14.
 
 ### 3. Що лишається лише за сервером
 
@@ -197,14 +197,14 @@
 
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
-| [API-01](features/API-01-query-lifecycle.md) життєвий цикл | нічого | `QueryTimeout`, `PollInterval`, `MaxPollInterval` — глобально; загальний дедлайн `TotalTimeout` і `.WithTimeout()` на поле ([BUG-12](features/BUG-12-total-timeout.md)) | клієнт не може скоротити таймаут (GQL-25); таймаут на користувача (TEN-04) |
+| [API-01](features/API-01-query-lifecycle.md) життєвий цикл | нічого | `QueryTimeout`, `PollInterval`, `MaxPollInterval` — глобально; загальний дедлайн `TotalTimeout` і `.WithTimeout()` на поле ([BUG-12](features/BUG-12-total-timeout.md)) | таймаут на користувача (TEN-04); `@athena(timeout:)` скорочує час усієї операції ([GQL-25](features/GQL-25-request-directive.md)) |
 | [API-02](features/API-02-idempotent-start-and-result-reuse.md) повторне використання результатів | нічого | `ResultReuseMaxAge` — глобально | `maxAge` клієнта і строк на поле (PERF-09) |
 | [API-03](features/API-03-execution-parameters.md) параметри виконання | не потрібно: на відповідь не впливає | `UseExecutionParameters` — глобально, на сутність і поле ([API-20](features/API-20-settings-layers.md)) | — |
 | [API-04](features/API-04-stored-result-paging.md) сторінки зі збереженого результату | `first`, `after`, вибір `totalCount` | вмикає метод у резолвері; `StoredResultMaxRows` — глобально, на сутність і поле; `StoredResultLifetime`, `CursorSigningKey` — глобально | межі на користувача (TEN-04); прив'язка курсора до користувача (TEN-01) |
 | [API-05](features/API-05-stop-queries-on-shutdown.md) зупинка при зупинці хоста | не потрібно | завжди ввімкнено | вимикач (DX-09) |
 | [API-06](features/API-06-workgroup-check-at-startup.md) перевірка workgroup під час старту | не потрібно: стосується розгортання, а не запиту | `WorkGroupCheck`: режим `Off` / `Warn` / `Fail` і правила — глобально | окремі правила для кожного workgroup |
 | [API-07](features/API-07-table-check-at-startup.md) звірка сутностей із таблицями | не потрібно: стосується розгортання, а не запиту | `AddAthenaTableCheck<T>` реєструє пару; `TableCheck`: режим `Off` / `Warn` / `Fail`, порівняння типів | пари без реєстрації — з `AddAthenaEntity<T>` (HC-02); поля всередині `struct` |
-| [API-20](features/API-20-settings-layers.md) шари налаштувань | не потрібно: клієнт звужує окремі значення аргументами й директивою (GQL-25) | `AthenaSettings`: глобально → сутність → поле → код резолвера; атрибут, код, конфігурація | шар користувача (TEN-04); налаштування всього запиту на операцію (COST-18) |
+| [API-20](features/API-20-settings-layers.md) шари налаштувань | не потрібно: клієнт звужує окремі значення аргументами й директивою ([GQL-25](features/GQL-25-request-directive.md)) | `AthenaSettings`: глобально → сутність → поле → код резолвера; атрибут, код, конфігурація | шар користувача (TEN-04); налаштування всього запиту на операцію (COST-18) |
 | [API-08](features/API-08-query-length-limit.md) межа довжини SQL | не потрібно: клієнт дістає `ATHENA_QUERY_TOO_LARGE` і звужує фільтр | `MaxQueryLength` — глобально, на сутність і поле; серверний `WhereIn` розбивається сам | — |
 | [API-14](features/API-14-workgroup-per-query.md) workgroup, каталог, база | свідомо ні | глобально, `.WithWorkGroup()` на поле; workgroup — також шарами сутності й поля | на користувача (TEN-04) |
 
@@ -220,10 +220,10 @@
 | [COST-08](features/COST-08-partition-date-formats.md) дата в партиції | фільтр і сортування за полем дати, як за звичайним | `[AthenaPartition(Format = …)]`, `[AthenaPartition(Year = …, Month = …, Day = …)]`, `TextParts` | година й партиції за місяцем |
 | [COST-09](features/COST-09-iceberg-hidden-partitioning.md) приховане партиціювання Iceberg | фільтр за вихідною колонкою | `[AthenaPartition(Transform = …)]` на вихідній колонці | звірка перетворення з каталогом |
 | [COST-10](features/COST-10-relation-partition-pushdown.md) партиції батьків у запиті зв'язку | не потрібно: клієнт вибирає поле зв'язку як завжди | `ParentPartition` / `ChildPartition` у `[AthenaRelation]` | кілька колонок партиції (SRC-12) |
-| [COST-11](features/COST-11-stop-query-over-budget.md) зупинка запиту за бюджетом | нічого | `MaxScannedBytesPerQuery` глобально, на сутність і поле; залишок `MaxScannedBytesPerRequest` | клієнт не може звузити (GQL-25); на користувача (TEN-04) |
+| [COST-11](features/COST-11-stop-query-over-budget.md) зупинка запиту за бюджетом | нічого | `MaxScannedBytesPerQuery` глобально, на сутність і поле; залишок `MaxScannedBytesPerRequest` | клієнт звужує залишок через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)); на користувача (TEN-04) |
 | [COST-23](features/COST-23-default-cost-limits.md) типові межі вартості | нічого | типові значення чотирьох меж в `AthenaOptions`; зняти межу — `null` у коді | вимога явного значення під час старту (DX-01) |
-| [COST-04](features/COST-04-scan-budget.md) бюджет сканування | нічого | `MaxScannedBytesPerRequest` — глобально (типово 10 ГБ, `null` — без межі) | клієнт не може звузити (GQL-25); на операцію (COST-18), на користувача (TEN-04) |
-| [COST-05](features/COST-05-query-count-limit.md) ліміт запитів | нічого | `MaxQueriesPerRequest` — глобально (типово 20, `null` — без межі) | те саме: GQL-25, COST-18, TEN-04 |
+| [COST-04](features/COST-04-scan-budget.md) бюджет сканування | нічого | `MaxScannedBytesPerRequest` — глобально (типово 10 ГБ, `null` — без межі) | клієнт звужує через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)); на операцію (COST-18), на користувача (TEN-04) |
+| [COST-05](features/COST-05-query-count-limit.md) ліміт запитів | нічого | `MaxQueriesPerRequest` — глобально (типово 20, `null` — без межі) | клієнт звужує через `@athena(maxQueries:)` ([GQL-25](features/GQL-25-request-directive.md)); на операцію (COST-18), на користувача (TEN-04) |
 
 ### Безпека й авторизація
 
@@ -306,6 +306,7 @@
 | [GQL-06](features/GQL-06-distinct.md) `DISTINCT` | `distinct: true` — де сервер увімкнув | `.Distinct()` примусово | |
 | [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` | прапорці `[UseAthenaArguments]` на поле; дозвіл, типові значення й межі в `AthenaArgumentPolicy` ([SRC-26](features/SRC-26-client-argument-policy.md)) | політика на користувача (TEN-04); `maxAge` (PERF-09), `sampleMethod` (SRC-28), `fullScan` (GQL-26) |
 | [GQL-08](features/GQL-08-backward-cursor-paging.md) пагінація назад | `last`, `before` | `[UsePaging(AllowBackwardPagination = false)]` прибирає аргументи | |
+| [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | `asOf` для всієї операції (SRC-17); `explain` (GQL-14); на користувача (TEN-04) |
 | [GQL-09](features/GQL-09-entity-key.md) ключ сутності | курсори й рядки зв'язку впорядковані за ключем; клієнт ключа не вибирає | `[AthenaKey]` на властивості, інакше `Id`; лямбда в `ToConnectionAsync` має перевагу | запис за ключем (SRC-18), поле «за ключем» (HC-13) |
 
 ### Стійкість, кеш і продуктивність
@@ -341,7 +342,7 @@
 | [BUG-08](features/BUG-08-enum-storage.md) зберігання enum | сервер: `[AthenaEnum]` і `[EnumMember]` на типі enum; інше зберігання для окремої колонки — конвертер TYPE-05. Клієнт завжди бачить імена GraphQL |
 | [BUG-09](features/BUG-09-cursor-paging-over-distinct.md), [BUG-11](features/BUG-11-distinct-sorting.md) `DISTINCT` з курсорами й сортуванням | клієнт: вибірка полів і `order` визначають унікальність, ключ сторінки й порядок. Сервер: вмикає `distinct` і пагінацію на полі |
 | [BUG-10](features/BUG-10-distinct-with-resolver-fields.md) `DISTINCT` і поля-резолвери | сервер: `[AthenaRequires]` на полі-резолвері ([SRC-05](features/SRC-05-resolver-field-columns.md)) |
-| [BUG-12](features/BUG-12-total-timeout.md) загальний дедлайн | сервер: `TotalTimeout` — глобально, `.WithTimeout()` — на поле; шари сутності й поля — [API-20](features/API-20-settings-layers.md); на користувача — TEN-04. Клієнт зможе лише скоротити: `@athena(timeout:)` — GQL-25 |
+| [BUG-12](features/BUG-12-total-timeout.md) загальний дедлайн | сервер: `TotalTimeout` — глобально, `.WithTimeout()` — на поле; шари сутності й поля — [API-20](features/API-20-settings-layers.md); на користувача — TEN-04. Клієнт може лише скоротити час усієї операції: `@athena(timeout:)` — [GQL-25](features/GQL-25-request-directive.md) |
 | [BUG-13](features/BUG-13-char-padding.md) `char(n)` | сервер: `[AthenaColumn(FixedLength = true)]` на властивості. Клієнт бачить звичайний рядок |
 | [BUG-14](features/BUG-14-nested-row-fields.md) поля вкладених `row` | сервер: `[AthenaColumn]` на властивостях вкладеного типу, `[AthenaRow(Positional = true)]` на типі. Клієнт бачить імена GraphQL |
 | [BUG-17](features/BUG-17-truncated-results.md) повнота читання | сервер: `.RequireComplete()` на поле. Для списків клієнта те саме рішення на рівні політики — COST-22 |
@@ -366,7 +367,7 @@
 | HC-06 | `first` / `after` на полі зв'язку, поверх SRC-03 | межі — SRC-26, налаштування зв'язку — SRC-29 |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |
-| GQL-25, SRC-17 | директива операції `@athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:, asOf:)` | межі з налаштувань; клієнт лише звужує; сервер може заповнити ті самі значення сам, наприклад із заголовка |
+| SRC-17 | аргумент `asOf` у директиві операції `@athena` ([GQL-25](features/GQL-25-request-directive.md)) | межі з налаштувань; клієнт лише звужує; сервер може заповнити ті самі значення сам, наприклад із заголовка |
 | GQL-26, HC-16 | `fullScan: true`; opt-in для дорогих полів | сервер вмикає на полі |
 | PERF-14 | клас пріоритету в директиві операції | сервер задає класи й хто який може обрати |
 | GQL-14, OBS-12, COST-17 | клієнт просить SQL, план, статистику, вартість | сервер вирішує для кожного запиту (роль, середовище) |

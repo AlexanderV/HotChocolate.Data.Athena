@@ -1,3 +1,4 @@
+using HotChocolate.Resolvers;
 using Microsoft.Extensions.Options;
 
 namespace HotChocolate.Data.Athena;
@@ -9,7 +10,8 @@ public sealed class AthenaRequestScope(
     IOptions<AthenaOptions> options,
     IAthenaPrincipalProvider? principalProvider = null,
     AthenaScanQuotaTracker? quotas = null,
-    IAthenaScanQuotaProvider? quotaProvider = null)
+    IAthenaScanQuotaProvider? quotaProvider = null,
+    TimeProvider? timeProvider = null)
 {
     /// <summary>The key the scope is stored with in the context data of the request.</summary>
     public const string ContextDataKey = "HotChocolate.Data.Athena.RequestScope";
@@ -19,6 +21,12 @@ public sealed class AthenaRequestScope(
     private readonly List<string> _queryExecutionIds = [];
     private long _engineExecutionTimeMs;
     private int _started;
+
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
+    private readonly object _limitsSync = new();
+    private bool _limitsRead;
+    private AthenaRequestLimits _limits = new();
+    private DateTimeOffset? _deadline;
 
     private readonly Dictionary<object, object> _loaders = [];
     private readonly Lazy<string?> _principal = new(() => principalProvider?.GetPrincipal());
@@ -77,6 +85,66 @@ public sealed class AthenaRequestScope(
     }
 
     /// <summary>
+    /// Reads the limits the client (<c>@athena</c>) and the server (<see cref="IAthenaRequestLimitsProvider"/>)
+    /// put on the request, once: the first query a resolver creates does it, and the time limit counts from then.
+    /// </summary>
+    internal void ReadLimits(IResolverContext context)
+    {
+        lock (_limitsSync)
+        {
+            if (_limitsRead)
+            {
+                return;
+            }
+
+            _limits = AthenaRequestLimits.Read(context);
+            _limitsRead = true;
+
+            if (_limits.Timeout is { } timeout)
+            {
+                _deadline = _time.GetUtcNow() + timeout;
+            }
+        }
+    }
+
+    private long? ScanBudget => AthenaRequestLimits.Smaller(_options.MaxScannedBytesPerRequest, _limits.MaxScannedBytes);
+
+    private int? MaxQueries => AthenaRequestLimits.Smaller(_options.MaxQueriesPerRequest, _limits.MaxQueries);
+
+    /// <summary>
+    /// The time a statement may take: <paramref name="configured"/> or what is left of the time limit of the
+    /// request, whichever is shorter. <see cref="Timeout.InfiniteTimeSpan"/> and <c>null</c> mean no limit.
+    /// </summary>
+    /// <exception cref="GraphQLException">The time limit of the request has passed.</exception>
+    internal TimeSpan? NarrowTimeout(TimeSpan? configured)
+    {
+        if (_deadline is not { } deadline)
+        {
+            return configured;
+        }
+
+        var left = deadline - _time.GetUtcNow();
+
+        if (left <= TimeSpan.Zero)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"The Athena queries of the request have used the {_limits.Timeout!.Value.TotalSeconds:0.###} s it was given.")
+                .SetCode(AthenaErrorCodes.QueryTimeout)
+                .Build());
+        }
+
+        return configured is { } own && own != Timeout.InfiniteTimeSpan && own < left ? own : left;
+    }
+
+    /// <summary>The age a cached result may have: <paramref name="configured"/> or <c>maxAge</c>, whichever is shorter.</summary>
+    internal TimeSpan? NarrowAge(TimeSpan? configured)
+        => _limits.MaxAge is { } age && configured is { } own ? (own < age ? own : age) : configured;
+
+    /// <summary>The age of a result Athena may reuse; it counts whole minutes, so under one the reuse is off.</summary>
+    internal TimeSpan? NarrowReuse(TimeSpan? configured)
+        => NarrowAge(configured) is { } age && age < TimeSpan.FromMinutes(1) && configured is not null ? TimeSpan.Zero : NarrowAge(configured);
+
+    /// <summary>
     /// Returns the loader that batches the relation behind <paramref name="key"/> for this request.
     /// </summary>
     internal TLoader GetOrAddLoader<TLoader>(object key, Func<TLoader> create) where TLoader : class
@@ -119,7 +187,7 @@ public sealed class AthenaRequestScope(
         {
             lock (_sync)
             {
-                return _options.MaxScannedBytesPerRequest is { } budget ? Math.Max(0, budget - DataScannedInBytes) : null;
+                return ScanBudget is { } budget ? Math.Max(0, budget - DataScannedInBytes) : null;
             }
         }
     }
@@ -136,7 +204,7 @@ public sealed class AthenaRequestScope(
     /// <exception cref="GraphQLException">The request has used up <see cref="AthenaOptions.MaxScannedBytesPerRequest"/>.</exception>
     public void EnsureBudget()
     {
-        if (_options.MaxQueriesPerRequest is { } maxQueries && Interlocked.Increment(ref _started) > maxQueries)
+        if (MaxQueries is { } maxQueries && Interlocked.Increment(ref _started) > maxQueries)
         {
             throw new GraphQLException(ErrorBuilder.New()
                 .SetMessage($"The request may not run more than {maxQueries} Athena queries.")
@@ -144,7 +212,7 @@ public sealed class AthenaRequestScope(
                 .Build());
         }
 
-        if (_options.MaxScannedBytesPerRequest is { } budget && DataScannedInBytes >= budget)
+        if (ScanBudget is { } budget && DataScannedInBytes >= budget)
         {
             throw new GraphQLException(ErrorBuilder.New()
                 .SetMessage($"The request has scanned {DataScannedInBytes} bytes, its budget is {budget} bytes.")

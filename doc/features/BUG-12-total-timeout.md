@@ -49,7 +49,7 @@ public IExecutable<Event> GetLatest(IResolverContext context)
 - Скасування з боку клієнта лишається скасуванням: воно не перетворюється на помилку тайм-ауту.
 - Запити з різними дедлайнами не об'єднуються в один спільний запуск ([PERF-02](PERF-02-single-flight-and-cache.md)): коротший дедлайн обірвав би його для обох.
 - `.WithTimeout(…)` є і в агрегацій (`AthenaAggregation<T>`).
-- Клієнт дедлайн поки не скорочує: аргумент директиви `@athena(timeout: …)` — пункт GQL-25. Дедлайн для користувача — TEN-04.
+- Клієнт може скоротити час усієї операції директивою `@athena(timeout: …)` ([GQL-25](GQL-25-request-directive.md)). Дедлайн для користувача — TEN-04.
 
 ## Пов'язані пункти
 
@@ -57,7 +57,8 @@ public IExecutable<Event> GetLatest(IResolverContext context)
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
 - [PERF-03](PERF-03-bounded-queue.md) — Обмежена черга шлюзу
 - [API-20](API-20-settings-layers.md) — Шари серверних налаштувань
-- GQL-25, TEN-04 — відкриті пункти [чекліста](../checklist.md)
+- [GQL-25](GQL-25-request-directive.md) — Директива операції `@athena`
+- TEN-04 — відкритий пункт [чекліста](../checklist.md)
 
 ---
 

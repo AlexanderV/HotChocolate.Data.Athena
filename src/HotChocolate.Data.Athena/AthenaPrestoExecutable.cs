@@ -910,17 +910,19 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             throw TooLarge(statement);
         }
 
+        var total = _query.Timeout is { } timeout && !(_options.TotalTimeout is { } own && own != Timeout.InfiniteTimeSpan && own < timeout)
+            ? timeout
+            : _options.TotalTimeout;
+
         // The runner has the global options only: what the layers of this query say travels with the statement.
         return statement with
         {
             WorkGroup = _query.WorkGroup ?? _options.WorkGroup,
-            Timeout = _query.Timeout is { } timeout && !(_options.TotalTimeout is { } total && total != Timeout.InfiniteTimeSpan && total < timeout)
-                ? timeout
-                : _options.TotalTimeout,
+            Timeout = _scope is null ? total : _scope.NarrowTimeout(total),
             QueryTimeout = _options.QueryTimeout,
             MaxRetries = _options.MaxRetries,
-            ResultReuseMaxAge = _options.ResultReuseMaxAge,
-            CacheDuration = _options.CacheDuration,
+            ResultReuseMaxAge = _scope is null ? _options.ResultReuseMaxAge : _scope.NarrowReuse(_options.ResultReuseMaxAge),
+            CacheDuration = _scope is null ? _options.CacheDuration : _scope.NarrowAge(_options.CacheDuration),
             MaxScannedBytes = Smaller(_options.MaxScannedBytesPerQuery, _scope?.RemainingScanBudget),
             Principal = _scope?.Principal
         };
