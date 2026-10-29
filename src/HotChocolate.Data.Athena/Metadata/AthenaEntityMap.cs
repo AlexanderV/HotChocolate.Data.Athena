@@ -63,12 +63,41 @@ public sealed class AthenaEntityMap
             .ToArray();
 
         IsPositional = type.GetCustomAttribute<AthenaRowAttribute>()?.Positional == true;
+        Key = FindKey(type, Columns);
 
         _byProperty = Columns.ToDictionary(c => c.Property.Name);
         _byColumn = Columns.ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
     }
 
     public IReadOnlyList<AthenaColumn> Columns { get; }
+
+    /// <summary>
+    /// The column that identifies a row: the property with <see cref="AthenaKeyAttribute"/>, else <c>Id</c>;
+    /// <c>null</c> when the entity has neither.
+    /// </summary>
+    internal AthenaColumn? Key { get; }
+
+    private static AthenaColumn? FindKey(Type type, IReadOnlyList<AthenaColumn> columns)
+    {
+        var marked = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => p.IsDefined(typeof(AthenaKeyAttribute)))
+            .ToArray();
+
+        if (marked.Length > 1)
+        {
+            throw new InvalidOperationException(
+                $"`{type.Name}` has {marked.Length} properties with [AthenaKey] ({string.Join(", ", marked.Select(p => p.Name))}); the key is one property.");
+        }
+
+        if (marked.Length == 1)
+        {
+            return columns.FirstOrDefault(c => c.Property == marked[0])
+                ?? throw new InvalidOperationException(
+                    $"`{type.Name}.{marked[0].Name}` has [AthenaKey] but is not a column of the entity: it is ignored, read-only or a relation.");
+        }
+
+        return columns.FirstOrDefault(c => c.Property.Name == "Id");
+    }
 
     private static IReadOnlyList<AthenaColumnRead> GetReads(Type type, AthenaColumn column, Dictionary<string, AthenaColumn> stored)
     {

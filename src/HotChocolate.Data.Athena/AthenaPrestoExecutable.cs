@@ -467,11 +467,42 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         IResolverContext context,
         Expression<Func<T, TKey>> key,
         CancellationToken cancellationToken = default)
+        => ReadConnectionAsync(context, () => AthenaEntityMap.For<T>().GetColumn(key), cancellationToken);
+
+    /// <summary>
+    /// Reads the page that the <c>first</c> / <c>after</c> or <c>last</c> / <c>before</c> arguments of an
+    /// <c>[UsePaging]</c> field ask for, ordering by the key of the entity: the property with
+    /// <see cref="AthenaKeyAttribute"/>, or <c>Id</c>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The entity has no key.</exception>
+    public Task<Connection<T>> ToConnectionAsync(IResolverContext context, CancellationToken cancellationToken = default)
+        => ReadConnectionAsync(context, EntityKey, cancellationToken);
+
+    /// <summary>
+    /// Reads a page ordering by the key of the entity: the property with <see cref="AthenaKeyAttribute"/>, or <c>Id</c>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The entity has no key.</exception>
+    public Task<Connection<T>> ToConnectionAsync(
+        int? first,
+        string? after,
+        int? last = null,
+        string? before = null,
+        bool includeItems = true,
+        bool includeTotalCount = false,
+        CancellationToken cancellationToken = default)
+        => ReadConnectionAsync(EntityKey, first, after, last, before, includeItems, includeTotalCount, cancellationToken);
+
+    private static AthenaColumn EntityKey()
+        => AthenaEntityMap.For<T>().Key
+            ?? throw new InvalidOperationException(
+                $"`{typeof(T).Name}` has no key for the pages: mark a property with [AthenaKey] or name it `Id`.");
+
+    private Task<Connection<T>> ReadConnectionAsync(IResolverContext context, Func<AthenaColumn> key, CancellationToken cancellationToken)
     {
         var selection = context.GetSelectedField();
         var arguments = context.Selection.Field.Arguments;
 
-        return ToConnectionAsync(
+        return ReadConnectionAsync(
             key,
             context.ArgumentValue<int?>("first"),
             context.ArgumentValue<string?>("after"),
@@ -491,7 +522,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         CancellationToken cancellationToken = default)
         => ToConnectionAsync(key, first, after, null, null, includeItems, includeTotalCount, cancellationToken);
 
-    public async Task<Connection<T>> ToConnectionAsync<TKey>(
+    public Task<Connection<T>> ToConnectionAsync<TKey>(
         Expression<Func<T, TKey>> key,
         int? first,
         string? after,
@@ -500,6 +531,26 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         bool includeItems = true,
         bool includeTotalCount = false,
         CancellationToken cancellationToken = default)
+        => ReadConnectionAsync(
+            () => AthenaEntityMap.For<T>().GetColumn(key),
+            first,
+            after,
+            last,
+            before,
+            includeItems,
+            includeTotalCount,
+            cancellationToken);
+
+    // The key is asked for only when the pages need it: distinct rows are identified by all their columns.
+    private async Task<Connection<T>> ReadConnectionAsync(
+        Func<AthenaColumn> key,
+        int? first,
+        string? after,
+        int? last,
+        string? before,
+        bool includeItems,
+        bool includeTotalCount,
+        CancellationToken cancellationToken)
     {
         if (_query.IsAggregate)
         {
@@ -522,7 +573,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         var cursor = backward ? before : after;
 
         // Distinct rows are identified by all their columns; the key would make every row unique again.
-        var keyColumns = _query.IsDistinct ? GetDistinctKey() : [AthenaEntityMap.For<T>().GetColumn(key)];
+        var keyColumns = _query.IsDistinct ? GetDistinctKey() : [key()];
 
         if (keyColumns.FirstOrDefault(column => !column.IsMasked && _query.MaskedColumns.ContainsKey(column.Name)) is { } maskedKey)
         {

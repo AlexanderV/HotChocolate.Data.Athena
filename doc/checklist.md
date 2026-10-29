@@ -202,7 +202,7 @@
 - [x] **GQL-06** `DISTINCT` — [опис](features/GQL-06-distinct.md)
 - [x] **GQL-07** `distinct`, `asOf`, `asOfVersion`, `sample`, `skip`, `take` як аргументи поля (`[UseAthenaArguments]`) — [опис](features/GQL-07-query-options-as-arguments.md)
 - [x] **GQL-08** Курсорна пагінація назад (`last` / `before`) — [опис](features/GQL-08-backward-cursor-paging.md)
-- [ ] **GQL-09** Ключ сутності `[AthenaKey]`: курсорна пагінація й запис за ключем без лямбди в резолвері
+- [x] **GQL-09** Ключ сутності `[AthenaKey]`: курсорна пагінація без лямбди в резолвері. Зроблено: атрибут на одній властивості, без нього ключ — `Id`; `ToConnectionAsync(context, ct)` і `ToConnectionAsync(first, after, …)` без лямбди (лямбда лишилася й має перевагу); той самий ключ задає порядок рядків зв'язку без `order` (SRC-03). Запис за ключем лишається за записом (SRC-18), поле «за ключем» — за HC-13. [Опис](features/GQL-09-entity-key.md)
 - [ ] **GQL-25** Запитові налаштування з GraphQL: директива операції `query @athena(timeout: 10, maxScannedBytes: ..., maxQueries: ..., maxAge: ...)` — для того, що діє на весь запит і не може бути аргументом поля; `maxAge` у ній — значення для полів, де аргумент не задано. Клієнт лише звужує серверні межі: береться менше з двох. Сервер вимикає директиву цілком (не реєструє) або окремі аргументи, і може заповнити ті самі значення сам з іншого джерела, наприклад із заголовка за шлюзом федерації. Здійсненність перевірено на Hot Chocolate 16.6.7; проходження директиви через шлюзи федерації не перевірено. Обґрунтування — [control.md](control.md), рішення 2.
 
 #### Hot Chocolate
@@ -460,7 +460,7 @@
 
 #### Hot Chocolate
 
-- [ ] **HC-13** Relay `Node` і глобальні ID: розв'язання сутності за ключем (спирається на GQL-09)
+- [ ] **HC-13** Relay `Node` і глобальні ID: розв'язання сутності за ключем (спирається на `[AthenaKey]`, GQL-09)
 - [ ] **HC-14** Federation / Fusion: поля `[Lookup]` з пакетним розв'язанням сутностей через `WhereIn`
 - [ ] **HC-15** Відносні курсори Hot Chocolate (`EnableRelativeCursors`): перехід на довільну сторінку.
 - [ ] **HC-16** Позначення дорогих полів (повний скан) як opt-in (`[RequiresOptIn]`). У Hot Chocolate 16.6.7 є: атрибут `RequiresOptInAttribute`, метод `.RequiresOptIn(feature)` для полів, аргументів і значень enum; вмикається опцією схеми `EnableOptInFeatures`.

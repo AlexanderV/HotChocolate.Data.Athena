@@ -262,7 +262,7 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         query = query.LimitPerGroup(
             _childPartition is null ? [_childKey] : [_childKey, _childPartition],
             _relation.MaxPerParent > 0 ? _relation.MaxPerParent : null,
-            AthenaEntityMap.For<TChild>().Columns.FirstOrDefault(c => c.Property.Name == "Id"));
+            AthenaEntityMap.For<TChild>().Key);
 
         // The settings of the child entity and of the relation field.
         var options = query.Options;

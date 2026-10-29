@@ -147,6 +147,7 @@
 | [GQL-06](GQL-06-distinct.md) | `DISTINCT` | клієнт у межах сервера |
 | [GQL-07](GQL-07-query-options-as-arguments.md) | Параметри запиту як аргументи поля | клієнт у межах сервера |
 | [GQL-08](GQL-08-backward-cursor-paging.md) | Курсорна пагінація назад | клієнт |
+| [GQL-09](GQL-09-entity-key.md) | Ключ сутності `[AthenaKey]` | розробник |
 
 ### Стійкість, кеш і продуктивність
 

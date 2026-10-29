@@ -20,7 +20,7 @@ public Task<Connection<Event>> GetEvents(IResolverContext context, CancellationT
     => context.AthenaQuery<Event>("events").ToConnectionAsync(context, e => e.Id, cancellationToken);
 ```
 
-Другий аргумент — унікальна колонка. Вона дописується в кінець сортування, щоб порядок рядків був однозначним.
+Другий аргумент — унікальна колонка (лямбду можна не писати, якщо сутність оголошує ключ — [GQL-09](GQL-09-entity-key.md)). Вона дописується в кінець сортування, щоб порядок рядків був однозначним.
 
 ```graphql
 {
