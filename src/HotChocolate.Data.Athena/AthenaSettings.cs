@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using HotChocolate.Resolvers;
 using HotChocolate.Types;
@@ -22,6 +23,9 @@ public sealed class AthenaSettings
 
     /// <summary>The biggest <c>skip</c>, see <see cref="AthenaOptions.MaxOffset"/>. <see cref="Unlimited"/> lifts it.</summary>
     public int? MaxOffset { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.Arguments"/>
+    public AthenaArgumentPolicy Arguments { get; set; } = new();
 
     /// <inheritdoc cref="AthenaOptions.StoredResultMaxRows"/>
     public int? StoredResultMaxRows { get; set; }
@@ -97,6 +101,7 @@ public sealed class AthenaSettings
         options.DefaultLimit = DefaultLimit ?? options.DefaultLimit;
         options.MaxLimit = MaxLimit ?? options.MaxLimit;
         options.MaxOffset = Limit(MaxOffset, options.MaxOffset);
+        options.Arguments.Merge(Arguments);
         options.StoredResultMaxRows = StoredResultMaxRows ?? options.StoredResultMaxRows;
         options.RequirePartitionFilter = RequirePartitionFilter ?? options.RequirePartitionFilter;
         options.RequireAllPartitionFilters = RequireAllPartitionFilters ?? options.RequireAllPartitionFilters;
@@ -210,6 +215,93 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.MaxOffset ?? default;
         set => Settings.MaxOffset = value;
+    }
+
+    /// <inheritdoc cref="AthenaArgumentPolicy.AllowSkip"/>
+    public bool AllowSkip
+    {
+        get => Settings.Arguments.AllowSkip ?? default;
+        set => Settings.Arguments.AllowSkip = value;
+    }
+
+    /// <inheritdoc cref="AthenaArgumentPolicy.AllowTake"/>
+    public bool AllowTake
+    {
+        get => Settings.Arguments.AllowTake ?? default;
+        set => Settings.Arguments.AllowTake = value;
+    }
+
+    /// <inheritdoc cref="AthenaArgumentPolicy.AllowDistinct"/>
+    public bool AllowDistinct
+    {
+        get => Settings.Arguments.AllowDistinct ?? default;
+        set => Settings.Arguments.AllowDistinct = value;
+    }
+
+    /// <inheritdoc cref="AthenaArgumentPolicy.AllowAsOf"/>
+    public bool AllowAsOf
+    {
+        get => Settings.Arguments.AllowAsOf ?? default;
+        set => Settings.Arguments.AllowAsOf = value;
+    }
+
+    /// <inheritdoc cref="AthenaArgumentPolicy.AllowAsOfVersion"/>
+    public bool AllowAsOfVersion
+    {
+        get => Settings.Arguments.AllowAsOfVersion ?? default;
+        set => Settings.Arguments.AllowAsOfVersion = value;
+    }
+
+    /// <inheritdoc cref="AthenaArgumentPolicy.AllowSample"/>
+    public bool AllowSample
+    {
+        get => Settings.Arguments.AllowSample ?? default;
+        set => Settings.Arguments.AllowSample = value;
+    }
+
+    /// <inheritdoc cref="AthenaArgumentPolicy.DefaultDistinct"/>
+    public bool DefaultDistinct
+    {
+        get => Settings.Arguments.DefaultDistinct ?? default;
+        set => Settings.Arguments.DefaultDistinct = value;
+    }
+
+    /// <inheritdoc cref="AthenaArgumentPolicy.DefaultSample"/>
+    public double DefaultSample
+    {
+        get => Settings.Arguments.DefaultSample ?? default;
+        set => Settings.Arguments.DefaultSample = value;
+    }
+
+    /// <inheritdoc cref="AthenaArgumentPolicy.MinSample"/>
+    public double MinSample
+    {
+        get => Settings.Arguments.MinSample ?? default;
+        set => Settings.Arguments.MinSample = value;
+    }
+
+    /// <inheritdoc cref="AthenaArgumentPolicy.MaxSample"/>
+    public double MaxSample
+    {
+        get => Settings.Arguments.MaxSample ?? default;
+        set => Settings.Arguments.MaxSample = value;
+    }
+
+    /// <summary>
+    /// <see cref="AthenaArgumentPolicy.MinAsOf"/> as a date in ISO 8601 form (an attribute cannot hold a
+    /// <see cref="DateTimeOffset"/>); a date without an offset is UTC.
+    /// </summary>
+    public string MinAsOf
+    {
+        get => Settings.Arguments.MinAsOf?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty;
+        set => Settings.Arguments.MinAsOf = DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
+    }
+
+    /// <summary><see cref="AthenaArgumentPolicy.MaxAsOfAge"/> in days; a negative number lifts the bound.</summary>
+    public double MaxAsOfAgeDays
+    {
+        get => Settings.Arguments.MaxAsOfAge?.TotalDays ?? default;
+        set => Settings.Arguments.MaxAsOfAge = value < 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromDays(value);
     }
 
     /// <inheritdoc cref="AthenaSettings.StoredResultMaxRows"/>

@@ -28,16 +28,16 @@ public IExecutable<Order> GetOrders(IResolverContext context) => context.AthenaQ
 
 | Прапорець | Аргументи | Дія |
 | --- | --- | --- |
-| `Paging` | `skip: Int`, `take: Int` | `OFFSET` / `LIMIT` |
+| `Paging` (`Skip`, `Take`) | `skip: Int`, `take: Int` | `OFFSET` / `LIMIT` |
 | `Distinct` | `distinct: Boolean` | `SELECT DISTINCT` по запитаних колонках |
-| `TimeTravel` | `asOf: DateTime`, `asOfVersion: Long` | знімок таблиці Iceberg |
+| `TimeTravel` (`AsOf`, `AsOfVersion`) | `asOf: DateTime`, `asOfVersion: Long` | знімок таблиці Iceberg |
 | `Sample` | `sample: Float` | `TABLESAMPLE BERNOULLI (n)` |
 
 ## Особливості й обмеження
 
 На полі зв'язку `[AthenaRelation]` аргументи `skip` / `take` заборонені — [BUG-23](BUG-23-paging-arguments-on-relations.md); `asOf` разом із `sample` поєднуються — [BUG-22](BUG-22-time-travel-with-sampling.md).
 
-За замовчуванням увімкнено `Paging | Distinct`. Time travel і вибірку розробник вмикає явно: вони мають сенс не для кожної таблиці. Аргументи з такими самими іменами, оголошені в резолвері вручну, теж застосовуються автоматично.
+Кожен аргумент вмикається окремо: прапорці `Skip`, `Take`, `Distinct`, `AsOf`, `AsOfVersion`, `Sample` (`Paging` і `TimeTravel` — зведення пар). Що клієнт може з ними робити, вирішує сервер ([SRC-26](SRC-26-client-argument-policy.md)): дозвіл, типове значення й межі. За замовчуванням увімкнено `Paging | Distinct`. Time travel і вибірку розробник вмикає явно: вони мають сенс не для кожної таблиці. Аргументи з такими самими іменами, оголошені в резолвері вручну, теж застосовуються автоматично.
 
 ---
 

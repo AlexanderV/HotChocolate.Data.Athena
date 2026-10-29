@@ -67,7 +67,7 @@ public static class AthenaResolverContextExtensions
             MaskedColumns = guard.MaskAll(map).Masked
         };
 
-        return ApplyArguments(context, CreateExecutable<T>(context, query, options));
+        return AthenaClientArguments.Apply(context, CreateExecutable<T>(context, query, options));
     }
 
     /// <summary>
@@ -85,57 +85,6 @@ public static class AthenaResolverContextExtensions
         return new AthenaAggregationQuery<T>(
             AthenaAggregationQuery<T>.Shape(context, query, guard, options),
             definition => CreateExecutable<AthenaAggregateRow>(context, definition, options));
-    }
-
-    // Applies the arguments of UseAthenaArguments, or arguments with the same names that were declared by hand.
-    private static AthenaPrestoExecutable<T> ApplyArguments<T>(IResolverContext context, AthenaPrestoExecutable<T> query)
-        where T : class, new()
-    {
-        if (HasArgument(context, "skip"))
-        {
-            query = query.Skip(context.ArgumentValue<int?>("skip"));
-        }
-
-        if (HasArgument(context, "take"))
-        {
-            query = query.Take(context.ArgumentValue<int?>("take"));
-        }
-
-        if (HasArgument(context, "distinct") && context.ArgumentValue<bool?>("distinct") == true)
-        {
-            query = query.Distinct();
-        }
-
-        var asOf = HasArgument(context, "asOf") ? context.ArgumentValue<DateTimeOffset?>("asOf") : null;
-        var version = HasArgument(context, "asOfVersion") ? context.ArgumentValue<long?>("asOfVersion") : null;
-
-        if (asOf is not null && version is not null)
-        {
-            // A table is read at one point of its history.
-            throw new GraphQLException("Use either `asOf` or `asOfVersion`, not both.");
-        }
-
-        if (asOf is not null)
-        {
-            query = query.AsOf(asOf.Value);
-        }
-
-        if (version is not null)
-        {
-            query = query.AsOfVersion(version.Value);
-        }
-
-        if (HasArgument(context, "sample") && context.ArgumentValue<double?>("sample") is { } sample)
-        {
-            if (sample is not (> 0 and <= 100))
-            {
-                throw new GraphQLException("`sample` has to be within (0, 100] percent.");
-            }
-
-            query = query.Sample(sample);
-        }
-
-        return query;
     }
 
     /// <summary>

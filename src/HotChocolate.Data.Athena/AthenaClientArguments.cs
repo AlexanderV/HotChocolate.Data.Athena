@@ -1,0 +1,156 @@
+using System.Globalization;
+using HotChocolate.Resolvers;
+using HotChocolate.Types;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace HotChocolate.Data.Athena;
+
+/// <summary>
+/// Reads the arguments of <see cref="UseAthenaArgumentsAttribute"/> (or arguments with the same names that were
+/// declared by hand) and applies them to a query under the <see cref="AthenaArgumentPolicy"/> of the field.
+/// </summary>
+internal static class AthenaClientArguments
+{
+    public static AthenaPrestoExecutable<T> Apply<T>(IResolverContext context, AthenaPrestoExecutable<T> query)
+        where T : class, new()
+    {
+        var policy = query.Options.Arguments;
+        policy.Validate();
+
+        var field = context.Selection.Field;
+        var has = (string name) => field.Arguments.ContainsField(name);
+
+        if (new[] { "skip", "take", "distinct", "asOf", "asOfVersion", "sample" }.Any(has))
+        {
+            query = query.ClientArgumentsRead();
+        }
+
+        if (has("skip") && context.ArgumentValue<int?>("skip") is { } skip)
+        {
+            Demand(policy.AllowSkip, "skip");
+            query = query.Skip(skip);
+        }
+
+        if (has("take") && context.ArgumentValue<int?>("take") is { } take)
+        {
+            Demand(policy.AllowTake, "take");
+            query = query.Take(take);
+        }
+
+        if (has("distinct"))
+        {
+            var distinct = context.ArgumentValue<bool?>("distinct");
+
+            if (distinct is not null)
+            {
+                Demand(policy.AllowDistinct, "distinct");
+            }
+
+            if (distinct ?? policy.DefaultDistinct ?? false)
+            {
+                query = query.Distinct();
+            }
+        }
+
+        var asOf = has("asOf") ? context.ArgumentValue<DateTimeOffset?>("asOf") : null;
+        var version = has("asOfVersion") ? context.ArgumentValue<long?>("asOfVersion") : null;
+
+        if (asOf is not null && version is not null)
+        {
+            // A table is read at one point of its history.
+            throw new GraphQLException("Use either `asOf` or `asOfVersion`, not both.");
+        }
+
+        if (asOf is { } moment)
+        {
+            Demand(policy.AllowAsOf, "asOf");
+            CheckMoment(policy, moment, (context.Services.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow());
+            query = query.AsOf(moment);
+        }
+
+        if (version is { } snapshot)
+        {
+            Demand(policy.AllowAsOfVersion, "asOfVersion");
+
+            if (policy.EarliestAsOf is not null || policy.AgeLimit is not null)
+            {
+                // The snapshot cannot be placed in time, so the bound of asOf would not hold for it.
+                throw Refused(
+                    AthenaErrorCodes.ArgumentNotAllowed,
+                    "`asOfVersion` is not allowed while the time of `asOf` is limited: a snapshot has no known time.");
+            }
+
+            query = query.AsOfVersion(snapshot);
+        }
+
+        if (has("sample"))
+        {
+            if (context.ArgumentValue<double?>("sample") is { } sample)
+            {
+                Demand(policy.AllowSample, "sample");
+
+                if (sample is not (> 0 and <= 100))
+                {
+                    throw new GraphQLException("`sample` has to be within (0, 100] percent.");
+                }
+
+                CheckSample(policy, sample);
+                query = query.Sample(sample);
+            }
+            else if (policy.DefaultSample is { } percent and > 0)
+            {
+                query = query.Sample(percent);
+            }
+        }
+
+        return query;
+    }
+
+    private static void Demand(bool? allowed, string argument)
+    {
+        if (allowed == false)
+        {
+            throw Refused(AthenaErrorCodes.ArgumentNotAllowed, $"The argument `{argument}` is not allowed here.");
+        }
+    }
+
+    private static void CheckMoment(AthenaArgumentPolicy policy, DateTimeOffset moment, DateTimeOffset now)
+    {
+        if (policy.EarliestAsOf is { } earliest && moment < earliest)
+        {
+            throw Refused(
+                AthenaErrorCodes.ArgumentOutOfRange,
+                $"`asOf` cannot be earlier than {earliest.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)} UTC.");
+        }
+
+        if (policy.AgeLimit is { } age && now - moment > age)
+        {
+            throw Refused(AthenaErrorCodes.ArgumentOutOfRange, $"`asOf` cannot be more than {Describe(age)} in the past.");
+        }
+    }
+
+    private static void CheckSample(AthenaArgumentPolicy policy, double sample)
+    {
+        if (policy.LowestSample is { } low && sample < low)
+        {
+            throw Refused(
+                AthenaErrorCodes.ArgumentOutOfRange,
+                $"`sample` has to be at least {low.ToString("R", CultureInfo.InvariantCulture)} percent.");
+        }
+
+        if (policy.HighestSample is { } high && sample > high)
+        {
+            throw Refused(
+                AthenaErrorCodes.ArgumentOutOfRange,
+                $"`sample` has to be at most {high.ToString("R", CultureInfo.InvariantCulture)} percent.");
+        }
+    }
+
+    private static string Describe(TimeSpan span)
+        => span.Ticks % TimeSpan.TicksPerDay == 0 ? $"{span.Days} day(s)"
+            : span.Ticks % TimeSpan.TicksPerHour == 0 ? $"{(long)span.TotalHours} hour(s)"
+            : span.ToString("c", CultureInfo.InvariantCulture);
+
+    private static GraphQLException Refused(string code, string message)
+        => new(ErrorBuilder.New().SetMessage(message).SetCode(code).Build());
+}

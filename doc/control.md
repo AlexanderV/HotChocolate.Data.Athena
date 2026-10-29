@@ -26,7 +26,7 @@
 
 - **Серверне керування майже все глобальне.** З 22 властивостей `AthenaOptions` на рівні окремого запиту можна змінити лише дві: workgroup (`.WithWorkGroup()`) і перевірку партицій (`.AllowFullScan()`). Ліміти, таймаут, кеш, повтори, бюджет — однакові для всіх полів і всіх користувачів. Рівні сутності й поля вже є — [API-20](features/API-20-settings-layers.md); рівень користувача — TEN-04.
 - **Сервер не має останнього слова.** `IAthenaQueryInterceptor` працює *до* аргументів клієнта, тому не може ні перевірити, ні змінити те, що клієнт вибрав. Потрібен другий етап — після аргументів (HC-17).
-- **Ручки клієнта не мають меж і типових значень.** `[UseAthenaArguments]` лише вмикає аргумент; `sample: 100` чи `asOf` десятирічної давнини нічим не обмежені (SRC-26).
+- **Ручки клієнта не мали меж і типових значень** — [SRC-26](features/SRC-26-client-argument-policy.md) зроблено. `[UseAthenaArguments]` лише вмикав аргумент; тепер сервер задає дозвіл, типове значення й межі в `AthenaArgumentPolicy`, на користувача — TEN-04.
 - **Запитових ручок у клієнта немає.** Клієнт не може сказати «не чекаю довше 10 секунд», «не витрачай на мене понад 1 ГБ» чи «покажи статистику» — усе це безпечно, бо лише звужує серверні межі (GQL-25, OBS-12).
 - **Знайдено два дефекти** в чинному коді: BUG-22 і BUG-23 — обидва вже виправлено.
 
@@ -36,7 +36,7 @@
 | --- | --- | --- |
 | HC-17 | етап перехоплювача після аргументів клієнта: сервер бачить і змінює остаточний запит | 2 |
 | API-20 (розширено; зроблено для сутності й поля) | кожне налаштування `AthenaOptions` — на сутність, поле й запит | 2 |
-| SRC-26 (розширено, тепер високий) | типове значення, межі й дозвіл для кожного аргументу клієнта | 2 |
+| SRC-26 (розширено, тепер високий; зроблено) | типове значення, межі й дозвіл для кожного аргументу клієнта | 2 |
 | AGG-21 (зроблено) | налаштування `[UseAthenaAggregation]`: функції, ключі, режими, межі | 2 |
 | GQL-25 | директива операції `@athena(...)` для того, що діє на весь запит: дедлайн, бюджет, кількість запитів — лише в бік звуження | 1 |
 | GQL-26 | аргумент `fullScan: true` — явна згода клієнта там, де сервер дозволив | 1 |
@@ -115,7 +115,7 @@
 - Заголовки й `extensions` (Ґ, Д) клієнтові не пропонуються, але сервер може сам заповнити ті самі запитові налаштування з будь-якого джерела — наприклад, із заголовка, якщо перед ним стоїть шлюз федерації. Це частина правила 2, а не ще один клієнтський спосіб.
 - Усі запитові значення клієнта лише звужують серверні: береться менше з двох.
 
-Пункти чекліста: GQL-25 (директива), SRC-26 (аргументи поля і їхні межі), PERF-09, GQL-26, OBS-12, GQL-14, PERF-14.
+Пункти чекліста: GQL-25 (директива), SRC-26 (зроблено: аргументи поля і їхні межі), PERF-09, GQL-26, OBS-12, GQL-14, PERF-14.
 
 ### 3. Що лишається лише за сервером
 
@@ -170,7 +170,7 @@
 | Вікно пакетування зв'язків | так | — | — (SRC-29) | — |
 | Фільтри рядків | — | `AddAthenaRowFilter<T>` | `.Where()`, `.WhereIn()` | значення беруться із сервісів запиту |
 | Доступ до колонок | — | `IAthenaColumnAuthorizer` | той самий | той самий |
-| Аргументи клієнта | — | — | `[UseAthenaArguments]` | — (SRC-26) |
+| Аргументи клієнта: дозвіл, типове значення, межі ([SRC-26](features/SRC-26-client-argument-policy.md)) | `AthenaOptions.Arguments` | `AthenaSettings.Arguments` | `[AthenaSettings]`, `Fields`; прапорці `[UseAthenaArguments]` | — (TEN-04) |
 | Оператори фільтра | `AddAthenaFiltering(...)` | тип фільтра Hot Chocolate | `[UseFiltering(typeof(...))]` | — |
 | Значення в журналах, статистика у відповіді | так | — | — | — (OBS-12) |
 
@@ -212,7 +212,7 @@
 
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
-| [COST-01](features/COST-01-row-limit.md) ліміт рядків | `skip`, `take` | `DefaultLimit`, `MaxLimit` глобально, на сутність і поле ([API-20](features/API-20-settings-layers.md)); `.Take()` на поле; аргументи вмикає `[UseAthenaArguments]` | `take` понад межу обрізається мовчки (COST-22); `skip` і `take` вмикаються лише разом (SRC-26) |
+| [COST-01](features/COST-01-row-limit.md) ліміт рядків | `skip`, `take` | `DefaultLimit`, `MaxLimit` глобально, на сутність і поле ([API-20](features/API-20-settings-layers.md)); `.Take()` на поле; аргументи вмикає `[UseAthenaArguments]` | `take` понад межу обрізається мовчки (COST-22); `skip` і `take` вмикаються окремо ([SRC-26](features/SRC-26-client-argument-policy.md)) |
 | [COST-03](features/COST-03-offset-limit.md) межа для `skip` | `skip` | `MaxOffset` глобально (типово 10 000, `null` — без межі); `.WithMaxOffset()` на поле й на агрегацію; шари сутності й поля | на користувача (TEN-04); вибір «обрізати чи відмовляти» (COST-22) |
 | [COST-02](features/COST-02-partition-filter-guard.md) фільтр по партиціях | фільтр у `where` | глобальний вимикач, `[AthenaPartition]`, `.AllowFullScan()` на поле і зв'язок | клієнт не може явно погодитися на повне сканування там, де сервер не проти (GQL-26) |
 | [COST-06](features/COST-06-partition-column-policy.md) політика партицій на колонку | фільтр у `where`: клієнт виконує вимогу сам | `[AthenaPartition(Required = true)]`, `[AthenaPartition(Equality = true)]`; `RequireAllPartitionFilters` глобально, на сутність і поле; `.AllowFullScan()` знімає | на користувача (TEN-04) |
@@ -280,10 +280,11 @@
 | --- | --- | --- | --- |
 | [SRC-01](features/SRC-01-relations-with-dataloader.md) зв'язки вручну | вкладене поле | увесь запит пише резолвер | |
 | [SRC-02](features/SRC-02-declarative-relations.md) декларативні зв'язки | вкладене поле | `[AthenaRelation]`, `AllowFullScan`; ліміт пакета = `MaxLimit` (глобально або `[AthenaSettings]` на властивості) | власний предикат і сортування зв'язку (SRC-29) |
-| [SRC-03](features/SRC-03-rows-per-parent.md) рядки на кожного батька | `skip`, `take` на полі зв'язку «до багатьох» — де сервер увімкнув | `[UseAthenaArguments(AthenaArguments.Paging)]` на властивості; межа `[AthenaRelation(MaxPerParent = n)]`, клієнт лише звужує | типове значення `take` і межі на користувача (SRC-26); connection на батька (HC-06) |
+| [SRC-03](features/SRC-03-rows-per-parent.md) рядки на кожного батька | `skip`, `take` на полі зв'язку «до багатьох» — де сервер увімкнув | `[UseAthenaArguments(AthenaArguments.Paging)]` на властивості; межа `[AthenaRelation(MaxPerParent = n)]`, клієнт лише звужує | `Allow…` для `skip` і `take` на властивості зв'язку ([SRC-26](features/SRC-26-client-argument-policy.md)); на користувача (TEN-04); connection на батька (HC-06) |
 | [SRC-04](features/SRC-04-relation-projection-filter-sort.md) фільтр і сортування дочірніх | selection set, `where`, `order` поля зв'язку | `[UseFiltering]`, `[UseSorting]` на властивості | |
 | [SRC-05](features/SRC-05-resolver-field-columns.md) колонки поля-резолвера | вибірка полів | `[AthenaRequires]` на полі; оголошені колонки проходять перевірку доступу SEC-04 | |
-| [SRC-06](features/SRC-06-time-travel-and-sampling.md) time travel і вибірка | `asOf`, `asOfVersion`, `sample` — де сервер увімкнув | `.AsOf()`, `.AsOfVersion()`, `.Sample()` — значення сервера заміняє те саме налаштування клієнта; time travel і вибірка поєднуються ([BUG-22](features/BUG-22-time-travel-with-sampling.md)) | меж і типових значень немає (SRC-26); метод вибірки (SRC-28) |
+| [SRC-06](features/SRC-06-time-travel-and-sampling.md) time travel і вибірка | `asOf`, `asOfVersion`, `sample` — де сервер увімкнув | `.AsOf()`, `.AsOfVersion()`, `.Sample()` — значення сервера заміняє те саме налаштування клієнта; time travel і вибірка поєднуються ([BUG-22](features/BUG-22-time-travel-with-sampling.md)); `Allow…`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample`, `DefaultSample` ([SRC-26](features/SRC-26-client-argument-policy.md)) | політика на користувача (TEN-04); метод вибірки (SRC-28) |
+| [SRC-26](features/SRC-26-client-argument-policy.md) політика аргументів клієнта | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` — у межах політики | `AthenaArgumentPolicy`: `Allow…`, `DefaultDistinct`, `DefaultSample`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample` — глобально, для сутності й поля | на користувача (TEN-04); `sampleMethod` (SRC-28), `maxAge` (PERF-09), `fullScan` (GQL-26) |
 | [SRC-07](features/SRC-07-computed-and-pseudo-columns.md) обчислювані колонки | вибір, фільтр і сортування за колонкою | вираз задає `[AthenaExpression]` | вираз з аргументами клієнта (SRC-14) |
 
 ### Типи даних і мапінг
@@ -303,7 +304,7 @@
 | [GQL-04](features/GQL-04-offset-paging.md) offset-пагінація | `skip`, `take`, вибір `totalCount` | `[UseOffsetPaging]`: `IncludeTotalCount` прибирає поле | розмір сторінки Hot Chocolate не узгоджено з `MaxLimit` (HC-01); стеля для `totalCount` (COST-14) |
 | [GQL-05](features/GQL-05-cursor-paging.md) курсорна пагінація | `first`, `after`, вибір `totalCount` | ключ задає лямбда в резолвері | ключ без коду (GQL-09) |
 | [GQL-06](features/GQL-06-distinct.md) `DISTINCT` | `distinct: true` — де сервер увімкнув | `.Distinct()` примусово | |
-| [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` | прапорці `[UseAthenaArguments]` на поле | типові значення, межі, дозвіл на користувача (SRC-26); `maxAge` (PERF-09), `sampleMethod` (SRC-28), `fullScan` (GQL-26) |
+| [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` | прапорці `[UseAthenaArguments]` на поле; дозвіл, типові значення й межі в `AthenaArgumentPolicy` ([SRC-26](features/SRC-26-client-argument-policy.md)) | політика на користувача (TEN-04); `maxAge` (PERF-09), `sampleMethod` (SRC-28), `fullScan` (GQL-26) |
 | [GQL-08](features/GQL-08-backward-cursor-paging.md) пагінація назад | `last`, `before` | `[UsePaging(AllowBackwardPagination = false)]` прибирає аргументи | |
 
 ### Стійкість, кеш і продуктивність
@@ -381,7 +382,7 @@
 
 | Область | Пункти |
 | --- | --- |
-| Рівні серверного керування | HC-17, SRC-26, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
+| Рівні серверного керування | HC-17, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
 | API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-13, COST-15, COST-16, COST-19, COST-21 |
 | Безпека, орендарі | SEC-12, SEC-13, SEC-16, TEN-03 – TEN-06 |

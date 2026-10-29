@@ -152,6 +152,14 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         var settings = new AthenaSettings();
         configure(settings);
 
+        if (_query.ClientArgumentsRead && settings.Arguments.IsSet)
+        {
+            // The arguments were read, and checked against the policy, when the query was created.
+            throw new InvalidOperationException(
+                "The argument policy cannot be changed after the client arguments of the field were read. "
+                + "Set it in [AthenaSettings] on the field or the entity, or in AthenaOptions.Fields / Entities.");
+        }
+
         var options = _options.Clone();
         settings.ApplyTo(options);
 
@@ -171,6 +179,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
     internal AthenaPrestoExecutable<T> WhereIn(AthenaColumn column, IEnumerable<object> values)
         => With(_query.WhereIn(column, values.Cast<object?>().ToArray()));
+
+    /// <summary>Marks the query as one whose client arguments have been read and checked.</summary>
+    internal AthenaPrestoExecutable<T> ClientArgumentsRead() => With(_query with { ClientArgumentsRead = true });
 
     /// <summary>The rows are grouped by the values of the <c>WhereIn</c> list, see <see cref="AthenaQueryDefinition.IsGroupedByInList"/>.</summary>
     internal AthenaPrestoExecutable<T> GroupedByInList() => With(_query with { IsGroupedByInList = true });

@@ -56,6 +56,7 @@ public sealed class AthenaOptions
             MaxListSize = FilterLimits.MaxListSize,
             MaxPatternLength = FilterLimits.MaxPatternLength
         };
+        clone.Arguments = Arguments.Clone();
 
         return clone;
     }
@@ -93,6 +94,13 @@ public sealed class AthenaOptions
     /// <c>.WithMaxOffset(...)</c> replaces it for a field.
     /// </summary>
     public int? MaxOffset { get; set; } = 10_000;
+
+    /// <summary>
+    /// What the client may do with the arguments of <c>[UseAthenaArguments]</c>: which of them it may send, the
+    /// default of those it leaves out and how far back or how small a sample it may ask for. Everything is allowed
+    /// by default. <c>[AthenaSettings]</c> and the settings of an entity or of a field replace single values.
+    /// </summary>
+    public AthenaArgumentPolicy Arguments { get; set; } = new();
 
     /// <summary>
     /// The size of the <c>where</c> argument a client may send: conditions, nesting, lists and patterns.

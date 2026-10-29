@@ -31,7 +31,7 @@ SELECT "species" FROM "logs" WHERE "species" = 'lion' ORDER BY "species" DESC LI
 ## Особливості й обмеження
 
 - Діє для списків, сторінок, агрегацій (`[UseAthenaAggregation]`) і зв'язків (`[AthenaRelation]`).
-- Аргументи `[UseAthenaArguments]` (`skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample`) мають імена, які задає сама бібліотека; перейменування для них — частина пункту SRC-26.
+- Аргументи `[UseAthenaArguments]` (`skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample`) мають імена, які задає сама бібліотека; перейменування для них не передбачене, а імена в одному місці зведе ARCH-07.
 - Аргумент `order` в агрегаціях — власний тип бібліотеки, конвенція сортування його не стосується.
 
 ## Пов'язані пункти

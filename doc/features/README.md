@@ -125,6 +125,7 @@
 | [SRC-04](SRC-04-relation-projection-filter-sort.md) | Проєкція, фільтр і сортування в запитах зв'язків | клієнт |
 | [SRC-05](SRC-05-resolver-field-columns.md) | Колонки для полів-резолверів | сервер |
 | [SRC-06](SRC-06-time-travel-and-sampling.md) | Iceberg time travel і вибірка | клієнт у межах сервера |
+| [SRC-26](SRC-26-client-argument-policy.md) | Політика аргументів клієнта | сервер |
 | [SRC-07](SRC-07-computed-and-pseudo-columns.md) | Обчислювані колонки і псевдоколонки | сервер |
 
 ### Типи даних і мапінг

@@ -20,6 +20,7 @@
 | --- | --- |
 | `DefaultLimit`, `MaxLimit` | типова й найбільша кількість рядків |
 | `MaxOffset` | найбільший `skip`; `AthenaSettings.Unlimited` знімає межу |
+| `Arguments` | що клієнт може робити з аргументами `[UseAthenaArguments]`: дозвіл, типове значення, межі ([SRC-26](SRC-26-client-argument-policy.md)) |
 | `StoredResultMaxRows` | розмір збереженого результату ([API-04](API-04-stored-result-paging.md)) |
 | `RequirePartitionFilter`, `RequireAllPartitionFilters`, `RequireBoundedPartitionRanges` | вимога фільтра по партиції: хоча б за однією колонкою або за всіма ([COST-06](COST-06-partition-column-policy.md)); обидві межі діапазону ([COST-07](COST-07-partition-range-width.md)) |
 | `WorkGroup` | workgroup запиту |

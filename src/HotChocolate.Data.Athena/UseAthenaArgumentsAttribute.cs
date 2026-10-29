@@ -9,22 +9,35 @@ public enum AthenaArguments
 {
     None = 0,
 
-    /// <summary><c>skip: Int</c>, <c>take: Int</c></summary>
-    Paging = 1,
+    /// <summary><c>skip: Int</c></summary>
+    Skip = 1,
+
+    /// <summary><c>take: Int</c></summary>
+    Take = 2,
+
+    /// <summary><c>skip: Int</c> and <c>take: Int</c>.</summary>
+    Paging = Skip | Take,
 
     /// <summary><c>distinct: Boolean</c></summary>
-    Distinct = 2,
+    Distinct = 4,
 
-    /// <summary><c>asOf: DateTime</c>, <c>asOfVersion: Long</c>, for Iceberg tables.</summary>
-    TimeTravel = 4,
+    /// <summary><c>asOf: DateTime</c>, for Iceberg tables.</summary>
+    AsOf = 8,
+
+    /// <summary><c>asOfVersion: Long</c>, for Iceberg tables.</summary>
+    AsOfVersion = 16,
+
+    /// <summary><c>asOf: DateTime</c> and <c>asOfVersion: Long</c>, for Iceberg tables.</summary>
+    TimeTravel = AsOf | AsOfVersion,
 
     /// <summary><c>sample: Float</c>, the percentage of rows to read.</summary>
-    Sample = 8
+    Sample = 32
 }
 
 /// <summary>
 /// Adds arguments to a field that let the client control the query.
-/// <c>context.AthenaQuery&lt;T&gt;()</c> applies them on its own.
+/// <c>context.AthenaQuery&lt;T&gt;()</c> applies them on its own. The flags say which arguments the field has;
+/// what the client may do with them is the <see cref="AthenaArgumentPolicy"/> of the server.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Property)]
 public sealed class UseAthenaArgumentsAttribute(
@@ -37,9 +50,13 @@ public sealed class UseAthenaArgumentsAttribute(
         IObjectFieldDescriptor descriptor,
         MemberInfo? member)
     {
-        if (Arguments.HasFlag(AthenaArguments.Paging))
+        if (Arguments.HasFlag(AthenaArguments.Skip))
         {
             descriptor.Argument("skip", a => a.Type<IntType>().Description("The number of rows to skip."));
+        }
+
+        if (Arguments.HasFlag(AthenaArguments.Take))
+        {
             descriptor.Argument("take", a => a.Type<IntType>().Description("The number of rows to return."));
         }
 
@@ -48,9 +65,13 @@ public sealed class UseAthenaArgumentsAttribute(
             descriptor.Argument("distinct", a => a.Type<BooleanType>().Description("Removes duplicate rows."));
         }
 
-        if (Arguments.HasFlag(AthenaArguments.TimeTravel))
+        if (Arguments.HasFlag(AthenaArguments.AsOf))
         {
             descriptor.Argument("asOf", a => a.Type<DateTimeType>().Description("Reads the table as it was at this time."));
+        }
+
+        if (Arguments.HasFlag(AthenaArguments.AsOfVersion))
+        {
             descriptor.Argument("asOfVersion", a => a.Type<LongType>().Description("Reads this snapshot of the table."));
         }
 

@@ -101,6 +101,9 @@ public sealed partial record AthenaQueryDefinition
 
     public int? Take { get; init; }
 
+    /// <summary>The client arguments of the field have been read, so the argument policy has been applied.</summary>
+    internal bool ClientArgumentsRead { get; init; }
+
     /// <summary>
     /// The lists of the server-side <c>WhereIn</c> predicates. A statement that is too long for Athena is split
     /// into several ones by the values of the longest list.
