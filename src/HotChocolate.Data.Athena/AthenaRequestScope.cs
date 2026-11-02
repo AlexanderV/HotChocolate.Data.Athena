@@ -1,4 +1,5 @@
 using HotChocolate.Resolvers;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace HotChocolate.Data.Athena;
@@ -11,12 +12,15 @@ public sealed class AthenaRequestScope(
     IAthenaPrincipalProvider? principalProvider = null,
     AthenaScanQuotaTracker? quotas = null,
     IAthenaScanQuotaProvider? quotaProvider = null,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    IEnumerable<IAthenaAuditSink>? auditSinks = null,
+    ILogger<AthenaRequestScope>? logger = null)
 {
     /// <summary>The key the scope is stored with in the context data of the request.</summary>
     public const string ContextDataKey = "HotChocolate.Data.Athena.RequestScope";
 
     private readonly AthenaOptions _options = options.Value;
+    private readonly IAthenaAuditSink[] _auditSinks = auditSinks?.ToArray() ?? [];
     private readonly object _sync = new();
     private readonly List<string> _queryExecutionIds = [];
     private long _engineExecutionTimeMs;
@@ -143,6 +147,55 @@ public sealed class AthenaRequestScope(
     /// <summary>The age of a result Athena may reuse; it counts whole minutes, so under one the reuse is off.</summary>
     internal TimeSpan? NarrowReuse(TimeSpan? configured)
         => NarrowAge(configured) is { } age && age < TimeSpan.FromMinutes(1) && configured is not null ? TimeSpan.Zero : NarrowAge(configured);
+
+    /// <summary>Some <see cref="IAthenaAuditSink"/> is registered: statements have audit entries.</summary>
+    internal bool IsAudited => _auditSinks.Length > 0;
+
+    internal TimeProvider Time => _time;
+
+    /// <summary>
+    /// Hands <paramref name="entry"/> to every sink. A sink that fails or does not answer within
+    /// <see cref="AthenaOptions.AuditTimeout"/> is logged and does not keep the others from getting the entry.
+    /// </summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="mayFail">
+    /// Whether <see cref="AthenaOptions.AuditFailureMode"/> may turn a failure into an error of the request;
+    /// not when the statement has failed already, its own error is the one to report.
+    /// </param>
+    /// <exception cref="GraphQLException">A sink failed and the failure mode is <see cref="AthenaAuditFailureMode.Fail"/>.</exception>
+    internal async ValueTask WriteAuditAsync(AthenaAuditEntry entry, bool mayFail)
+    {
+        var timeout = _options.AuditTimeout > TimeSpan.Zero ? _options.AuditTimeout : Timeout.InfiniteTimeSpan;
+        var failed = false;
+
+        foreach (var sink in _auditSinks)
+        {
+            try
+            {
+                using var cancellation = new CancellationTokenSource(timeout);
+
+                // A sink that ignores its token is given up on all the same.
+                await sink.WriteAsync(entry, cancellation.Token).AsTask().WaitAsync(timeout);
+            }
+            catch (Exception ex)
+            {
+                failed = true;
+                logger?.LogWarning(
+                    ex,
+                    "The audit sink {Sink} did not record the entry of Athena query {QueryExecutionId}",
+                    sink.GetType().Name,
+                    entry.QueryExecutionId);
+            }
+        }
+
+        if (failed && mayFail && _options.AuditFailureMode == AthenaAuditFailureMode.Fail)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage("The query could not be recorded in the audit log, so its result is withheld.")
+                .SetCode(AthenaErrorCodes.AuditFailed)
+                .Build());
+        }
+    }
 
     /// <summary>
     /// Returns the loader that batches the relation behind <paramref name="key"/> for this request.

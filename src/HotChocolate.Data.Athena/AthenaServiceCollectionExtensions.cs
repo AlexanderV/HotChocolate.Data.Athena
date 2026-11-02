@@ -79,6 +79,41 @@ public static class AthenaServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Records who ran which Athena statement, what it cost and what it returned: <paramref name="write"/> gets
+    /// an <see cref="AthenaAuditEntry"/> for every statement. How much of the statement the entry holds, and what
+    /// happens when a sink fails, are <see cref="AthenaOptions.AuditDetail"/> and <see cref="AthenaOptions.AuditFailureMode"/>.
+    /// Any number of sinks may be added; each gets every entry.
+    /// </summary>
+    public static IServiceCollection AddAthenaAudit(
+        this IServiceCollection services,
+        Func<AthenaAuditEntry, CancellationToken, ValueTask> write)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+
+        return services.AddSingleton<IAthenaAuditSink>(new DelegateAthenaAuditSink(write));
+    }
+
+    /// <summary>
+    /// Adds <typeparamref name="TSink"/> as a sink of the audit entries, see
+    /// <see cref="AddAthenaAudit(IServiceCollection, Func{AthenaAuditEntry, CancellationToken, ValueTask})"/>.
+    /// It is created for every request, so it may depend on the services of the request.
+    /// </summary>
+    public static IServiceCollection AddAthenaAudit<TSink>(this IServiceCollection services)
+        where TSink : class, IAthenaAuditSink
+        => services.AddScoped<IAthenaAuditSink, TSink>();
+
+    /// <summary>
+    /// Writes the audit entries to <c>ILogger</c>, category <c>HotChocolate.Data.Athena.Audit</c>: <c>Information</c> for a
+    /// statement that succeeded, <c>Warning</c> for any other. A sink that is added once, however often this is called.
+    /// </summary>
+    public static IServiceCollection AddAthenaAuditLog(this IServiceCollection services)
+    {
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IAthenaAuditSink, LoggerAthenaAuditSink>());
+
+        return services;
+    }
+
+    /// <summary>
     /// Gives principals scan quotas of their own instead of <see cref="AthenaOptions.DailyScanQuota"/> and
     /// <see cref="AthenaOptions.MonthlyScanQuota"/>: a plan, a trial, an exempt service account.
     /// </summary>

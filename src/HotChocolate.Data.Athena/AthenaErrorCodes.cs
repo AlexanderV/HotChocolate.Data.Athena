@@ -4,6 +4,7 @@ public static class AthenaErrorCodes
 {
     public const string ArgumentNotAllowed = "ATHENA_ARGUMENT_NOT_ALLOWED";
     public const string ArgumentOutOfRange = "ATHENA_ARGUMENT_OUT_OF_RANGE";
+    public const string AuditFailed = "ATHENA_AUDIT_FAILED";
     public const string Busy = "ATHENA_BUSY";
     public const string ColumnForbidden = "ATHENA_COLUMN_FORBIDDEN";
     public const string FilterTooComplex = "ATHENA_FILTER_TOO_COMPLEX";

@@ -95,6 +95,9 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.NonFiniteNumberHandling"/>
     public AthenaNonFiniteHandling? NonFiniteNumberHandling { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.AuditDetail"/>
+    public AthenaAuditDetail? AuditDetail { get; set; }
+
     /// <summary>Writes what is set into <paramref name="options"/>, which is a copy that belongs to one query.</summary>
     internal void ApplyTo(AthenaOptions options)
     {
@@ -123,6 +126,7 @@ public sealed class AthenaSettings
         options.NullHandling = NullHandling ?? options.NullHandling;
         options.InvalidValueHandling = InvalidValueHandling ?? options.InvalidValueHandling;
         options.NonFiniteNumberHandling = NonFiniteNumberHandling ?? options.NonFiniteNumberHandling;
+        options.AuditDetail = AuditDetail ?? options.AuditDetail;
 
         options.FilterLimits.MaxPredicates = Limit(MaxFilterPredicates, options.FilterLimits.MaxPredicates);
         options.FilterLimits.MaxDepth = Limit(MaxFilterDepth, options.FilterLimits.MaxDepth);
@@ -426,6 +430,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.NonFiniteNumberHandling ?? default;
         set => Settings.NonFiniteNumberHandling = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.AuditDetail"/>
+    public AthenaAuditDetail AuditDetail
+    {
+        get => Settings.AuditDetail ?? default;
+        set => Settings.AuditDetail = value;
     }
 
     /// <inheritdoc cref="AthenaSettings.MaxFilterPredicates"/>

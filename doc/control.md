@@ -330,6 +330,7 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [OBS-01](features/OBS-01-statistics-and-logging.md) статистика й журнал | не потрібно | рівні `ILogger` | |
+| [OBS-02](features/OBS-02-audit.md) аудит запитів | нічого: запис про доступ не залежить від того, хто звертається | `AddAthenaAudit`, `AddAthenaAuditLog`; `AuditDetail` глобально, на сутність, на поле й на запит; `AuditFailureMode`, `AuditTimeout` — глобально | рівень користувача (TEN-04); записи про сторінки збереженого результату |
 | [OBS-03](features/OBS-03-response-statistics-and-opentelemetry.md) статистика у відповіді | нічого | `IncludeStatisticsInExtensions` — усім або нікому | на вимогу клієнта і за роллю (OBS-12) |
 | [OBS-04](features/OBS-04-health-check.md) health check | не потрібно | `AddAthena()` у health checks | |
 
@@ -397,7 +398,7 @@
 | Безпека, орендарі | SEC-12, SEC-13, SEC-16, TEN-03 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
-| Стійкість, спостережуваність, DX | PERF-04 – PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-02, OBS-05 – OBS-11, DX-01 – DX-08 |
+| Стійкість, спостережуваність, DX | PERF-04 – PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-01 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
 
 ## Свідомо лише сервер

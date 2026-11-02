@@ -197,6 +197,26 @@ public sealed class AthenaOptions
     public bool IncludeErrorDetails { get; set; }
 
     /// <summary>
+    /// What the audit entry of a statement holds. Entries are written only when an <see cref="IAthenaAuditSink"/>
+    /// is registered (<c>AddAthenaAudit</c>). <see cref="AthenaAuditDetail.Redacted"/> by default: the statement
+    /// without its values, because filter values may be personal data.
+    /// </summary>
+    public AthenaAuditDetail AuditDetail { get; set; } = AthenaAuditDetail.Redacted;
+
+    /// <summary>
+    /// What happens when a sink cannot record an entry: the failure is logged and the response stays
+    /// (<see cref="AthenaAuditFailureMode.Ignore"/>, the default), or the client gets no data
+    /// (<see cref="AthenaAuditFailureMode.Fail"/>). The statement has run in either case, and has been paid for.
+    /// </summary>
+    public AthenaAuditFailureMode AuditFailureMode { get; set; }
+
+    /// <summary>
+    /// How long the gateway waits for a sink; a sink that does not answer in time has failed to record.
+    /// 5 seconds by default; <see cref="Timeout.InfiniteTimeSpan"/> or zero waits as long as the sink takes.
+    /// </summary>
+    public TimeSpan AuditTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// Adds the statistics of the Athena queries to the <c>extensions</c> of the GraphQL response.
     /// </summary>
     public bool IncludeStatisticsInExtensions { get; set; }

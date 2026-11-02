@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
@@ -21,17 +22,29 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     private readonly AthenaOptions _options;
     private readonly AthenaQueryDefinition _query;
     private readonly AthenaRequestScope? _scope;
+    private readonly AthenaAuditOrigin? _origin;
 
     public AthenaPrestoExecutable(
         IAthenaQueryRunner runner,
         AthenaOptions options,
         AthenaQueryDefinition query,
         AthenaRequestScope? scope = null)
+        : this(runner, options, query, scope, null)
+    {
+    }
+
+    internal AthenaPrestoExecutable(
+        IAthenaQueryRunner runner,
+        AthenaOptions options,
+        AthenaQueryDefinition query,
+        AthenaRequestScope? scope,
+        AthenaAuditOrigin? origin)
     {
         _runner = runner;
         _options = options;
         _query = query;
         _scope = scope;
+        _origin = origin;
     }
 
     public override object Source => _query;
@@ -167,7 +180,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         var options = _options.Clone();
         settings.ApplyTo(options);
 
-        return new AthenaPrestoExecutable<T>(_runner, options, _query, _scope);
+        return new AthenaPrestoExecutable<T>(_runner, options, _query, _scope, _origin);
     }
 
     /// <summary>
@@ -237,7 +250,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// </summary>
     public AthenaPrestoExecutable<T> AllowFullScan() => With(_query with { AllowFullScan = true });
 
-    private AthenaPrestoExecutable<T> With(AthenaQueryDefinition query) => new(_runner, _options, query, _scope);
+    private AthenaPrestoExecutable<T> With(AthenaQueryDefinition query) => new(_runner, _options, query, _scope, _origin);
 
     private void EnsurePartitionFilter()
     {
@@ -777,7 +790,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 var statistics = (await GuardAsync(
                     statement,
                     async guarded => new AthenaResultSet([], [], await reader.StartAsync(guarded, cancellationToken)),
-                    cancellationToken)).Statistics!;
+                    cancellationToken,
+                    rowsKnown: false)).Statistics!;
 
                 position = new AthenaStoredResultCursor(
                     statistics.QueryExecutionId,
@@ -1062,11 +1076,112 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     private Task<AthenaResultSet> RunAsync(AthenaStatement statement, CancellationToken cancellationToken)
         => GuardAsync(statement, guarded => _runner.ExecuteAsync(guarded, cancellationToken), cancellationToken);
 
-    // Checks the budget of the request and the quota of the principal before the statement starts
-    // and counts what it has scanned against both.
+    // Leaves an audit entry for the statement: the one that ran, the one that failed and the one the gateway refused.
     private async Task<AthenaResultSet> GuardAsync(
         AthenaStatement statement,
         Func<AthenaStatement, Task<AthenaResultSet>> run,
+        CancellationToken cancellationToken,
+        bool rowsKnown = true)
+    {
+        if (_scope is not { IsAudited: true } || _options.AuditDetail == AthenaAuditDetail.Off)
+        {
+            return await GuardCoreAsync(statement, run, null, cancellationToken);
+        }
+
+        var started = _scope.Time.GetUtcNow();
+        var tick = _scope.Time.GetTimestamp();
+        var handedOver = false;
+        AthenaResultSet result;
+
+        try
+        {
+            result = await GuardCoreAsync(statement, run, () => handedOver = true, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            // The error of the statement is the one to report, whatever happens to its entry.
+            await _scope.WriteAuditAsync(FailedEntry(statement, ex, handedOver, started, tick), mayFail: false);
+            throw;
+        }
+
+        await _scope.WriteAuditAsync(SucceededEntry(statement, result, rowsKnown, started, tick), mayFail: true);
+
+        return result;
+    }
+
+    private AthenaAuditEntry SucceededEntry(AthenaStatement statement, AthenaResultSet result, bool rowsKnown, DateTimeOffset started, long tick)
+    {
+        var statistics = result.Statistics;
+
+        return CreateEntry(statement, started, tick) with
+        {
+            Outcome = AthenaAuditOutcome.Succeeded,
+            QueryExecutionId = statistics?.QueryExecutionId,
+            // A cached result did not touch Athena, a reused one did not scan anything.
+            DataScannedInBytes = result is { FromCache: false, Statistics: { ReusedPreviousResult: false } fresh } ? fresh.DataScannedInBytes : 0,
+            FromCache = result.FromCache,
+            ReusedPreviousResult = statistics?.ReusedPreviousResult ?? false,
+            Rows = rowsKnown ? result.Rows.Count : null,
+            Columns = result.Columns
+        };
+    }
+
+    private AthenaAuditEntry FailedEntry(AthenaStatement statement, Exception exception, bool handedOver, DateTimeOffset started, long tick)
+    {
+        var entry = CreateEntry(statement, started, tick) with
+        {
+            // Before the hand-over it was the budget of the request or the quota that said no.
+            Outcome = exception is OperationCanceledException ? AthenaAuditOutcome.Cancelled
+                : handedOver ? AthenaAuditOutcome.Failed
+                : AthenaAuditOutcome.Refused
+        };
+
+        if (exception is not GraphQLException { Errors: [{ } error, ..] })
+        {
+            return entry;
+        }
+
+        // The runner names the query it stopped or that failed in the extensions of its error.
+        var extensions = error.Extensions;
+
+        return entry with
+        {
+            ErrorCode = error.Code,
+            QueryExecutionId = extensions is not null && extensions.TryGetValue("queryExecutionId", out var id) ? id as string : null,
+            DataScannedInBytes = extensions is not null && extensions.TryGetValue("dataScannedInBytes", out var scanned) && scanned is long bytes ? bytes : 0
+        };
+    }
+
+    // What every entry has in common: who asked, where the query came from and what the settings let it hold.
+    private AthenaAuditEntry CreateEntry(AthenaStatement statement, DateTimeOffset started, long tick)
+        => new()
+        {
+            Timestamp = started,
+            Elapsed = _scope!.Time.GetElapsedTime(tick),
+            Principal = statement.Principal,
+            User = _origin?.User,
+            Operation = _origin?.Operation,
+            OperationType = _origin?.OperationType,
+            Field = _origin?.Field,
+            Path = _origin?.Path,
+            TraceId = Activity.Current is { IdFormat: ActivityIdFormat.W3C } activity ? activity.TraceId.ToString() : null,
+            Table = _query.Table,
+            WorkGroup = statement.WorkGroup,
+            Sql = _options.AuditDetail switch
+            {
+                AthenaAuditDetail.Full => statement.Sql,
+                AthenaAuditDetail.Redacted => PrestoSqlAntlrProcessor.Redact(statement.Sql),
+                _ => null
+            },
+            Parameters = _options.AuditDetail == AthenaAuditDetail.Full ? statement.Parameters : []
+        };
+
+    // Checks the budget of the request and the quota of the principal before the statement starts
+    // and counts what it has scanned against both. `starting` is called when the statement is handed over.
+    private async Task<AthenaResultSet> GuardCoreAsync(
+        AthenaStatement statement,
+        Func<AthenaStatement, Task<AthenaResultSet>> run,
+        Action? starting,
         CancellationToken cancellationToken)
     {
         if (_scope is null)
@@ -1090,6 +1205,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
         try
         {
+            starting?.Invoke();
             result = await run(statement);
         }
         catch (GraphQLException ex) when (ex.Errors is [{ Code: AthenaErrorCodes.ScanBudgetExceeded, Extensions: { } extensions }]

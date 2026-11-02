@@ -188,7 +188,9 @@ public static class AthenaResolverContextExtensions
             context.Services.GetRequiredService<IAthenaQueryRunner>(),
             options,
             query,
-            scope);
+            scope,
+            // The context is reused once the request is over: what the audit needs is copied now.
+            scope is { IsAudited: true } ? AthenaAuditOrigin.From(context) : null);
     }
 
     /// <summary>

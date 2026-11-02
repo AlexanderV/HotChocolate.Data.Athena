@@ -171,6 +171,7 @@
 | Пункт | Можливість | Хто керує |
 | --- | --- | --- |
 | [OBS-01](OBS-01-statistics-and-logging.md) | Статистика і журналювання | бібліотека |
+| [OBS-02](OBS-02-audit.md) | Аудит запитів | сервер |
 | [OBS-03](OBS-03-response-statistics-and-opentelemetry.md) | Статистика у відповіді та OpenTelemetry | сервер |
 | [OBS-04](OBS-04-health-check.md) | Health check | сервер |
 
