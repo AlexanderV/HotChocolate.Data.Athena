@@ -106,9 +106,6 @@ public sealed class AthenaSettingsChecker(IOptions<AthenaOptions> options)
         }
     }
 
-    // What Hot Chocolate uses when nobody sets a default page size (PagingDefaults.DefaultPageSize, which is internal).
-    private const int HotChocolateDefaultPageSize = 10;
-
     private void CheckPageSizes(SchemaField[] fields, List<string> findings)
     {
         foreach (var field in fields)
@@ -126,19 +123,6 @@ public sealed class AthenaSettingsChecker(IOptions<AthenaOptions> options)
                     $"The field `{field.Key}` accepts pages of up to {paging.MaxPageSize} rows (MaxPageSize of Hot Chocolate), "
                     + $"but the gateway returns at most {effective.MaxLimit} rows per query (MaxLimit): a client that asks for more gets "
                     + $"{effective.MaxLimit} rows and `hasNextPage: true`. Lower MaxPageSize or raise MaxLimit.");
-            }
-
-            // The gateway reads `first` and applies DefaultLimit when it is missing; DefaultPageSize is not read.
-            // The size Hot Chocolate has by itself is no finding: DefaultLimit differs from it in every untouched setup.
-            if (paging.DefaultPageSize is { } defaultPageSize
-                && defaultPageSize != HotChocolateDefaultPageSize
-                && defaultPageSize != effective.DefaultLimit)
-            {
-                findings.Add(
-                    $"The field `{field.Key}` shows {effective.DefaultLimit} rows when the client sends no `first` "
-                    + $"(DefaultLimit of the gateway), not the {defaultPageSize} of DefaultPageSize in Hot Chocolate. "
-                    + $"Set DefaultLimit of the field to {defaultPageSize} (ConfigureAthenaField or [AthenaSettings]) "
-                    + $"or DefaultPageSize to {effective.DefaultLimit}.");
             }
         }
     }

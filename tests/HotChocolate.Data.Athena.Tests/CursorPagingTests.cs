@@ -74,7 +74,7 @@ public class CursorPagingTests
             $$"""{ events(after: "{{Cursor("""[null,"e-5"]""")}}", order: [{ kind: ASC }]) { nodes { id } } }""");
 
         Assert.Equal(
-            """SELECT "id", "kind" FROM "events" WHERE ("kind" IS NULL AND "id" > 'e-5') ORDER BY "kind" ASC, "id" ASC LIMIT 101""",
+            """SELECT "id", "kind" FROM "events" WHERE ("kind" IS NULL AND "id" > 'e-5') ORDER BY "kind" ASC, "id" ASC LIMIT 11""",
             _runner.Sql);
     }
 

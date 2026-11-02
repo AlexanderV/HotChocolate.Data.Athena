@@ -315,7 +315,7 @@
 | --- | --- | --- | --- |
 | [HC-17](features/HC-17-final-query-stage.md) останнє слово сервера | не потрібно: рішення сервера | `AddAthenaFinalQuery(final => …)` або `ApplyFinal` в `IAthenaQueryInterceptor`: сутність, поле, користувач, запит після аргументів клієнта; змінити або відхилити | не діє на запити `IAthenaQueryFactory`; розмір курсорної сторінки (`first`) етап не бачить; запит — текст SQL |
 | [HC-02](features/HC-02-schema-without-code.md) схема без коду | генеровані поля сутності: список, сторінка, курсорна пагінація, агрегат, запис за ключем; їхні аргументи | `AddAthenaEntity<T>(name, table, o => …)`: `Fields`, `Arguments`, `Filtering`, `Sorting`, `TotalCount`, `BackwardPaging`, `Settings`, `Aggregation`; решта — рівні налаштувань, авторизація колонок, фільтри рядків | імена полів фіксовані; зв'язки, мутації й `node(id:)` не генеруються; поле за ключем не задає партиції |
-| [HC-01](features/HC-01-settings-consistency-check.md) узгодження налаштувань Hot Chocolate і шлюзу | не потрібно: стосується конфігурації сервера | `AddAthenaSettingsCheck()` на побудовнику схеми; `SettingsCheck.Mode`: `Off` / `Warn` / `Fail` | `DefaultPageSize` рівно 10 не відрізнити від типового; поля сторінок не з Athena; рівні налаштувань не накладаються |
+| [HC-01](features/HC-01-settings-consistency-check.md) узгодження налаштувань Hot Chocolate і шлюзу | не потрібно: стосується конфігурації сервера | `AddAthenaSettingsCheck()` на побудовнику схеми; `SettingsCheck.Mode`: `Off` / `Warn` / `Fail` | поля сторінок не з Athena; рівні налаштувань не накладаються |
 
 ### Стійкість, кеш і продуктивність
 

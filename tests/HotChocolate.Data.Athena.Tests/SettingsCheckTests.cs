@@ -162,35 +162,6 @@ public partial class SettingsCheckTests
     }
 
     [Fact]
-    public async Task A_default_page_size_the_gateway_does_not_use_is_found()
-    {
-        var finding = Assert.Single(await CheckAsync<DefaultPageQuery>(executionTimeout: s_threeMinutes));
-
-        Assert.Equal(
-            "The field `DefaultPageQuery.events` shows 100 rows when the client sends no `first` (DefaultLimit of the gateway), "
-            + "not the 20 of DefaultPageSize in Hot Chocolate. Set DefaultLimit of the field to 20 "
-            + "(ConfigureAthenaField or [AthenaSettings]) or DefaultPageSize to 100.",
-            finding);
-    }
-
-    [Fact]
-    public async Task A_default_page_size_equal_to_DefaultLimit_is_consistent()
-        => Assert.Empty(await CheckAsync<DefaultPageQuery>(o => o.DefaultLimit = 20, executionTimeout: s_threeMinutes));
-
-    [Fact]
-    public async Task DefaultLimit_set_in_a_layer_of_the_field_counts()
-        => Assert.Empty(await CheckAsync<DefaultPageQuery>(
-            o => o.Fields[$"{nameof(DefaultPageQuery)}.events"] = new AthenaSettings { DefaultLimit = 20 },
-            executionTimeout: s_threeMinutes));
-
-    [Fact]
-    public async Task The_page_size_of_Hot_Chocolate_that_nobody_changed_is_not_a_finding()
-    {
-        // 10 is what Hot Chocolate itself uses, DefaultLimit is 100: every untouched field would be reported.
-        Assert.Empty(await CheckAsync<PagedQuery>(executionTimeout: s_threeMinutes));
-    }
-
-    [Fact]
     public async Task A_max_page_size_set_for_the_schema_reaches_every_field_with_pages()
     {
         var findings = await CheckAsync<PagedQuery>(
@@ -260,14 +231,14 @@ public partial class SettingsCheckTests
     }
 
     [Fact]
-    public async Task A_page_without_first_has_DefaultLimit_rows_and_not_DefaultPageSize_of_Hot_Chocolate()
+    public async Task A_page_without_first_has_the_DefaultPageSize_of_Hot_Chocolate_and_not_DefaultLimit()
     {
         var executor = await CreateAsync<PagedQuery>(o => o.DefaultLimit = 300);
 
         var json = (await executor.ExecuteAsync("{ events { nodes { id } } }")).ToJson();
 
         Assert.DoesNotContain("\"errors\"", json);
-        Assert.Equal("""SELECT "id" FROM "events" ORDER BY "id" ASC LIMIT 301""", _runner.Sql);
+        Assert.Equal("""SELECT "id" FROM "events" ORDER BY "id" ASC LIMIT 11""", _runner.Sql);
     }
 
     // ---- AddAthenaSettingsCheck
@@ -465,13 +436,6 @@ public partial class SettingsCheckTests
     public class BigConnectionQuery
     {
         [UsePaging(MaxPageSize = 5000)]
-        public Task<Connection<Event>> GetEvents(IResolverContext context, CancellationToken cancellationToken)
-            => context.AthenaQuery<Event>("events").ToConnectionAsync(context, e => e.Id, cancellationToken);
-    }
-
-    public class DefaultPageQuery
-    {
-        [UsePaging(DefaultPageSize = 20)]
         public Task<Connection<Event>> GetEvents(IResolverContext context, CancellationToken cancellationToken)
             => context.AthenaQuery<Event>("events").ToConnectionAsync(context, e => e.Id, cancellationToken);
     }

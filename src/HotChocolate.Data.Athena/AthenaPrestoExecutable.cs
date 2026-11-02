@@ -425,9 +425,17 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         // The arguments are in the query already when they were read with the others, and the interceptors saw them.
         var read = _query.ClientArgumentsRead;
 
+        var take = read ? null : context.ArgumentValue<int?>("take");
+
+        // Without `take` the page has the size Hot Chocolate has for the field, not DefaultLimit.
+        if (take is null && _query.Take is null)
+        {
+            take = DefaultPageSize(context);
+        }
+
         return ToCollectionSegmentAsync(
             read ? null : context.ArgumentValue<int?>("skip"),
-            read ? null : context.ArgumentValue<int?>("take"),
+            take,
             includeItems: selection.IsSelected("items") || selection.IsSelected("pageInfo"),
             includeTotalCount: selection.IsSelected("totalCount"),
             cancellationToken);
@@ -502,6 +510,10 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         CancellationToken cancellationToken = default)
         => ReadConnectionAsync(EntityKey, first, after, last, before, includeItems, includeTotalCount, cancellationToken);
 
+    // The DefaultPageSize of the field being resolved; `null` for a field without pages.
+    private static int? DefaultPageSize(IResolverContext context)
+        => context.Selection.Field.Features.Get<HotChocolate.Types.Pagination.PagingOptions>()?.DefaultPageSize;
+
     private static AthenaColumn EntityKey()
         => AthenaEntityMap.For<T>().Key
             ?? throw new InvalidOperationException(
@@ -512,11 +524,20 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         var selection = context.GetSelectedField();
         var arguments = context.Selection.Field.Arguments;
 
+        var first = context.ArgumentValue<int?>("first");
+        var last = arguments.ContainsField("last") ? context.ArgumentValue<int?>("last") : null;
+
+        // Without `first` and `last` the page has the size Hot Chocolate has for the field, not DefaultLimit.
+        if (first is null && last is null && _query.Take is null)
+        {
+            first = DefaultPageSize(context);
+        }
+
         return ReadConnectionAsync(
             key,
-            context.ArgumentValue<int?>("first"),
+            first,
             context.ArgumentValue<string?>("after"),
-            arguments.ContainsField("last") ? context.ArgumentValue<int?>("last") : null,
+            last,
             arguments.ContainsField("before") ? context.ArgumentValue<string?>("before") : null,
             includeItems: selection.IsSelected("edges") || selection.IsSelected("nodes") || selection.IsSelected("pageInfo"),
             includeTotalCount: selection.IsSelected("totalCount"),

@@ -125,7 +125,7 @@ public class AggregationTests
 
         Assert.Equal(
             [
-                """SELECT "zone" AS "zone", "species" AS "species" FROM "logs" GROUP BY CUBE ("zone", "species") HAVING count(*) > 5 LIMIT 101""",
+                """SELECT "zone" AS "zone", "species" AS "species" FROM "logs" GROUP BY CUBE ("zone", "species") HAVING count(*) > 5 LIMIT 11""",
                 """SELECT count(*) FROM (SELECT 1 FROM "logs" GROUP BY CUBE ("zone", "species") HAVING count(*) > 5)"""
             ],
             _runner.Statements.Order(StringComparer.Ordinal));
