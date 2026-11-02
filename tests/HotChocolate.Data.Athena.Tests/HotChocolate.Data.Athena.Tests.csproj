@@ -7,6 +7,10 @@
 
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+
+    <!-- As in an ASP.NET Core host: with the workstation collector the schemas the tests build at the same time
+         keep it collecting, and timers of a test fire seconds late. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>
