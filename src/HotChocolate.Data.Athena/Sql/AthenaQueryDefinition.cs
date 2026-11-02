@@ -97,8 +97,52 @@ public sealed partial record AthenaQueryDefinition
     /// </summary>
     public string? UndeclaredField { get; init; }
 
-    /// <summary>The sort items, e.g. <c>"age" DESC</c>.</summary>
+    /// <summary>The sort items the client asked for in <c>order</c>, e.g. <c>"age" DESC</c>.</summary>
     public IReadOnlyList<AthenaSortItem> OrderBy { get; init; } = [];
+
+    /// <summary>
+    /// The sort items of the server that come first whatever the client asks: <see cref="OrderBy"/> only sorts the
+    /// rows they leave in a tie. See <see cref="AthenaOptions.ForcedOrder"/>.
+    /// </summary>
+    public IReadOnlyList<AthenaSortItem> ForcedOrderBy { get; init; } = [];
+
+    /// <summary>
+    /// The sort items of the server for a client that does not sort: they stand in for an empty <see cref="OrderBy"/>.
+    /// See <see cref="AthenaOptions.DefaultOrder"/>.
+    /// </summary>
+    public IReadOnlyList<AthenaSortItem> DefaultOrderBy { get; init; } = [];
+
+    /// <summary>
+    /// The order the rows are read in: <see cref="ForcedOrderBy"/>, then <see cref="OrderBy"/> or, without it,
+    /// <see cref="DefaultOrderBy"/>. A column is sorted by once, where it comes first. Distinct rows can only be
+    /// sorted by selected columns: a default item that is not selected is left out.
+    /// </summary>
+    public IReadOnlyList<AthenaSortItem> SortOrder
+    {
+        get
+        {
+            if (ForcedOrderBy.Count == 0 && DefaultOrderBy.Count == 0)
+            {
+                return OrderBy;
+            }
+
+            var rest = OrderBy.Count > 0
+                ? OrderBy
+                : DefaultOrderBy.Where(o => !IsDistinct || Columns.Contains(o.SelectSql));
+            var items = new List<AthenaSortItem>();
+
+            foreach (var item in ForcedOrderBy.Concat(rest))
+            {
+                if (items.All(o => o.Column.Name != item.Column.Name))
+                {
+                    items.Add(item);
+                }
+            }
+
+            return items;
+        }
+    }
+
 
     /// <summary>Sort items that are not columns of the entity, e.g. <c>count(*) DESC</c>. They follow <see cref="OrderBy"/>.</summary>
     public IReadOnlyList<string> OrderByExpressions { get; init; } = [];
@@ -236,6 +280,57 @@ public sealed partial record AthenaQueryDefinition
     // A list with a missing value also matches the rows without a partition value, an empty one matches nothing.
     private static bool IsValueList(IReadOnlyCollection<object?> values) => values.Count > 0 && values.All(v => v is not null);
 
+    /// <summary>
+    /// A sort item of the server: a masked column is sorted by its mask, like one the client sorts by.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The column cannot be sorted.</exception>
+    public AthenaSortItem ServerSortItem(AthenaColumn column, bool descending)
+        => column.Kind == AthenaColumnKind.Scalar
+            ? new AthenaSortItem(MaskedColumns.GetValueOrDefault(column.Name) ?? column, descending)
+            : throw new InvalidOperationException(
+                $"`{column.Property.Name}` in the order of the server is an array, an object or a binary value, which cannot be sorted.");
+
+    /// <summary>Takes the order of the server from <see cref="AthenaOptions.DefaultOrder"/> and <see cref="AthenaOptions.ForcedOrder"/>.</summary>
+    /// <exception cref="InvalidOperationException">The order names what is not a column of <paramref name="entityType"/>.</exception>
+    internal AthenaQueryDefinition WithServerOrder(string? defaultOrder, string? forcedOrder, Type entityType)
+        => this with
+        {
+            DefaultOrderBy = defaultOrder is null ? DefaultOrderBy : ParseOrder(defaultOrder, entityType),
+            ForcedOrderBy = forcedOrder is null ? ForcedOrderBy : ParseOrder(forcedOrder, entityType)
+        };
+
+    // "Created DESC, Id": properties of the entity, each with an optional direction.
+    private AthenaSortItem[] ParseOrder(string order, Type entityType)
+    {
+        if (string.IsNullOrWhiteSpace(order))
+        {
+            return [];
+        }
+
+        return order.Split(',').Select(text =>
+        {
+            var parts = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+            if (parts.Length == 0)
+            {
+                throw new InvalidOperationException($"The order of the server `{order}` has an empty item.");
+            }
+
+            if (parts.Length > 2
+                || (parts.Length == 2 && !parts[1].Equals("ASC", StringComparison.OrdinalIgnoreCase) && !parts[1].Equals("DESC", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException(
+                    $"`{text.Trim()}` in the order of the server is not `Property`, `Property ASC` or `Property DESC`.");
+            }
+
+            var column = AthenaEntityMap.For(entityType).Columns.FirstOrDefault(c => c.Property.Name.Equals(parts[0], StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException(
+                    $"`{parts[0]}` in the order of the server is not a column of `{entityType.Name}`.");
+
+            return ServerSortItem(column, parts.Length == 2 && parts[1].Equals("DESC", StringComparison.OrdinalIgnoreCase));
+        }).ToArray();
+    }
+
     /// <summary>Renders <paramref name="list"/> with <paramref name="values"/> instead of its own values.</summary>
     public AthenaQueryDefinition WithValues(AthenaInList list, IReadOnlyCollection<object?> values)
         => this with
@@ -264,15 +359,16 @@ public sealed partial record AthenaQueryDefinition
             return sql.GetSql();
         }
 
-        var sortKeys = GetSortKeys();
+        var order = SortOrder;
+        var sortKeys = GetSortKeys(order);
 
         AppendSelect(sql, sortKeys.Values.Select(key => $"{key.Sql} AS {key.Alias}"));
 
-        if (OrderBy.Count + OrderByExpressions.Count > 0)
+        if (order.Count + OrderByExpressions.Count > 0)
         {
             // A select item hides the column of its name in ORDER BY: the expression of a partition date or of
             // a mask that is selected would read its own result there, so the item is sorted by instead.
-            var items = OrderBy.Select((o, i)
+            var items = order.Select((o, i)
                 => sortKeys.TryGetValue(i, out var key) ? (o with { KeyAlias = key.Alias }).Sql
                     : (o.Column.Encoding is not null || o.Column.IsMasked || ReadsHidden(o.Column)) && Columns.Contains(o.SelectSql) ? (o with { UseAlias = true }).Sql
                     : o.Sql);
@@ -399,7 +495,7 @@ public sealed partial record AthenaQueryDefinition
     /// selected as an expression - a partition date, a mask, a value read as JSON - means that select item. Such
     /// a sort key is computed as a select item of its own, which no property is mapped to, and sorted by its name.
     /// </summary>
-    private Dictionary<int, (string Sql, string Alias)> GetSortKeys()
+    private Dictionary<int, (string Sql, string Alias)> GetSortKeys(IReadOnlyList<AthenaSortItem> order)
     {
         var keys = new Dictionary<int, (string Sql, string Alias)>();
 
@@ -409,11 +505,11 @@ public sealed partial record AthenaQueryDefinition
             return keys;
         }
 
-        for (var i = 0; i < OrderBy.Count; i++)
+        for (var i = 0; i < order.Count; i++)
         {
-            if (ReadsHidden(OrderBy[i].Column) && !Columns.Contains(OrderBy[i].SelectSql))
+            if (ReadsHidden(order[i].Column) && !Columns.Contains(order[i].SelectSql))
             {
-                keys.Add(i, (OrderBy[i].KeySql, PrestoSqlFormatter.QuoteIdentifier($"athena_s{keys.Count + 1}")));
+                keys.Add(i, (order[i].KeySql, PrestoSqlFormatter.QuoteIdentifier($"athena_s{keys.Count + 1}")));
             }
         }
 

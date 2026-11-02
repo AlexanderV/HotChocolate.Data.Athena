@@ -81,6 +81,31 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     }
 
     /// <summary>
+    /// Sorts the rows by <paramref name="property"/> before whatever the client asks in <c>order</c>, which then only
+    /// sorts the rows that are equal here. Replaces the forced order of the settings (<see cref="AthenaOptions.ForcedOrder"/>).
+    /// </summary>
+    public AthenaPrestoExecutable<T> OrderBy<TValue>(Expression<Func<T, TValue>> property, bool descending = false)
+        => With(_query with { ForcedOrderBy = [ServerSortItem(property, descending)] });
+
+    /// <summary>Adds <paramref name="property"/> to the end of the order the client cannot change, see <see cref="OrderBy"/>.</summary>
+    public AthenaPrestoExecutable<T> ThenBy<TValue>(Expression<Func<T, TValue>> property, bool descending = false)
+        => With(_query with { ForcedOrderBy = [.. _query.ForcedOrderBy, ServerSortItem(property, descending)] });
+
+    /// <summary>
+    /// Sorts the rows by <paramref name="property"/> when the client does not send <c>order</c>. Replaces the default
+    /// order of the settings (<see cref="AthenaOptions.DefaultOrder"/>).
+    /// </summary>
+    public AthenaPrestoExecutable<T> OrderByDefault<TValue>(Expression<Func<T, TValue>> property, bool descending = false)
+        => With(_query with { DefaultOrderBy = [ServerSortItem(property, descending)] });
+
+    /// <summary>Adds <paramref name="property"/> to the end of the default order, see <see cref="OrderByDefault"/>.</summary>
+    public AthenaPrestoExecutable<T> ThenByDefault<TValue>(Expression<Func<T, TValue>> property, bool descending = false)
+        => With(_query with { DefaultOrderBy = [.. _query.DefaultOrderBy, ServerSortItem(property, descending)] });
+
+    private AthenaSortItem ServerSortItem<TValue>(Expression<Func<T, TValue>> property, bool descending)
+        => _query.ServerSortItem(AthenaEntityMap.For<T>().GetColumn(property), descending);
+
+    /// <summary>
     /// Adds <c>column = value</c> (or <c>IS NULL</c>). The client cannot weaken this predicate.
     /// </summary>
     public AthenaPrestoExecutable<T> Where<TValue>(Expression<Func<T, TValue>> property, TValue value)
@@ -180,7 +205,10 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         var options = _options.Clone();
         settings.ApplyTo(options);
 
-        return new AthenaPrestoExecutable<T>(_runner, options, _query, _scope, _origin);
+        // The order of the settings was read when the query was created.
+        var query = _query.WithServerOrder(settings.DefaultOrder, settings.ForcedOrder, typeof(T));
+
+        return new AthenaPrestoExecutable<T>(_runner, options, query, _scope, _origin);
     }
 
     /// <summary>
@@ -228,9 +256,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         }
 
         // The rows the client does not see are numbered by what it may sort by: a masked column by its mask.
-        var order = _query.OrderBy.Count > 0 || defaultOrder is null
-            ? _query.OrderBy
-            : [new AthenaSortItem(_query.MaskedColumns.GetValueOrDefault(defaultOrder.Name) ?? defaultOrder, Descending: false)];
+        var order = _query.SortOrder.Count > 0 || defaultOrder is null
+            ? _query.SortOrder
+            : [_query.ServerSortItem(defaultOrder, descending: false)];
 
         return With(query with { GroupLimit = new AthenaGroupLimit(keys, _query.Skip, take, order) });
     }
@@ -363,8 +391,13 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 + "columns it reads are not declared, so the rows cannot be compared by the selected fields.");
         }
 
-        if (query.OrderBy.FirstOrDefault(o => !query.Columns.Contains(o.SelectSql)) is { } item)
+        if (query.SortOrder.FirstOrDefault(o => !query.Columns.Contains(o.SelectSql)) is { } item)
         {
+            if (query.ForcedOrderBy.Contains(item))
+            {
+                throw InvalidDistinct($"The server sorts the rows by `{item.Column.Property.Name}`: with `distinct` select it.");
+            }
+
             throw InvalidDistinct(
                 $"With `distinct` the rows can only be sorted by selected fields: select `{item.Column.Property.Name}` "
                 + "or remove it from `order`.");
@@ -379,7 +412,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
     private async Task<List<T>> ListAsync(CancellationToken cancellationToken)
     {
-        var query = Limit(_query.Take ?? _options.DefaultLimit);
+        var query = InPageOrder(Limit(_query.Take ?? _options.DefaultLimit), paged: _query.Skip is not null);
 
         if (!_query.RequireComplete)
         {
@@ -499,7 +532,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
         // One row more than the page tells whether there is a next page.
         var itemsTask = includeItems
-            ? ExecuteAsync(_query with { Skip = offset, Take = size + 1 }, cancellationToken)
+            ? ExecuteAsync(InPageOrder(_query with { Skip = offset, Take = size + 1 }, paged: true), cancellationToken)
             : Task.FromResult(new List<T>());
         var countTask = includeTotalCount ? CountAsync(cancellationToken).AsTask() : Task.FromResult(0);
 
@@ -668,9 +701,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
         IReadOnlyList<AthenaSortItem> orderBy =
         [
-            .. _query.OrderBy.Select(ToCursorKey),
+            .. _query.SortOrder.Select(ToCursorKey),
             .. keyColumns
-                .Where(column => _query.OrderBy.All(o => o.Column != column))
+                .Where(column => _query.SortOrder.All(o => o.Column != column))
                 .Select(column => ToCursorKey(new AthenaSortItem(column, Descending: false)))
         ];
 
@@ -693,6 +726,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 .. pageOrder.Select(o => o.NullRankSelectSql).OfType<string>()
             ],
             OrderBy = pageOrder,
+            ForcedOrderBy = [],
+            DefaultOrderBy = [],
             Skip = null,
             Take = size + 1
         };
@@ -1007,7 +1042,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// Returns the SQL that <see cref="ToListAsync"/> sends to Athena.
     /// </summary>
     public override string Print()
-        => PrestoSqlAntlrProcessor.ValidateAndOptimize(Limit(_query.Take ?? _options.DefaultLimit).ToSql(), inspect: CheckSources);
+        => PrestoSqlAntlrProcessor.ValidateAndOptimize(
+            InPageOrder(Limit(_query.Take ?? _options.DefaultLimit), paged: _query.Skip is not null).ToSql(),
+            inspect: CheckSources);
 
     // The statement may read the table of the query and call what the server allows, nothing else.
     private void CheckSources(Antlr4.Runtime.Tree.IParseTree statement)
@@ -1144,10 +1181,30 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             && (!query.IsDistinct || query.Columns.Contains(list.Column.SelectSql))
             && (count
                 || (query.Skip is null or 0
-                    && (query.IsGroupedByInList || query.OrderBy.Count + query.OrderByExpressions.Count == 0)));
+                    && (query.IsGroupedByInList || query.SortOrder.Count + query.OrderByExpressions.Count == 0)));
 
     private AthenaQueryDefinition Limit(int take)
         => _query with { Take = Math.Min(take, _options.MaxLimit) };
+
+    // Pages read by `skip` follow one another only in a fixed order. Without one of the client or the server the rows
+    // are sorted by the key, distinct rows by what is selected; the engine picks the order for an entity without a key.
+    // A list is a page when it has a `skip`, 0 included: a sort costs, and most lists are read whole or as a sample.
+    private static AthenaQueryDefinition InPageOrder(AthenaQueryDefinition query, bool paged)
+    {
+        if (!paged || query.IsAggregate || query.GroupLimit is not null || query.SortOrder.Count + query.OrderByExpressions.Count > 0)
+        {
+            return query;
+        }
+
+        var map = AthenaEntityMap.For<T>();
+        IEnumerable<AthenaColumn> keys = query.IsDistinct
+            ? map.Columns
+                .Where(c => c.Kind == AthenaColumnKind.Scalar)
+                .Where(c => query.Columns.Contains((query.MaskedColumns.GetValueOrDefault(c.Name) ?? c).SelectSql))
+            : map.Key is { } key ? [key] : [];
+
+        return query with { DefaultOrderBy = [.. keys.Select(column => query.ServerSortItem(column, descending: false))] };
+    }
 
     private async Task<List<T>> ExecuteAsync(AthenaQueryDefinition query, CancellationToken cancellationToken)
     {

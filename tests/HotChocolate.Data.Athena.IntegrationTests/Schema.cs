@@ -183,6 +183,16 @@ public class Query
             .Where(o => o.Day, "2024-01-15")
             .Count(t => t.Count)
             .Min(t => t.MinAmount, o => o.Amount));
+
+    // GQL-16
+    [UseSorting]
+    public IExecutable<Order> GetOrdersByCustomer(IResolverContext context)
+        => context.AthenaQuery<Order>(Table).OrderBy(o => o.Customer);
+
+    [UsePaging]
+    [UseSorting]
+    public Task<Connection<Order>> GetNewestOrderConnection(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<Order>(Table).OrderByDefault(o => o.Created, descending: true).ToConnectionAsync(context, ct);
 }
 
 public class Order

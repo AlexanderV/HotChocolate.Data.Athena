@@ -100,7 +100,7 @@ public class AggregationTests
 
         Assert.Equal(
             [
-                """SELECT DISTINCT "species", "zone" FROM "logs" LIMIT 6""",
+                """SELECT DISTINCT "species", "zone" FROM "logs" ORDER BY "species" ASC, "zone" ASC LIMIT 6""",
                 """SELECT count(*) FROM (SELECT DISTINCT "species", "zone" FROM "logs")"""
             ],
             _runner.Statements.Order(StringComparer.Ordinal));

@@ -57,7 +57,7 @@ public class DefaultPageSizeTests
     {
         await ExecuteAsync("{ twentyPage { items { id } } }");
 
-        Assert.Equal("""SELECT "id" FROM "events" LIMIT 21""", _runner.Sql);
+        Assert.Equal("""SELECT "id" FROM "events" ORDER BY "id" ASC LIMIT 21""", _runner.Sql);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class DefaultPageSizeTests
     {
         await ExecuteAsync("{ twentyPage(take: 4) { items { id } } }");
 
-        Assert.Equal("""SELECT "id" FROM "events" LIMIT 5""", _runner.Sql);
+        Assert.Equal("""SELECT "id" FROM "events" ORDER BY "id" ASC LIMIT 5""", _runner.Sql);
     }
 
     [Fact]

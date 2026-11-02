@@ -18,7 +18,7 @@ public class ClientArgumentPolicyTests
     // ---- the arguments that exist
 
     [Theory]
-    [InlineData("skipOnly(skip: 5) { id }", """SELECT "id" FROM "orders" OFFSET 5 LIMIT 100""")]
+    [InlineData("skipOnly(skip: 5) { id }", """SELECT "id" FROM "orders" ORDER BY "id" ASC OFFSET 5 LIMIT 100""")]
     [InlineData("takeOnly(take: 5) { id }", """SELECT "id" FROM "orders" LIMIT 5""")]
     [InlineData($"momentOnly(asOf: {Moment}) {{ id }}", """SELECT "id" FROM "orders" FOR TIMESTAMP AS OF TIMESTAMP '2024-01-15 12:30:00.000 UTC' LIMIT 100""")]
     [InlineData("versionOnly(asOfVersion: 7) { id }", """SELECT "id" FROM "orders" FOR VERSION AS OF 7 LIMIT 100""")]

@@ -168,6 +168,7 @@
 | Кеш шлюзу, повторне використання | так | `AthenaSettings` | `AthenaSettings` | — (TEN-04) |
 | Параметри виконання, довжина SQL, читання значень | так | `AthenaSettings` | `AthenaSettings` | — (TEN-04) |
 | Вікно пакетування зв'язків | так | — | — (SRC-29) | — |
+| Порядок рядків: типовий і примусовий ([GQL-16](features/GQL-16-server-sort-order.md)) | `DefaultOrder`, `ForcedOrder` | `AthenaSettings` | `AthenaSettings` (зокрема на властивості зв'язку), `.OrderBy()`, `.OrderByDefault()` | — (TEN-04) |
 | Фільтри рядків | — | `AddAthenaRowFilter<T>` | `.Where()`, `.WhereIn()` | значення беруться із сервісів запиту |
 | Доступ до колонок | — | `IAthenaColumnAuthorizer` | той самий | той самий |
 | Аргументи клієнта: дозвіл, типове значення, межі ([SRC-26](features/SRC-26-client-argument-policy.md)) | `AthenaOptions.Arguments` | `AthenaSettings.Arguments` | `[AthenaSettings]`, `Fields`; прапорці `[UseAthenaArguments]` | — (TEN-04) |
@@ -300,7 +301,7 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [GQL-01](features/GQL-01-projection.md) проєкція | selection set | `[AthenaIgnore]`, `[GraphQLIgnore]`; колонки поля-резолвера — `[AthenaRequires]` ([SRC-05](features/SRC-05-resolver-field-columns.md)) | |
-| [GQL-02](features/GQL-02-sorting.md) сортування | `order` | `[UseSorting]`, тип сортування обмежує поля | сервер не може задати порядок узагалі — ні типовий, ні примусовий (GQL-16); порядок `NULL` (GQL-15) |
+| [GQL-02](features/GQL-02-sorting.md) сортування | `order` | `[UseSorting]`, тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) | порядок `NULL` (GQL-15) |
 | [GQL-03](features/GQL-03-graphql-language-features.md) мова GraphQL | змінні, аліаси, фрагменти, директиви | не потрібно | |
 | [GQL-04](features/GQL-04-offset-paging.md) offset-пагінація | `skip`, `take`, вибір `totalCount` | `[UseOffsetPaging]`: `IncludeTotalCount` прибирає поле | стеля для `totalCount` (COST-14); розмір сторінки Hot Chocolate з `MaxLimit` звіряє [HC-01](features/HC-01-settings-consistency-check.md) |
 | [GQL-05](features/GQL-05-cursor-paging.md) курсорна пагінація | `first`, `after`, вибір `totalCount` | ключ задає `[AthenaKey]` ([GQL-09](features/GQL-09-entity-key.md)) або лямбда в резолвері | |
@@ -308,6 +309,7 @@
 | [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` | прапорці `[UseAthenaArguments]` на поле; дозвіл, типові значення й межі в `AthenaArgumentPolicy` ([SRC-26](features/SRC-26-client-argument-policy.md)) | політика на користувача (TEN-04); `maxAge` (PERF-09), `sampleMethod` (SRC-28), `fullScan` (GQL-26) |
 | [GQL-08](features/GQL-08-backward-cursor-paging.md) пагінація назад | `last`, `before` | `[UsePaging(AllowBackwardPagination = false)]` прибирає аргументи | |
 | [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | `asOf` для всієї операції (SRC-17); `explain` (GQL-14); на користувача (TEN-04) |
+| [GQL-16](features/GQL-16-server-sort-order.md) сортування з боку сервера | `order` діє, коли сервер не задав примусового порядку, і впорядковує рівні за ним рядки; колонку примусового порядку клієнт не змінить | `DefaultOrder` / `ForcedOrder` в `AthenaSettings` (глобально, сутність, поле, конфігурація); `.OrderBy` / `.ThenBy`, `.OrderByDefault` / `.ThenByDefault` у резолвері; сторінки за `skip` без порядку — за ключем | на користувача (TEN-04); порядок `NULL` у порядку сервера (GQL-15) |
 | [GQL-09](features/GQL-09-entity-key.md) ключ сутності | курсори й рядки зв'язку впорядковані за ключем; клієнт ключа не вибирає | `[AthenaKey]` на властивості, інакше `Id`; лямбда в `ToConnectionAsync` має перевагу | запис за ключем (SRC-18), поле «за ключем» (HC-13) |
 
 ### Hot Chocolate
@@ -367,7 +369,7 @@
 
 | Пункти | З GraphQL | На сервері |
 | --- | --- | --- |
-| GQL-15, FLT-20, MIX-01, MIX-08, SRC-13 | значення й поля в `order`: порядок `NULL`, без урахування регістру, вкладені поля, колонка пов'язаної таблиці | тип сортування обмежує поля; типовий порядок — GQL-16 |
+| GQL-15, FLT-20, MIX-01, MIX-08, SRC-13 | значення й поля в `order`: порядок `NULL`, без урахування регістру, вкладені поля, колонка пов'язаної таблиці | тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) |
 | FLT-04, FLT-05, FLT-08, FLT-09, FLT-11, FLT-13 – FLT-19, FLT-22, SRC-08 | нові оператори у `where` | конвенція фільтра; вимкнення — FLT-23; складність — SEC-05 |
 | FLT-07 | окремі оператори `neqOrNull` / `ninOrNull` | політика за замовчуванням для `neq` / `nin` |
 | FLT-10, SRC-24, SRC-14, SRC-27 | аргументи на полі сутності: фільтр і зріз масиву, ключ `map`, шлях JSON, параметр виразу, глибина ієрархії | сервер оголошує поле й межі аргументів |
@@ -394,7 +396,7 @@
 
 | Область | Пункти |
 | --- | --- |
-| Рівні серверного керування | SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
+| Рівні серверного керування | SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18 |
 | API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-15, COST-16, COST-19, COST-21 |
 | Безпека, орендарі | SEC-12, SEC-13, SEC-16, TEN-03 – TEN-06 |

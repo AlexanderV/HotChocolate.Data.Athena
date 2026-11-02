@@ -52,11 +52,11 @@ internal sealed class AthenaQueryFactory(
             runner,
             settings,
             interceptors.Aggregate(
-                AthenaQueryDefinition.Create(table, map) with
+                (AthenaQueryDefinition.Create(table, map) with
                 {
                     Columns = columns.Select(c => guard.Mask(c).SelectSql).ToArray(),
                     MaskedColumns = guard.Masked
-                },
+                }).WithServerOrder(settings.DefaultOrder, settings.ForcedOrder, typeof(T)),
                 (query, interceptor) => interceptor.Apply(typeof(T), query, services)),
             scope);
     }

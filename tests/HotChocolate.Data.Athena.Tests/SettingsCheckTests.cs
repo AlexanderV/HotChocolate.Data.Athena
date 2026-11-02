@@ -225,7 +225,7 @@ public partial class SettingsCheckTests
         var json = (await executor.ExecuteAsync("{ page(take: 500) { items { id } pageInfo { hasNextPage } } }")).ToJson();
 
         Assert.DoesNotContain("\"errors\"", json);
-        Assert.Equal("""SELECT "id" FROM "events" LIMIT 101""", _runner.Sql);
+        Assert.Equal("""SELECT "id" FROM "events" ORDER BY "id" ASC LIMIT 101""", _runner.Sql);
         Assert.Equal(100, Regex.Matches(json, "\"e-").Count);
         Assert.Contains("\"hasNextPage\": true", json);
     }

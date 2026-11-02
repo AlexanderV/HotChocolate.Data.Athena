@@ -227,7 +227,7 @@ public class EntityRegistrationTests
             "{ ordersPage(skip: 20, take: 2) { items { id } pageInfo { hasNextPage hasPreviousPage } totalCount } }");
 
         Assert.Equal(
-            ["""SELECT "id" FROM "sales"."orders" OFFSET 20 LIMIT 3""", "SELECT count(*) FROM \"sales\".\"orders\""],
+            ["""SELECT "id" FROM "sales"."orders" ORDER BY "id" ASC OFFSET 20 LIMIT 3""", "SELECT count(*) FROM \"sales\".\"orders\""],
             _runner.Statements.Order());
         Assert.Contains("\"hasNextPage\": true", json);
         Assert.Contains("\"hasPreviousPage\": true", json);
@@ -378,7 +378,7 @@ public class EntityRegistrationTests
             configure: o => o.Settings = s => s.MaxLimit = 7);
 
         Assert.Contains("""SELECT "id" FROM "sales"."orders" LIMIT 7""", _runner.Statements);
-        Assert.Contains("""SELECT "id" FROM "sales"."orders" LIMIT 8""", _runner.Statements);
+        Assert.Contains("""SELECT "id" FROM "sales"."orders" ORDER BY "id" ASC LIMIT 8""", _runner.Statements);
     }
 
     [Fact]

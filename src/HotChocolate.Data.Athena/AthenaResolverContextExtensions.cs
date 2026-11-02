@@ -81,6 +81,9 @@ public static class AthenaResolverContextExtensions
             MaskedColumns = guard.MaskAll(map).Masked
         };
 
+        // The server chose the columns of its order itself: they are not checked like those of `order`.
+        query = query.WithServerOrder(options.DefaultOrder, options.ForcedOrder, typeof(T));
+
         // The second stage of the interceptors: the last word of the server over what the client chose.
         return AthenaClientArguments.Apply(context, CreateExecutable<T>(context, query, options))
             .Revise(final => ApplyFinal(context, typeof(T), final));

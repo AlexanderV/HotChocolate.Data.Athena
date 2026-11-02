@@ -110,6 +110,20 @@ public sealed class AthenaOptions
     public AthenaArgumentPolicy Arguments { get; set; } = new();
 
     /// <summary>
+    /// The order of the rows when the client does not send <c>order</c>: properties of the entity separated by
+    /// commas, each with <c>ASC</c> (the default) or <c>DESC</c>, e.g. <c>"Created DESC, Id"</c>. Set it for an
+    /// entity or a field (<see cref="Entities"/>, <see cref="Fields"/>, <see cref="AthenaSettingsAttribute"/>);
+    /// a global value has to name properties every entity has. An empty text removes the order of the layer before.
+    /// </summary>
+    public string? DefaultOrder { get; set; }
+
+    /// <summary>
+    /// The order of the rows the client cannot change, in the form of <see cref="DefaultOrder"/>: it comes first,
+    /// and the <c>order</c> of the client only sorts the rows it leaves in a tie.
+    /// </summary>
+    public string? ForcedOrder { get; set; }
+
+    /// <summary>
     /// The size of the <c>where</c> argument a client may send: conditions, nesting, lists and patterns.
     /// <c>[AthenaFilterLimits]</c> replaces them for a field.
     /// </summary>

@@ -203,7 +203,7 @@ public class FinalQueryTests
         var json = (await executor.ExecuteAsync("{ eventsPage(skip: 4, take: 20) { items { id } pageInfo { hasNextPage } totalCount } }")).ToJson();
 
         Assert.DoesNotContain("\"errors\"", json);
-        Assert.Contains("""SELECT "id" FROM "events" WHERE "tenant" = 't1' OFFSET 4 LIMIT 3""", _runner.Statements);
+        Assert.Contains("""SELECT "id" FROM "events" WHERE "tenant" = 't1' ORDER BY "id" ASC OFFSET 4 LIMIT 3""", _runner.Statements);
         Assert.Contains("""SELECT count(*) FROM "events" WHERE "tenant" = 't1'""", _runner.Statements);
         Assert.Contains("\"hasNextPage\": true", json);
         Assert.Equal(1, calls);

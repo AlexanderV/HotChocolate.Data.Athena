@@ -7,7 +7,7 @@ public class GraphQLArgumentTests
     private readonly FakeRunner _runner = new();
 
     [Theory]
-    [InlineData("orders(distinct: true, take: 20, skip: 40) { customer day }", """SELECT DISTINCT "customer", "day" FROM "orders" OFFSET 40 LIMIT 20""")]
+    [InlineData("orders(distinct: true, take: 20, skip: 40) { customer day }", """SELECT DISTINCT "customer", "day" FROM "orders" ORDER BY "customer" ASC, "day" ASC OFFSET 40 LIMIT 20""")]
     [InlineData("orders(distinct: false) { customer }", """SELECT "customer" FROM "orders" LIMIT 100""")]
     [InlineData("orders { customer }", """SELECT "customer" FROM "orders" LIMIT 100""")]
     [InlineData("history(asOf: \"2024-01-15T12:30:00+02:00\") { id }", """SELECT "id" FROM "orders" FOR TIMESTAMP AS OF TIMESTAMP '2024-01-15 10:30:00.000 UTC' LIMIT 100""")]

@@ -54,7 +54,7 @@ public class OffsetPagingTests
 
         var json = await ExecuteAsync("{ events(take: 10) { items { id kind } pageInfo { hasNextPage hasPreviousPage } } }");
 
-        Assert.Equal(["""SELECT "id", "kind" FROM "events" LIMIT 11"""], _runner.Statements);
+        Assert.Equal(["""SELECT "id", "kind" FROM "events" ORDER BY "id" ASC LIMIT 11"""], _runner.Statements);
         Assert.Contains("\"hasNextPage\": false", json);
         Assert.Contains("\"hasPreviousPage\": false", json);
     }
@@ -73,7 +73,7 @@ public class OffsetPagingTests
     {
         await ExecuteAsync("{ events(take: 300) { items { id } } }", o => o.MaxLimit = 200);
 
-        Assert.Equal("""SELECT "id" FROM "events" LIMIT 201""", _runner.Sql);
+        Assert.Equal("""SELECT "id" FROM "events" ORDER BY "id" ASC LIMIT 201""", _runner.Sql);
     }
 
     private async Task<string> ExecuteAsync(string query, Action<AthenaOptions>? configure = null)

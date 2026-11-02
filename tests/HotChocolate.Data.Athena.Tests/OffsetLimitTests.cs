@@ -30,12 +30,12 @@ public class OffsetLimitTests
     }
 
     [Theory]
-    [InlineData("{ events(skip: 10000) { id } }", """SELECT "id" FROM "events" OFFSET 10000 LIMIT 100""")]
-    [InlineData("{ pages(skip: 10000, take: 5) { items { id } } }", """SELECT "id" FROM "events" OFFSET 10000 LIMIT 6""")]
+    [InlineData("{ events(skip: 10000) { id } }", """SELECT "id" FROM "events" ORDER BY "id" ASC OFFSET 10000 LIMIT 100""")]
+    [InlineData("{ pages(skip: 10000, take: 5) { items { id } } }", """SELECT "id" FROM "events" ORDER BY "id" ASC OFFSET 10000 LIMIT 6""")]
     [InlineData("{ eventsAggregate(groupBy: [KIND], skip: 10000) { count } }", """SELECT "kind" AS "k_kind", count(*) AS "count" FROM "events" GROUP BY "kind" OFFSET 10000 LIMIT 100""")]
     // The field replaces the limit of the gateway, in both directions.
-    [InlineData("{ deep(skip: 5000000) { id } }", """SELECT "id" FROM "events" OFFSET 5000000 LIMIT 100""")]
-    [InlineData("{ shallow(skip: 500) { id } }", """SELECT "id" FROM "events" OFFSET 500 LIMIT 100""")]
+    [InlineData("{ deep(skip: 5000000) { id } }", """SELECT "id" FROM "events" ORDER BY "id" ASC OFFSET 5000000 LIMIT 100""")]
+    [InlineData("{ shallow(skip: 500) { id } }", """SELECT "id" FROM "events" ORDER BY "id" ASC OFFSET 500 LIMIT 100""")]
     [InlineData("{ shallowAggregate(groupBy: [KIND], skip: 500) { count } }", """SELECT "kind" AS "k_kind", count(*) AS "count" FROM "events" GROUP BY "kind" OFFSET 500 LIMIT 100""")]
     public async Task An_offset_within_the_limit_runs(string query, string expected)
     {

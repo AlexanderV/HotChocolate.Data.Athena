@@ -27,6 +27,12 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.Arguments"/>
     public AthenaArgumentPolicy Arguments { get; set; } = new();
 
+    /// <inheritdoc cref="AthenaOptions.DefaultOrder"/>
+    public string? DefaultOrder { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.ForcedOrder"/>
+    public string? ForcedOrder { get; set; }
+
     /// <inheritdoc cref="AthenaOptions.StoredResultMaxRows"/>
     public int? StoredResultMaxRows { get; set; }
 
@@ -114,6 +120,8 @@ public sealed class AthenaSettings
         options.MaxLimit = MaxLimit ?? options.MaxLimit;
         options.MaxOffset = Limit(MaxOffset, options.MaxOffset);
         options.Arguments.Merge(Arguments);
+        options.DefaultOrder = DefaultOrder ?? options.DefaultOrder;
+        options.ForcedOrder = ForcedOrder ?? options.ForcedOrder;
         options.StoredResultMaxRows = StoredResultMaxRows ?? options.StoredResultMaxRows;
         options.RequirePartitionFilter = RequirePartitionFilter ?? options.RequirePartitionFilter;
         options.RequireAllPartitionFilters = RequireAllPartitionFilters ?? options.RequireAllPartitionFilters;
@@ -339,6 +347,20 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.Arguments.MaxAsOfAge?.TotalDays ?? default;
         set => Settings.Arguments.MaxAsOfAge = value < 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromDays(value);
+    }
+
+    /// <inheritdoc cref="AthenaSettings.DefaultOrder"/>
+    public string? DefaultOrder
+    {
+        get => Settings.DefaultOrder;
+        set => Settings.DefaultOrder = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.ForcedOrder"/>
+    public string? ForcedOrder
+    {
+        get => Settings.ForcedOrder;
+        set => Settings.ForcedOrder = value;
     }
 
     /// <inheritdoc cref="AthenaSettings.StoredResultMaxRows"/>
