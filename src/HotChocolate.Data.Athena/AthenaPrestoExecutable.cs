@@ -187,6 +187,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// <summary>Marks the query as one whose client arguments have been read and checked.</summary>
     internal AthenaPrestoExecutable<T> ClientArgumentsRead() => With(_query with { ClientArgumentsRead = true });
 
+    /// <summary>Replaces the query with what <paramref name="revise"/> makes of it.</summary>
+    internal AthenaPrestoExecutable<T> Revise(Func<AthenaQueryDefinition, AthenaQueryDefinition> revise) => With(revise(_query));
+
     /// <summary>The rows are grouped by the values of the <c>WhereIn</c> list, see <see cref="AthenaQueryDefinition.IsGroupedByInList"/>.</summary>
     internal AthenaPrestoExecutable<T> GroupedByInList() => With(_query with { IsGroupedByInList = true });
 
@@ -419,9 +422,12 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     {
         var selection = context.GetSelectedField();
 
+        // The arguments are in the query already when they were read with the others, and the interceptors saw them.
+        var read = _query.ClientArgumentsRead;
+
         return ToCollectionSegmentAsync(
-            context.ArgumentValue<int?>("skip"),
-            context.ArgumentValue<int?>("take"),
+            read ? null : context.ArgumentValue<int?>("skip"),
+            read ? null : context.ArgumentValue<int?>("take"),
             includeItems: selection.IsSelected("items") || selection.IsSelected("pageInfo"),
             includeTotalCount: selection.IsSelected("totalCount"),
             cancellationToken);

@@ -92,7 +92,8 @@ builder.Services
 - [BUG-22](BUG-22-time-travel-with-sampling.md) — Time travel разом із вибіркою
 - [SRC-03](SRC-03-rows-per-parent.md) — Не більше N дочірніх рядків на кожного батька
 - [AGG-21](AGG-21-aggregation-settings.md) — Налаштування агрегації з GraphQL
-- SRC-28, PERF-09, GQL-26, TEN-04, HC-17, ARCH-07 — відкриті пункти [чекліста](../checklist.md)
+- [HC-17](HC-17-final-query-stage.md) — рішення за користувачем над тим, що клієнт вибрав
+- SRC-28, PERF-09, GQL-26, TEN-04, ARCH-07 — відкриті пункти [чекліста](../checklist.md)
 
 ---
 

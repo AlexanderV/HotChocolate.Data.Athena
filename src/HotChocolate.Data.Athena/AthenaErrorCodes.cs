@@ -17,6 +17,7 @@ public static class AthenaErrorCodes
     public const string QueryCancelled = "ATHENA_QUERY_CANCELLED";
     public const string QueryFailed = "ATHENA_QUERY_FAILED";
     public const string QueryLimitExceeded = "ATHENA_QUERY_LIMIT_EXCEEDED";
+    public const string QueryRefused = "ATHENA_QUERY_REFUSED";
     public const string QueryTooLarge = "ATHENA_QUERY_TOO_LARGE";
     public const string QueryTimeout = "ATHENA_QUERY_TIMEOUT";
     public const string QuotaExceeded = "ATHENA_QUOTA_EXCEEDED";

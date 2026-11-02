@@ -67,7 +67,9 @@ public static class AthenaResolverContextExtensions
             MaskedColumns = guard.MaskAll(map).Masked
         };
 
-        return AthenaClientArguments.Apply(context, CreateExecutable<T>(context, query, options));
+        // The second stage of the interceptors: the last word of the server over what the client chose.
+        return AthenaClientArguments.Apply(context, CreateExecutable<T>(context, query, options))
+            .Revise(final => ApplyFinal(context, typeof(T), final));
     }
 
     /// <summary>
@@ -84,7 +86,7 @@ public static class AthenaResolverContextExtensions
 
         return new AthenaAggregationQuery<T>(
             AthenaAggregationQuery<T>.Shape(context, query, guard, options),
-            definition => CreateExecutable<AthenaAggregateRow>(context, definition, options));
+            definition => CreateExecutable<AthenaAggregateRow>(context, ApplyFinal(context, typeof(T), definition), options));
     }
 
     /// <summary>
@@ -128,7 +130,7 @@ public static class AthenaResolverContextExtensions
             OrderBy = orderBy
         };
 
-        return CreateExecutable<TResult>(context, query, options);
+        return CreateExecutable<TResult>(context, ApplyFinal(context, typeof(TSource), query), options);
     }
 
     // Row filters and other interceptors come first, the client cannot get in front of them.
@@ -140,6 +142,21 @@ public static class AthenaResolverContextExtensions
         => context.Services.GetServices<IAthenaQueryInterceptor>().Aggregate(
             AthenaQueryDefinition.Create(table, map),
             (query, interceptor) => interceptor.Apply(entityType, query, context.Services));
+
+    // Each interceptor sees what the one before it made of the query.
+    private static AthenaQueryDefinition ApplyFinal(IResolverContext context, Type entityType, AthenaQueryDefinition query)
+    {
+        var interceptors = context.Services.GetServices<IAthenaQueryInterceptor>().ToArray();
+
+        if (interceptors.Length == 0)
+        {
+            return query;
+        }
+
+        var principal = context.RequestServices.GetService<AthenaRequestScope>()?.Principal;
+
+        return interceptors.Aggregate(query, (current, interceptor) => interceptor.ApplyFinal(new AthenaFinalQuery(entityType, current, context, principal)));
+    }
 
     // The global options with the settings of the entity and of the field on top.
     private static AthenaOptions GetOptions(IResolverContext context, Type entityType)

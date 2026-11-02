@@ -6,15 +6,28 @@ using HotChocolate.Data.Athena.Sql;
 namespace HotChocolate.Data.Athena;
 
 /// <summary>
-/// Changes every query against an entity before the client's arguments are applied.
-/// Registered interceptors run for field queries, aggregations, counts and factory queries alike.
+/// Changes every query against an entity in two stages: <see cref="Apply"/> before the client's arguments are
+/// applied, <see cref="ApplyFinal"/> after them. Registered interceptors run for field queries, aggregations,
+/// counts and factory queries alike; the second stage for the queries of a field only.
 /// </summary>
 public interface IAthenaQueryInterceptor
 {
+    /// <summary>
+    /// The first stage: the query before the client's arguments are applied. What it adds (a row filter) is
+    /// there when the client's filter is translated, so the client cannot get in front of it.
+    /// </summary>
     /// <param name="entityType">The entity whose table is read.</param>
     /// <param name="query">The query so far.</param>
     /// <param name="services">The services of the current request.</param>
     AthenaQueryDefinition Apply(Type entityType, AthenaQueryDefinition query, IServiceProvider services);
+
+    /// <summary>
+    /// The second stage: the query after the arguments of the client are applied, the last word of the server
+    /// before the resolver gets it. Returns the query to run: the same one, a changed one, or throws
+    /// (<see cref="AthenaFinalQuery.Refuse"/>) to refuse it. Does nothing by default.
+    /// </summary>
+    /// <param name="final">The query with the entity, the field being resolved and the user.</param>
+    AthenaQueryDefinition ApplyFinal(AthenaFinalQuery final) => final.Query;
 }
 
 /// <summary>

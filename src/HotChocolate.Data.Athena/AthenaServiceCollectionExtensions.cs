@@ -1,5 +1,6 @@
 using Amazon.Athena;
 using HotChocolate.Data.Athena;
+using HotChocolate.Data.Athena.Sql;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -138,6 +139,22 @@ public static class AthenaServiceCollectionExtensions
         this IServiceCollection services,
         Action<AthenaRowFilter<T>, IServiceProvider> configure)
         => services.AddSingleton<IAthenaQueryInterceptor>(new AthenaRowFilterInterceptor<T>(configure));
+
+    /// <summary>
+    /// Gives the server the last word over a query: <paramref name="review"/> runs after the arguments of the
+    /// client are applied, for the queries of fields, pages, aggregations, relations and counts. It returns the
+    /// query to run (changed or not) or throws <see cref="AthenaFinalQuery.Refuse"/> to refuse it. It sees the entity,
+    /// the field, the user and the query as it will be sent, and is called for every entity: check
+    /// <see cref="AthenaFinalQuery.EntityType"/>.
+    /// </summary>
+    public static IServiceCollection AddAthenaFinalQuery(
+        this IServiceCollection services,
+        Func<AthenaFinalQuery, AthenaQueryDefinition> review)
+    {
+        ArgumentNullException.ThrowIfNull(review);
+
+        return services.AddSingleton<IAthenaQueryInterceptor>(new AthenaFinalQueryInterceptor(review));
+    }
 
     /// <summary>
     /// Masks a column of <typeparamref name="T"/>: the engine computes the masked value, and everything the

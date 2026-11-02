@@ -25,7 +25,7 @@
 Головні висновки:
 
 - **Серверне керування майже все глобальне.** З 22 властивостей `AthenaOptions` на рівні окремого запиту можна змінити лише дві: workgroup (`.WithWorkGroup()`) і перевірку партицій (`.AllowFullScan()`). Ліміти, таймаут, кеш, повтори, бюджет — однакові для всіх полів і всіх користувачів. Рівні сутності й поля вже є — [API-20](features/API-20-settings-layers.md); рівень користувача — TEN-04.
-- **Сервер не має останнього слова.** `IAthenaQueryInterceptor` працює *до* аргументів клієнта, тому не може ні перевірити, ні змінити те, що клієнт вибрав. Потрібен другий етап — після аргументів (HC-17).
+- **Сервер не мав останнього слова.** `IAthenaQueryInterceptor` працював *до* аргументів клієнта, тому не міг ні перевірити, ні змінити те, що клієнт вибрав. Другий етап, після аргументів, тепер є: [HC-17](features/HC-17-final-query-stage.md) зроблено.
 - **Ручки клієнта не мали меж і типових значень** — [SRC-26](features/SRC-26-client-argument-policy.md) зроблено. `[UseAthenaArguments]` лише вмикав аргумент; тепер сервер задає дозвіл, типове значення й межі в `AthenaArgumentPolicy`, на користувача — TEN-04.
 - **Запитових ручок у клієнта не було.** Клієнт не міг сказати «не чекаю довше 10 секунд», «не витрачай на мене понад 1 ГБ» чи «покажи статистику» — усе це безпечно, бо лише звужує серверні межі. Перші три тепер є в директиві [GQL-25](features/GQL-25-request-directive.md), статистика — OBS-12.
 - **Знайдено два дефекти** в чинному коді: BUG-22 і BUG-23 — обидва вже виправлено.
@@ -34,7 +34,7 @@
 
 | Пункт | Суть | Правило |
 | --- | --- | --- |
-| HC-17 | етап перехоплювача після аргументів клієнта: сервер бачить і змінює остаточний запит | 2 |
+| HC-17 (зроблено) | етап перехоплювача після аргументів клієнта: сервер бачить і змінює остаточний запит | 2 |
 | API-20 (розширено; зроблено для сутності й поля) | кожне налаштування `AthenaOptions` — на сутність, поле й запит | 2 |
 | SRC-26 (розширено, тепер високий; зроблено) | типове значення, межі й дозвіл для кожного аргументу клієнта | 2 |
 | AGG-21 (зроблено) | налаштування `[UseAthenaAggregation]`: функції, ключі, режими, межі | 2 |
@@ -72,11 +72,11 @@
 - Шар можна задати п'ятьма способами, і всі вони пишуть в один тип: `AthenaOptions` (глобально), атрибут або `AddAthenaEntity<T>` (сутність), атрибут чи метод у резолвері (поле), секція конфігурації (сутність і поле), функція від користувача (запит).
 - Порядок злиття фіксований: глобально → сутність → поле → користувач. Вужчий шар має перевагу і може як звузити, так і розширити значення: поле експорту може мати `MaxLimit` більший за глобальний.
 - Шар користувача — функція, що отримує вже злите значення і сама вирішує, підняти його чи взяти менше з двох. Так не потрібне окреме правило «хто головніший — поле чи роль».
-- Налаштування — це числа й прапорці. Зміну самого запиту (предикати, колонки, відмова) робить перехоплювач з етапом після аргументів клієнта (HC-17). Разом ці два механізми й дають «будь-що».
+- Налаштування — це числа й прапорці. Зміну самого запиту (предикати, колонки, відмова) робить перехоплювач з етапом після аргументів клієнта ([HC-17](features/HC-17-final-query-stage.md), зроблено). Разом ці два механізми й дають «будь-що».
 
 Чому не Б: воно формально дає все, але кожне типове бажання («цьому полю таймаут 10 хвилин») перетворює на код. Чому не В окремо: іменований набір — це просто готовий шар; його можна додати пізніше поверх Г без зміни моделі.
 
-Пункти чекліста: [API-20](features/API-20-settings-layers.md) (модель і рівні сутності та поля — зроблено), TEN-04 (шар користувача), HC-17.
+Пункти чекліста: [API-20](features/API-20-settings-layers.md) (модель і рівні сутності та поля — зроблено), TEN-04 (шар користувача), [HC-17](features/HC-17-final-query-stage.md) (зроблено).
 
 ### 2. Як клієнт передає запитові налаштування
 
@@ -180,7 +180,7 @@
 
 | Точка | Що дає | Обмеження |
 | --- | --- | --- |
-| `IAthenaQueryInterceptor` | змінює запит до сутності: предикати, workgroup, ліміт, колонки | працює до аргументів клієнта (HC-17) |
+| `IAthenaQueryInterceptor` | змінює запит до сутності: предикати, workgroup, ліміт, колонки; `Apply` — до аргументів клієнта, `ApplyFinal` ([HC-17](features/HC-17-final-query-stage.md)) — після них, з полем і користувачем, і може відхилити | `ApplyFinal` не діє на запити `IAthenaQueryFactory`; запит — текст SQL ([ARCH-01](checklist.md)) |
 | `IAthenaColumnAuthorizer` | дозвіл на колонку окремо для читання, фільтра, сортування, групування, агрегата | лише «так / ні»; показати поле без справжнього значення — `IAthenaColumnMasker` (SEC-10) |
 | Власний `PrestoFilterVisitor` у контейнері | власна трансляція операторів фільтра в SQL | — |
 | Конвенція фільтрації Hot Chocolate | власні оператори ([FLT-06](features/FLT-06-custom-filter-operators.md)) | — |
@@ -269,10 +269,10 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [AGG-01](features/AGG-01-aggregations.md) агрегат у C# | вибір полів результату, `where`, `order` | ключі й функції фіксує код; варіант, яким керує клієнт, — AGG-02 | |
-| [AGG-02](features/AGG-02-client-shaped-aggregations.md) агрегація з GraphQL | `groupBy`, функції, `having`, `order`, `grouping`, `skip`, `take`, `where` | `.Where()`, `.AllowFullScan()`, `.WithWorkGroup()`; доступ до колонок — `IAthenaColumnAuthorizer`; дозволене клієнтові — [AGG-21](features/AGG-21-aggregation-settings.md) | рішення на користувача щодо функцій і режимів (HC-17) |
+| [AGG-02](features/AGG-02-client-shaped-aggregations.md) агрегація з GraphQL | `groupBy`, функції, `having`, `order`, `grouping`, `skip`, `take`, `where` | `.Where()`, `.AllowFullScan()`, `.WithWorkGroup()`; доступ до колонок — `IAthenaColumnAuthorizer`; дозволене клієнтові — [AGG-21](features/AGG-21-aggregation-settings.md) | рішення на користувача щодо функцій і режимів — [HC-17](features/HC-17-final-query-stage.md), над текстом SQL |
 | [AGG-03](features/AGG-03-percentiles-time-buckets-null-order.md) перцентилі, час, порядок `NULL` | `approxPercentile(percentile:)`, `APPROX_PERCENTILE` у `having` / `order`, `timeBuckets` (`unit`, `timeZone`), `nulls` в `order` | доступ до колонок — `IAthenaColumnAuthorizer` (`Group` для кошика, `Aggregate` для перцентиля); одиниці й часові пояси — `TimeUnits`, `TimeZones`, `DefaultTimeZone` ([AGG-21](features/AGG-21-aggregation-settings.md)) | межі для самого перцентиля |
 | [AGG-04](features/AGG-04-having-approximate-rollup.md) `HAVING`, наближені, `ROLLUP` у C# | значення умови — якщо резолвер передасть аргумент | усе фіксує код | |
-| [AGG-21](features/AGG-21-aggregation-settings.md) дозволене в агрегації | бачить дозволене у схемі: звужені enum колонок, функцій, режимів, одиниць часу | `[UseAthenaAggregation<T>(Functions, GroupByFields, AggregateFields, Groupings, MaxGroupKeys, DefaultGroupBy, TimeUnits, TimeZones, DefaultTimeZone)]`, `descriptor.UseAthenaAggregation<T>(...)`; ліміти груп — `[AthenaSettings]` на полі | на користувача (HC-17); типові значення на сутність |
+| [AGG-21](features/AGG-21-aggregation-settings.md) дозволене в агрегації | бачить дозволене у схемі: звужені enum колонок, функцій, режимів, одиниць часу | `[UseAthenaAggregation<T>(Functions, GroupByFields, AggregateFields, Groupings, MaxGroupKeys, DefaultGroupBy, TimeUnits, TimeZones, DefaultTimeZone)]`, `descriptor.UseAthenaAggregation<T>(...)`; ліміти груп — `[AthenaSettings]` на полі | на користувача — [HC-17](features/HC-17-final-query-stage.md), над текстом SQL; типові значення на сутність |
 
 ### SQL: джерела, зв'язки, формати таблиць
 
@@ -313,6 +313,7 @@
 
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
+| [HC-17](features/HC-17-final-query-stage.md) останнє слово сервера | не потрібно: рішення сервера | `AddAthenaFinalQuery(final => …)` або `ApplyFinal` в `IAthenaQueryInterceptor`: сутність, поле, користувач, запит після аргументів клієнта; змінити або відхилити | не діє на запити `IAthenaQueryFactory`; розмір курсорної сторінки (`first`) етап не бачить; запит — текст SQL |
 | [HC-02](features/HC-02-schema-without-code.md) схема без коду | генеровані поля сутності: список, сторінка, курсорна пагінація, агрегат, запис за ключем; їхні аргументи | `AddAthenaEntity<T>(name, table, o => …)`: `Fields`, `Arguments`, `Filtering`, `Sorting`, `TotalCount`, `BackwardPaging`, `Settings`, `Aggregation`; решта — рівні налаштувань, авторизація колонок, фільтри рядків | імена полів фіксовані; зв'язки, мутації й `node(id:)` не генеруються; поле за ключем не задає партиції |
 | [HC-01](features/HC-01-settings-consistency-check.md) узгодження налаштувань Hot Chocolate і шлюзу | не потрібно: стосується конфігурації сервера | `AddAthenaSettingsCheck()` на побудовнику схеми; `SettingsCheck.Mode`: `Off` / `Warn` / `Fail` | `DefaultPageSize` рівно 10 не відрізнити від типового; поля сторінок не з Athena; рівні налаштувань не накладаються |
 
@@ -390,7 +391,7 @@
 
 | Область | Пункти |
 | --- | --- |
-| Рівні серверного керування | HC-17, SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
+| Рівні серверного керування | SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
 | API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-13, COST-15, COST-16, COST-19, COST-21 |
 | Безпека, орендарі | SEC-12, SEC-13, SEC-16, TEN-03 – TEN-06 |

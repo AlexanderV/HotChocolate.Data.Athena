@@ -156,6 +156,7 @@
 | --- | --- | --- |
 | [HC-01](HC-01-settings-consistency-check.md) | Узгодження налаштувань Hot Chocolate і шлюзу | сервер |
 | [HC-02](HC-02-schema-without-code.md) | Схема без коду: `AddAthenaEntity<T>` | клієнт у межах сервера |
+| [HC-17](HC-17-final-query-stage.md) | Останнє слово сервера: другий етап перехоплювача | сервер |
 
 ### Стійкість, кеш і продуктивність
 
