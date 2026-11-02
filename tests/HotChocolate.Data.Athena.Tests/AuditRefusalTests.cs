@@ -234,6 +234,82 @@ public class AuditRefusalTests
         Assert.Null(entry.Operation);
     }
 
+    [Fact]
+    public async Task Distinct_rows_sorted_by_a_field_that_is_not_selected_are_recorded_as_refused()
+    {
+        var executor = await CreateAsync();
+
+        var json = await RunAsync(executor, "{ distinctEvents(order: [{ kind: ASC }]) { id } }");
+
+        Assert.Contains(AthenaErrorCodes.InvalidDistinct, json);
+        Assert.Empty(_runner.Statements);
+
+        var entry = _recorder.Single();
+
+        Assert.Equal(AthenaErrorCodes.InvalidDistinct, entry.ErrorCode);
+        Assert.Equal("Query.distinctEvents", entry.Field);
+    }
+
+    [Fact]
+    public async Task A_statement_longer_than_Athena_accepts_is_recorded_as_refused()
+    {
+        var executor = await CreateAsync(configureOptions: o => o.MaxQueryLength = 20);
+
+        var json = await RunAsync(executor, "{ events { id } }");
+
+        Assert.Contains(AthenaErrorCodes.QueryTooLarge, json);
+        Assert.Empty(_runner.Statements);
+        Assert.Equal(AthenaErrorCodes.QueryTooLarge, _recorder.Single().ErrorCode);
+    }
+
+    [Fact]
+    public async Task A_statement_that_reads_another_table_is_recorded_as_refused()
+    {
+        var executor = await CreateAsync();
+
+        var json = await RunAsync(executor, "{ items { id foreign } }");
+
+        Assert.Contains(AthenaErrorCodes.InvalidSql, json);
+        Assert.Empty(_runner.Statements);
+
+        var entry = _recorder.Single();
+
+        Assert.Equal(AthenaErrorCodes.InvalidSql, entry.ErrorCode);
+
+        // Without IncludeErrorDetails the entry has the text the client got, not the parts of the statement.
+        Assert.Equal("The generated SQL was refused before it reached Athena.", entry.Message);
+        Assert.Equal("\"items\"", entry.Table);
+    }
+
+    [Fact]
+    public async Task A_query_that_comes_after_the_time_of_the_operation_is_recorded_as_refused()
+    {
+        // Every look at the clock is ten seconds later: the five seconds of the operation are gone before the statement.
+        var executor = await CreateAsync(s => s.AddSingleton<TimeProvider>(new SteppingClock()));
+
+        var json = await RunAsync(executor, "query @athena(timeout: 5) { events { id } }");
+
+        Assert.Contains(AthenaErrorCodes.QueryTimeout, json);
+        Assert.Empty(_runner.Statements);
+        Assert.Equal(AthenaErrorCodes.QueryTimeout, _recorder.Single().ErrorCode);
+    }
+
+    [Fact]
+    public async Task A_limit_of_the_directive_that_cannot_be_a_limit_is_recorded_as_refused()
+    {
+        var executor = await CreateAsync();
+
+        var json = await RunAsync(executor, "query @athena(maxQueries: 0) { events { id } }");
+
+        Assert.Contains(AthenaErrorCodes.ArgumentOutOfRange, json);
+        Assert.Empty(_runner.Statements);
+
+        var entry = _recorder.Single();
+
+        Assert.Equal(AthenaErrorCodes.ArgumentOutOfRange, entry.ErrorCode);
+        Assert.Equal("Query.events", entry.Field);
+    }
+
     // ---- relations
 
     [Fact]
@@ -360,6 +436,17 @@ public class AuditRefusalTests
     }
 
     [Fact]
+    public async Task Off_in_the_attribute_of_the_resolver_writes_no_entry_for_its_refusals()
+    {
+        var executor = await CreateAsync(s => s.AddSingleton<IAthenaColumnAuthorizer>(new Forbid(nameof(Event.Kind))));
+
+        var json = await RunAsync(executor, "{ hiddenEvents { kind } events { kind } }");
+
+        Assert.Equal(2, JsonDocument.Parse(json).RootElement.GetProperty("errors").GetArrayLength());
+        Assert.Equal("Query.events", _recorder.Single().Field);
+    }
+
+    [Fact]
     public async Task Without_a_sink_a_refusal_is_only_the_error_of_the_client()
     {
         var services = new ServiceCollection()
@@ -458,6 +545,7 @@ public class AuditRefusalTests
             .AddQueryType<Query>()
             .AddFiltering()
             .AddSorting()
+            .AddAthenaDirective()
             .ModifyCostOptions(o => o.EnforceCostLimits = false));
 
     private static async Task<string> RunAsync(IRequestExecutor executor, string query, ClaimsPrincipal? user = null)
@@ -505,6 +593,13 @@ public class AuditRefusalTests
             string? principal = null,
             CancellationToken cancellationToken = default)
             => Task.FromResult(new AthenaResultPage(Result(["id"], [["e-1"], ["e-2"]]), null));
+    }
+
+    private sealed class SteppingClock : TimeProvider
+    {
+        private long _calls;
+
+        public override DateTimeOffset GetUtcNow() => s_now.AddSeconds(10 * Interlocked.Increment(ref _calls));
     }
 
     private sealed class Clock : TimeProvider
@@ -579,6 +674,14 @@ public class AuditRefusalTests
         public string? Kind { get; set; }
     }
 
+    public class Item
+    {
+        public string Id { get; set; } = string.Empty;
+
+        [AthenaExpression("(SELECT max(\"name\") FROM \"other_db\".\"species\")")]
+        public string? Foreign { get; set; }
+    }
+
     public class Logged
     {
         public string Id { get; set; } = string.Empty;
@@ -637,6 +740,14 @@ public class AuditRefusalTests
         public IExecutable<Event> GetSampled(IResolverContext context) => context.AthenaQuery<Event>("events");
 
         public IExecutable<Logged> GetLogs(IResolverContext context) => context.AthenaQuery<Logged>("logs");
+
+        [UseSorting]
+        public IExecutable<Event> GetDistinctEvents(IResolverContext context) => context.AthenaQuery<Event>("events").Distinct();
+
+        [AthenaSettings(AuditDetail = AthenaAuditDetail.Off)]
+        public IExecutable<Event> GetHiddenEvents(IResolverContext context) => context.AthenaQuery<Event>("events");
+
+        public IExecutable<Item> GetItems(IResolverContext context) => context.AthenaQuery<Item>("items");
 
         public IExecutable<Logged> GetQuietLogs(IResolverContext context)
             => context.AthenaQuery<Logged>("logs").WithSettings(s => s.AuditDetail = AthenaAuditDetail.Off);
