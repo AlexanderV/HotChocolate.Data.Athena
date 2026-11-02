@@ -46,7 +46,8 @@ public sealed partial class AthenaTableChecker(
     {
         var findings = new List<string>();
 
-        foreach (var registration in registrations)
+        // An entity added with AddAthenaEntity and registered again with AddAthenaTableCheck is read once.
+        foreach (var registration in registrations.Distinct())
         {
             var table = registration.Table;
             var entity = registration.EntityType.Name;

@@ -95,6 +95,52 @@ public static class AthenaRequestExecutorBuilderExtensions
         => builder.ConfigureOnRequestExecutorCreated(executor => AthenaSettingsCheckRunner.Run(executor.Schema));
 
     /// <summary>
+    /// Puts the fields of <typeparamref name="T"/> on the query type without a resolver: <c>orders</c>,
+    /// <c>ordersPage</c>, <c>ordersConnection</c>, <c>ordersAggregate</c> and, with
+    /// <see cref="AthenaEntityOptions.SingularName"/>, the field by key. The fields go to the type named
+    /// <c>Query</c> (<c>AddQueryType(d =&gt; d.Name(OperationTypeNames.Query))</c>), beside the fields you wrote.
+    /// The rules of the library work on them as on any other field: column authorization, masks, row filters,
+    /// the partition check and every limit.
+    /// </summary>
+    /// <param name="builder">The schema builder.</param>
+    /// <param name="name">The name of the list field; the others are <c>{name}Page</c>, <c>{name}Connection</c>, <c>{name}Aggregate</c>.</param>
+    /// <param name="table">The table; without it the <see cref="AthenaTableAttribute"/> of <typeparamref name="T"/> names it.</param>
+    /// <param name="configure">Chooses the fields and their arguments.</param>
+    public static IRequestExecutorBuilder AddAthenaEntity<T>(
+        this IRequestExecutorBuilder builder,
+        string name,
+        AthenaTable? table = null,
+        Action<AthenaEntityOptions>? configure = null)
+        where T : class, new()
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        var options = new AthenaEntityOptions();
+        configure?.Invoke(options);
+
+        var registration = AthenaEntityRegistration.Create(typeof(T), name, table, options);
+
+        // The startup check of the tables reads the same pair; a table read with asOf has to be an Iceberg table.
+        builder.Services.AddSingleton(new AthenaTableRegistration(
+            typeof(T),
+            registration.Table,
+            options.Arguments.HasFlag(AthenaArguments.AsOf) || options.Arguments.HasFlag(AthenaArguments.AsOfVersion)));
+
+        if (options.Settings is { } settings)
+        {
+            builder.Services.ConfigureAthenaEntity<T>(settings);
+        }
+
+        return builder
+            .AddTypeExtension(new ObjectTypeExtension(descriptor =>
+            {
+                descriptor.Name(OperationTypeNames.Query);
+                AthenaEntityFieldBuilder.Configure<T>(descriptor, registration);
+            }))
+            .ConfigureOnRequestExecutorCreated(executor => AthenaEntityFieldBuilder.Verify(executor.Schema, registration));
+    }
+
+    /// <summary>
     /// Writes the statistics of the Athena queries of a request into the <c>extensions</c> of its response
     /// when <see cref="AthenaOptions.IncludeStatisticsInExtensions"/> is set.
     /// </summary>

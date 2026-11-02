@@ -49,33 +49,39 @@ public sealed class UseAthenaArgumentsAttribute(
         IDescriptorContext context,
         IObjectFieldDescriptor descriptor,
         MemberInfo? member)
+        => AthenaArgumentFields.Add(descriptor, Arguments);
+}
+
+internal static class AthenaArgumentFields
+{
+    public static void Add(IObjectFieldDescriptor descriptor, AthenaArguments arguments)
     {
-        if (Arguments.HasFlag(AthenaArguments.Skip))
+        if (arguments.HasFlag(AthenaArguments.Skip))
         {
             descriptor.Argument("skip", a => a.Type<IntType>().Description("The number of rows to skip."));
         }
 
-        if (Arguments.HasFlag(AthenaArguments.Take))
+        if (arguments.HasFlag(AthenaArguments.Take))
         {
             descriptor.Argument("take", a => a.Type<IntType>().Description("The number of rows to return."));
         }
 
-        if (Arguments.HasFlag(AthenaArguments.Distinct))
+        if (arguments.HasFlag(AthenaArguments.Distinct))
         {
             descriptor.Argument("distinct", a => a.Type<BooleanType>().Description("Removes duplicate rows."));
         }
 
-        if (Arguments.HasFlag(AthenaArguments.AsOf))
+        if (arguments.HasFlag(AthenaArguments.AsOf))
         {
             descriptor.Argument("asOf", a => a.Type<DateTimeType>().Description("Reads the table as it was at this time."));
         }
 
-        if (Arguments.HasFlag(AthenaArguments.AsOfVersion))
+        if (arguments.HasFlag(AthenaArguments.AsOfVersion))
         {
             descriptor.Argument("asOfVersion", a => a.Type<LongType>().Description("Reads this snapshot of the table."));
         }
 
-        if (Arguments.HasFlag(AthenaArguments.Sample))
+        if (arguments.HasFlag(AthenaArguments.Sample))
         {
             descriptor.Argument("sample", a => a.Type<FloatType>().Description("Reads about this percentage of the rows."));
         }

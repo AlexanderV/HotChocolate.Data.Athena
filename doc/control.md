@@ -203,7 +203,7 @@
 | [API-04](features/API-04-stored-result-paging.md) сторінки зі збереженого результату | `first`, `after`, вибір `totalCount` | вмикає метод у резолвері; `StoredResultMaxRows` — глобально, на сутність і поле; `StoredResultLifetime`, `CursorSigningKey` — глобально | межі на користувача (TEN-04); прив'язка курсора до користувача (TEN-01) |
 | [API-05](features/API-05-stop-queries-on-shutdown.md) зупинка при зупинці хоста | не потрібно | завжди ввімкнено | вимикач (DX-09) |
 | [API-06](features/API-06-workgroup-check-at-startup.md) перевірка workgroup під час старту | не потрібно: стосується розгортання, а не запиту | `WorkGroupCheck`: режим `Off` / `Warn` / `Fail` і правила — глобально | окремі правила для кожного workgroup |
-| [API-07](features/API-07-table-check-at-startup.md) звірка сутностей із таблицями | не потрібно: стосується розгортання, а не запиту | `AddAthenaTableCheck<T>` реєструє пару; `TableCheck`: режим `Off` / `Warn` / `Fail`, порівняння типів | пари без реєстрації — з `AddAthenaEntity<T>` (HC-02); поля всередині `struct` |
+| [API-07](features/API-07-table-check-at-startup.md) звірка сутностей із таблицями | не потрібно: стосується розгортання, а не запиту | `AddAthenaTableCheck<T>` реєструє пару; `TableCheck`: режим `Off` / `Warn` / `Fail`, порівняння типів | поля всередині `struct`; `AddAthenaEntity<T>` ([HC-02](features/HC-02-schema-without-code.md)) реєструє пару сам |
 | [API-20](features/API-20-settings-layers.md) шари налаштувань | не потрібно: клієнт звужує окремі значення аргументами й директивою ([GQL-25](features/GQL-25-request-directive.md)) | `AthenaSettings`: глобально → сутність → поле → код резолвера; атрибут, код, конфігурація | шар користувача (TEN-04); налаштування всього запиту на операцію (COST-18) |
 | [API-08](features/API-08-query-length-limit.md) межа довжини SQL | не потрібно: клієнт дістає `ATHENA_QUERY_TOO_LARGE` і звужує фільтр | `MaxQueryLength` — глобально, на сутність і поле; серверний `WhereIn` розбивається сам | — |
 | [API-14](features/API-14-workgroup-per-query.md) workgroup, каталог, база | свідомо ні | глобально, `.WithWorkGroup()` на поле; workgroup — також шарами сутності й поля | на користувача (TEN-04) |
@@ -313,6 +313,7 @@
 
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
+| [HC-02](features/HC-02-schema-without-code.md) схема без коду | генеровані поля сутності: список, сторінка, курсорна пагінація, агрегат, запис за ключем; їхні аргументи | `AddAthenaEntity<T>(name, table, o => …)`: `Fields`, `Arguments`, `Filtering`, `Sorting`, `TotalCount`, `BackwardPaging`, `Settings`, `Aggregation`; решта — рівні налаштувань, авторизація колонок, фільтри рядків | імена полів фіксовані; зв'язки, мутації й `node(id:)` не генеруються; поле за ключем не задає партиції |
 | [HC-01](features/HC-01-settings-consistency-check.md) узгодження налаштувань Hot Chocolate і шлюзу | не потрібно: стосується конфігурації сервера | `AddAthenaSettingsCheck()` на побудовнику схеми; `SettingsCheck.Mode`: `Off` / `Warn` / `Fail` | `DefaultPageSize` рівно 10 не відрізнити від типового; поля сторінок не з Athena; рівні налаштувань не накладаються |
 
 ### Стійкість, кеш і продуктивність
@@ -362,7 +363,6 @@
 
 | Пункти | З GraphQL | На сервері |
 | --- | --- | --- |
-| HC-02 | усі поля сутності генеруються: список, сторінка, connection, агрегат, запис за ключем | `AddAthenaEntity<T>`: які поля й аргументи генерувати |
 | GQL-15, FLT-20, MIX-01, MIX-08, SRC-13 | значення й поля в `order`: порядок `NULL`, без урахування регістру, вкладені поля, колонка пов'язаної таблиці | тип сортування обмежує поля; типовий порядок — GQL-16 |
 | FLT-04, FLT-05, FLT-08, FLT-09, FLT-11, FLT-13 – FLT-19, FLT-22, SRC-08 | нові оператори у `where` | конвенція фільтра; вимкнення — FLT-23; складність — SEC-05 |
 | FLT-07 | окремі оператори `neqOrNull` / `ninOrNull` | політика за замовчуванням для `neq` / `nin` |

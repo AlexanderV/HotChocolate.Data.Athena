@@ -1,27 +1,4 @@
-> **Чернетка.** Опис пунктів HC-02, PERF-09, GQL-15, GQL-16, SRC-28 чекліста, написаний до реалізації (крок «документація»). Жодна з цих можливостей ще не реалізована. Після реалізації пункту його розділ переноситься в [features](../features).
-
-## HC-02. Схема без коду
-
-`AddAthenaEntity<T>` генерує для сутності повний набір полів кореневого типу `Query`. Резолвери писати не потрібно — усе вибирає клієнт; повна матриця «хто чим керує» — у [control.md](../control.md).
-
-```csharp
-builder.Services
-    .AddGraphQLServer()
-    .AddQueryType(d => d.Name(OperationTypeNames.Query))
-    .AddAthenaFiltering()
-    .AddAthenaSorting()
-    .AddAthenaEntity<Order>("orders", "sales.orders", o => o.SingularName = "order");
-```
-
-| Поле | Що дає |
-| --- | --- |
-| `orders(where, order, skip, take, distinct)` | список |
-| `ordersPage(where, order, skip, take)` | сторінка з `items`, `pageInfo`, `totalCount` |
-| `ordersConnection(where, order, first, after, last, before)` | курсорна пагінація |
-| `ordersAggregate(where, groupBy, timeBuckets, having, order, grouping, skip, take)` | агрегація ([AGG-02](../features/AGG-02-client-shaped-aggregations.md), [AGG-03](../features/AGG-03-percentiles-time-buckets-null-order.md)) |
-| `order(id)` | один запис за ключем; генерується, якщо задано `SingularName` |
-
-`AthenaEntityOptions.Fields` обирає, які поля генерувати, `Arguments` — які аргументи має список (GQL-07, PERF-09). Глобальні фільтри рядків, авторизація колонок, перевірка партицій і всі ліміти діють на згенеровані поля так само, як на написані вручну. Власні резолвери можна додавати поруч.
+> **Чернетка.** Опис пунктів PERF-09, GQL-15, GQL-16, SRC-28 чекліста, написаний до реалізації (крок «документація»). Жодна з цих можливостей ще не реалізована. Після реалізації пункту його розділ переноситься в [features](../features).
 
 ## PERF-09. Свіжість даних і метод вибірки
 

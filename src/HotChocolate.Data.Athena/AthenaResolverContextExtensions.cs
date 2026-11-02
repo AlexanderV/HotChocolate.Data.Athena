@@ -145,7 +145,7 @@ public static class AthenaResolverContextExtensions
     private static AthenaOptions GetOptions(IResolverContext context, Type entityType)
         => AthenaSettings.Resolve(context.Services.GetRequiredService<IOptions<AthenaOptions>>().Value, entityType, context);
 
-    private static AthenaColumnGuard CreateGuard(IResolverContext context, Type entityType)
+    internal static AthenaColumnGuard CreateGuard(IResolverContext context, Type entityType)
         => new(
             context.Services.GetService<IAthenaColumnAuthorizer>(),
             entityType,

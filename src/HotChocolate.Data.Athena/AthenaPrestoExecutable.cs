@@ -73,6 +73,10 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     public AthenaPrestoExecutable<T> Where<TValue>(Expression<Func<T, TValue>> property, TValue value)
         => With(_query.WhereEquals(AthenaEntityMap.For<T>().GetColumn(property), value));
 
+    // The column is known by its name only: the field by key of a generated entity.
+    internal AthenaPrestoExecutable<T> WhereColumn(AthenaColumn column, object? value)
+        => With(_query.WhereEquals(column, value));
+
     /// <summary>
     /// Adds a predicate with any operators: <c>e => e.Day >= from &amp;&amp; e.Region != "x"</c>.
     /// The client cannot weaken it. What does not read a property of the entity is computed here and now.
