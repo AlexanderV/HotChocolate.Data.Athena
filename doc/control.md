@@ -301,13 +301,19 @@
 | [GQL-01](features/GQL-01-projection.md) проєкція | selection set | `[AthenaIgnore]`, `[GraphQLIgnore]`; колонки поля-резолвера — `[AthenaRequires]` ([SRC-05](features/SRC-05-resolver-field-columns.md)) | |
 | [GQL-02](features/GQL-02-sorting.md) сортування | `order` | `[UseSorting]`, тип сортування обмежує поля | сервер не може задати порядок узагалі — ні типовий, ні примусовий (GQL-16); порядок `NULL` (GQL-15) |
 | [GQL-03](features/GQL-03-graphql-language-features.md) мова GraphQL | змінні, аліаси, фрагменти, директиви | не потрібно | |
-| [GQL-04](features/GQL-04-offset-paging.md) offset-пагінація | `skip`, `take`, вибір `totalCount` | `[UseOffsetPaging]`: `IncludeTotalCount` прибирає поле | розмір сторінки Hot Chocolate не узгоджено з `MaxLimit` (HC-01); стеля для `totalCount` (COST-14) |
+| [GQL-04](features/GQL-04-offset-paging.md) offset-пагінація | `skip`, `take`, вибір `totalCount` | `[UseOffsetPaging]`: `IncludeTotalCount` прибирає поле | стеля для `totalCount` (COST-14); розмір сторінки Hot Chocolate з `MaxLimit` звіряє [HC-01](features/HC-01-settings-consistency-check.md) |
 | [GQL-05](features/GQL-05-cursor-paging.md) курсорна пагінація | `first`, `after`, вибір `totalCount` | ключ задає `[AthenaKey]` ([GQL-09](features/GQL-09-entity-key.md)) або лямбда в резолвері | |
 | [GQL-06](features/GQL-06-distinct.md) `DISTINCT` | `distinct: true` — де сервер увімкнув | `.Distinct()` примусово | |
 | [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` | прапорці `[UseAthenaArguments]` на поле; дозвіл, типові значення й межі в `AthenaArgumentPolicy` ([SRC-26](features/SRC-26-client-argument-policy.md)) | політика на користувача (TEN-04); `maxAge` (PERF-09), `sampleMethod` (SRC-28), `fullScan` (GQL-26) |
 | [GQL-08](features/GQL-08-backward-cursor-paging.md) пагінація назад | `last`, `before` | `[UsePaging(AllowBackwardPagination = false)]` прибирає аргументи | |
 | [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | `asOf` для всієї операції (SRC-17); `explain` (GQL-14); на користувача (TEN-04) |
 | [GQL-09](features/GQL-09-entity-key.md) ключ сутності | курсори й рядки зв'язку впорядковані за ключем; клієнт ключа не вибирає | `[AthenaKey]` на властивості, інакше `Id`; лямбда в `ToConnectionAsync` має перевагу | запис за ключем (SRC-18), поле «за ключем» (HC-13) |
+
+### Hot Chocolate
+
+| Пункт | З GraphQL | На сервері | Бракує |
+| --- | --- | --- | --- |
+| [HC-01](features/HC-01-settings-consistency-check.md) узгодження налаштувань Hot Chocolate і шлюзу | не потрібно: стосується конфігурації сервера | `AddAthenaSettingsCheck()` на побудовнику схеми; `SettingsCheck.Mode`: `Off` / `Warn` / `Fail` | `DefaultPageSize` рівно 10 не відрізнити від типового; поля сторінок не з Athena; рівні налаштувань не накладаються |
 
 ### Стійкість, кеш і продуктивність
 
@@ -389,7 +395,7 @@
 | Вартість | COST-13, COST-15, COST-16, COST-19, COST-21 |
 | Безпека, орендарі | SEC-12, SEC-13, SEC-16, TEN-03 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
-| GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-01, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
+| GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04 – PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-02, OBS-05 – OBS-11, DX-01 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
 

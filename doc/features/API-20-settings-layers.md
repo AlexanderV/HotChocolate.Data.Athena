@@ -110,6 +110,7 @@ builder.Services.Configure<AthenaOptions>(builder.Configuration.GetSection("Athe
 - [BUG-12](BUG-12-total-timeout.md) — Загальний дедлайн запиту
 - [API-14](API-14-workgroup-per-query.md) — Workgroup, каталог і база на запит
 - [PERF-02](PERF-02-single-flight-and-cache.md) — Об'єднання однакових запитів і кеш шлюзу
+- [HC-01](HC-01-settings-consistency-check.md) — Звірка таймаутів, `MaxLimit` і `DefaultLimit` рівнів із налаштуваннями Hot Chocolate
 
 ---
 

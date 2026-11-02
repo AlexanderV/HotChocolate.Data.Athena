@@ -139,6 +139,23 @@ public sealed class AthenaSettings
     /// </summary>
     internal static AthenaOptions Resolve(AthenaOptions global, Type entityType, IResolverContext? context = null)
     {
+        if (context is null)
+        {
+            return Resolve(global, entityType, null, null);
+        }
+
+        // The field of a type extension has its method in ResolverMember only.
+        var member = context.Selection.Field is ObjectField field ? field.ResolverMember ?? field.Member : null;
+
+        return Resolve(global, entityType, $"{context.Selection.DeclaringType.Name}.{context.Selection.Field.Name}", member);
+    }
+
+    /// <param name="global">The global options.</param>
+    /// <param name="entityType">The entity.</param>
+    /// <param name="fieldKey">The GraphQL type and field name (<c>Query.orders</c>) of the field, if there is one.</param>
+    /// <param name="fieldMember">The method or property that resolves the field.</param>
+    internal static AthenaOptions Resolve(AthenaOptions global, Type entityType, string? fieldKey, MemberInfo? fieldMember)
+    {
         var layers = new List<AthenaSettings>(4);
 
         // A setting in the configuration can be changed without a build, so it comes after the attribute.
@@ -146,15 +163,10 @@ public sealed class AthenaSettings
         Add(Find(global.Entities, entityType.Name));
         Add(entityType.FullName is { } fullName ? Find(global.Entities, fullName) : null);
 
-        if (context is not null)
+        if (fieldKey is not null)
         {
-            if (context.Selection.Field is ObjectField field)
-            {
-                // The field of a type extension has its method in ResolverMember only.
-                Add((field.ResolverMember ?? field.Member)?.GetCustomAttribute<AthenaSettingsAttribute>()?.Settings);
-            }
-
-            Add(Find(global.Fields, $"{context.Selection.DeclaringType.Name}.{context.Selection.Field.Name}"));
+            Add(fieldMember?.GetCustomAttribute<AthenaSettingsAttribute>()?.Settings);
+            Add(Find(global.Fields, fieldKey));
         }
 
         if (layers.Count == 0)

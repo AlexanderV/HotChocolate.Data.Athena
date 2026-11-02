@@ -207,7 +207,7 @@
 
 #### Hot Chocolate
 
-- [ ] **HC-01** Узгодження налаштувань під час старту: `ExecutionTimeout` Hot Chocolate (типово 30 с) менший за `QueryTimeout` (2 хв) і скасовує запит першим; `MaxPageSize` / `DefaultPageSize` проти `MaxLimit` / `DefaultLimit`.
+- [x] **HC-01** Узгодження налаштувань під час старту: `ExecutionTimeout` Hot Chocolate (типово 30 с) менший за `QueryTimeout` (2 хв) і скасовує запит першим; `MaxPageSize` / `DefaultPageSize` проти `MaxLimit` / `DefaultLimit`. Зроблено: `AddAthenaSettingsCheck()` на побудовнику схеми звіряє, коли Hot Chocolate створює виконавець (у 16.6.7 — під час старту хоста), `ExecutionTimeout` із `QueryTimeout` і `TotalTimeout` (глобальні, рівні `Entities` / `Fields`, `[AthenaSettings]`), `MaxPageSize` поля зі сторінками з остаточним `MaxLimit` (сторінка мовчки відрізається, `hasNextPage: true`) і явно заданий `DefaultPageSize` із `DefaultLimit` (шлюз `DefaultPageSize` не читає). `SettingsCheck.Mode`: `Off` / `Warn` (типово) / `Fail`. Окремо не перевірено: старт без розігріву схеми; `DefaultPageSize` рівно 10 не відрізнити від типового. [Опис](features/HC-01-settings-consistency-check.md)
 - [ ] **HC-02** Схема без коду: `AddAthenaEntity<T>` генерує поля списку, сторінки, connection, агрегату й запису за ключем; таблиця задається аргументом або `[AthenaTable]` на типі
 - [ ] **HC-17** Останнє слово сервера: етап перехоплювача *після* аргументів клієнта. Зараз `IAthenaQueryInterceptor` працює до них і не бачить, що вибрав клієнт. Новий етап отримує сутність, поле, користувача й остаточний опис запиту (колонки, предикати, сортування, ліміт, знімок, вибірка) і може його змінити або відхилити; діє на списки, сторінки, агрегації, зв'язки й лічильники.
 

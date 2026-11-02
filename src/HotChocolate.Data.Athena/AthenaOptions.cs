@@ -74,6 +74,12 @@ public sealed class AthenaOptions
     public AthenaTableCheckOptions TableCheck { get; set; } = new();
 
     /// <summary>
+    /// Compares these settings with those of Hot Chocolate (the timeout of a request, the page size of a field)
+    /// when the executor of the schema is created. Needs <c>AddAthenaSettingsCheck()</c> on the schema builder.
+    /// </summary>
+    public AthenaSettingsCheckOptions SettingsCheck { get; set; } = new();
+
+    /// <summary>
     /// What the generated SQL may read and call: by default only the table of its query, and any function.
     /// </summary>
     public AthenaSqlSourceOptions SqlSources { get; set; } = new();

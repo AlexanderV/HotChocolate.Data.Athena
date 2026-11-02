@@ -86,6 +86,15 @@ public static class AthenaRequestExecutorBuilderExtensions
     }
 
     /// <summary>
+    /// Compares the settings of Hot Chocolate with those of the gateway when the executor of the schema is created:
+    /// the <c>ExecutionTimeout</c> of a request against <see cref="AthenaOptions.QueryTimeout"/> and
+    /// <see cref="AthenaOptions.TotalTimeout"/>, and the <c>MaxPageSize</c> of a field against
+    /// <see cref="AthenaOptions.MaxLimit"/>. <see cref="AthenaOptions.SettingsCheck"/> says what a finding does.
+    /// </summary>
+    public static IRequestExecutorBuilder AddAthenaSettingsCheck(this IRequestExecutorBuilder builder)
+        => builder.ConfigureOnRequestExecutorCreated(executor => AthenaSettingsCheckRunner.Run(executor.Schema));
+
+    /// <summary>
     /// Writes the statistics of the Athena queries of a request into the <c>extensions</c> of its response
     /// when <see cref="AthenaOptions.IncludeStatisticsInExtensions"/> is set.
     /// </summary>
