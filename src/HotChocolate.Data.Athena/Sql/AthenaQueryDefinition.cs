@@ -57,6 +57,15 @@ public sealed partial record AthenaQueryDefinition
     public IReadOnlySet<string> EqualityColumns { get; init; } = new HashSet<string>();
 
     /// <summary>
+    /// How many values the columns of <see cref="EqualityColumns"/> are narrowed to: one for <c>=</c>, the distinct
+    /// values of a list for <c>IN</c>, the fewest when several conditions narrow one column.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> EqualityValueCounts { get; init; } = new Dictionary<string, int>();
+
+    /// <summary>What the partition columns tell about the bytes a query scans, see <see cref="AthenaScanEstimate"/>.</summary>
+    public IReadOnlyDictionary<string, AthenaPartitionScan> PartitionScans { get; init; } = new Dictionary<string, AthenaPartitionScan>();
+
+    /// <summary>
     /// The columns the current user sees masked, by the name of the column: whatever the client asks of them
     /// is done with the masked value. The predicates of the server compare the real values.
     /// </summary>
@@ -136,20 +145,28 @@ public sealed partial record AthenaQueryDefinition
             BucketPartitionColumns = map.Columns.Where(c => c.IsBucketPartition).Select(c => c.Name).ToArray(),
             BoundedPartitionColumns = map.Columns
                 .Where(c => c.IsBoundedPartition)
-                .ToDictionary(c => c.Name, c => c.MaxPartitionRange, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(c => c.Name, c => c.MaxPartitionRange, StringComparer.OrdinalIgnoreCase),
+            PartitionScans = map.Columns
+                .Where(c => c.IsPartition)
+                .ToDictionary(c => c.Name, c => new AthenaPartitionScan(c.PartitionScanEstimate, c.PartitionTransform), StringComparer.OrdinalIgnoreCase)
         };
 
     /// <summary>
     /// Adds a predicate. <paramref name="restrictedColumns"/> are the columns it narrows for the whole query,
-    /// <paramref name="equalityColumns"/> those of them it narrows to single values.
+    /// <paramref name="equalityColumns"/> those of them it narrows to single values: as many as
+    /// <paramref name="equalityValueCounts"/> says, one when it does not name the column.
     /// </summary>
     public AthenaQueryDefinition AddPredicate(
         string predicate,
         IEnumerable<string>? restrictedColumns = null,
         IEnumerable<string>? equalityColumns = null,
-        IReadOnlyDictionary<string, AthenaRangeBounds>? rangeBounds = null)
+        IReadOnlyDictionary<string, AthenaRangeBounds>? rangeBounds = null,
+        IReadOnlyDictionary<string, int>? equalityValueCounts = null)
         => this with
         {
+            EqualityValueCounts = equalityColumns is null
+                ? EqualityValueCounts
+                : Fewest(EqualityValueCounts, equalityColumns.Select(c => (c, equalityValueCounts?.GetValueOrDefault(c) is > 0 and var n ? n : 1))),
             RangeBounds = rangeBounds is null or { Count: 0 } ? RangeBounds : Merge(RangeBounds, rangeBounds),
             Predicates = [.. Predicates, predicate],
             RestrictedColumns = restrictedColumns is null
@@ -170,7 +187,11 @@ public sealed partial record AthenaQueryDefinition
     /// Adds <c>column IN (values)</c>. Nothing is in an empty list, <c>null</c> in the list matches a missing value.
     /// </summary>
     public AthenaQueryDefinition WhereIn(AthenaColumn column, IReadOnlyCollection<object?> values)
-        => AddPredicate(column.InSql(values), [column.Name], IsValueList(values) ? [column.Name] : null) with
+        => AddPredicate(
+            column.InSql(values),
+            [column.Name],
+            IsValueList(values) ? [column.Name] : null,
+            equalityValueCounts: new Dictionary<string, int> { [column.Name] = values.Distinct().Count() }) with
         {
             InLists = [.. InLists, new AthenaInList(column, [.. values], Predicates.Count)]
         };
@@ -182,6 +203,19 @@ public sealed partial record AthenaQueryDefinition
     /// <exception cref="NotSupportedException">A part of the predicate has no translation into SQL.</exception>
     public AthenaQueryDefinition Where<T>(System.Linq.Expressions.Expression<Func<T, bool>> predicate)
         => AthenaPredicateTranslator.Apply(this, predicate, AthenaEntityMap.For<T>());
+
+    // Two lists of one column narrow it to the values both have: at most as many as the shorter one.
+    private static Dictionary<string, int> Fewest(IReadOnlyDictionary<string, int> counts, IEnumerable<(string Column, int Count)> added)
+    {
+        var merged = new Dictionary<string, int>(counts, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (column, count) in added)
+        {
+            merged[column] = merged.TryGetValue(column, out var existing) ? Math.Min(existing, count) : count;
+        }
+
+        return merged;
+    }
 
     private static Dictionary<string, AthenaRangeBounds> Merge(
         IReadOnlyDictionary<string, AthenaRangeBounds> first,
@@ -209,7 +243,10 @@ public sealed partial record AthenaQueryDefinition
             Predicates =
             [
                 .. Predicates.Select((predicate, i) => i == list.Predicate ? list.Column.InSql(values) : predicate)
-            ]
+            ],
+            EqualityValueCounts = EqualityValueCounts.ContainsKey(list.Column.Name)
+                ? Fewest(EqualityValueCounts, [(list.Column.Name, values.Distinct().Count())])
+                : EqualityValueCounts
         };
 
     public string ToSql()
@@ -506,6 +543,46 @@ public sealed record AthenaRangeBounds(object? Lower, object? Upper)
             (string from, string to) => ParseDate(from) is { } start && ParseDate(to) is { } end ? (end - start).TotalDays : null,
             (IConvertible from, IConvertible to) when IsNumber(from) && IsNumber(to)
                 => to.ToDouble(System.Globalization.CultureInfo.InvariantCulture) - from.ToDouble(System.Globalization.CultureInfo.InvariantCulture),
+            _ => null
+        };
+
+    /// <summary>
+    /// The partitions the range reaches: days of a date or units of a number, both ends counted; hours, months or
+    /// years with that transform of an Iceberg table. <c>null</c> when an end is open, the width cannot be
+    /// measured, or the partition is a hash or a truncation, which a range does not narrow in a known way.
+    /// </summary>
+    internal long? Partitions(AthenaPartitionTransform transform)
+    {
+        if (transform is AthenaPartitionTransform.Month or AthenaPartitionTransform.Year)
+        {
+            if (AsDate(Lower) is not { } from || AsDate(Upper) is not { } to)
+            {
+                return null;
+            }
+
+            var months = (to.Year - from.Year) * 12 + to.Month - from.Month;
+
+            return Math.Max(0, transform == AthenaPartitionTransform.Month ? months : to.Year - from.Year) + 1;
+        }
+
+        if (transform is AthenaPartitionTransform.Bucket or AthenaPartitionTransform.Truncate || Width is not { } width)
+        {
+            return null;
+        }
+
+        var units = Math.Max(0, transform == AthenaPartitionTransform.Hour ? width * 24 : width);
+
+        // Hours are measured in days: five of them may come back as 4.999… hours.
+        return units >= long.MaxValue / 2 ? long.MaxValue : (long)Math.Floor(units + 1e-9) + 1;
+    }
+
+    private static DateTime? AsDate(object? value)
+        => value switch
+        {
+            DateOnly date => date.ToDateTime(TimeOnly.MinValue),
+            DateTime time => time,
+            DateTimeOffset time => time.UtcDateTime,
+            string text => ParseDate(text),
             _ => null
         };
 

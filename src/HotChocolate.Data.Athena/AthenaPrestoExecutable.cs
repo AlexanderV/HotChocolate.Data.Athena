@@ -1013,7 +1013,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     private void CheckSources(Antlr4.Runtime.Tree.IParseTree statement)
         => new AthenaSqlSourcePolicy(_query.Table, _options.SqlSources).Check(statement);
 
-    private AthenaStatement Prepare(string rawSql, bool ensureLength = true)
+    // query is the one the statement was written from, when it is not the query of the executable.
+    private AthenaStatement Prepare(string rawSql, bool ensureLength = true, AthenaQueryDefinition? query = null)
     {
         AthenaStatement statement;
 
@@ -1052,6 +1053,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             ResultReuseMaxAge = _scope is null ? _options.ResultReuseMaxAge : _scope.NarrowReuse(_options.ResultReuseMaxAge),
             CacheDuration = _scope is null ? _options.CacheDuration : _scope.NarrowAge(_options.CacheDuration),
             MaxScannedBytes = Smaller(_options.MaxScannedBytesPerQuery, _scope?.RemainingScanBudget),
+            ScanEstimate = AthenaScanEstimate.For(query ?? _query, _options),
             Principal = _scope?.Principal
         };
     }
@@ -1075,7 +1077,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     // Runs the query, or the queries it has to be split into to fit the statement length of Athena.
     private async Task<AthenaResultSet> RunAsync(AthenaQueryDefinition query, bool count, CancellationToken cancellationToken)
     {
-        var statement = Prepare(count ? query.ToCountSql() : query.ToSql(), ensureLength: false);
+        var statement = Prepare(count ? query.ToCountSql() : query.ToSql(), ensureLength: false, query);
 
         if (Fits(statement))
         {
@@ -1117,7 +1119,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             var statements = values
                 .Chunk(size)
                 .Select(chunk => query.WithValues(list, chunk))
-                .Select(part => Prepare(count ? part.ToCountSql() : part.ToSql(), ensureLength: false))
+                .Select(part => Prepare(count ? part.ToCountSql() : part.ToSql(), ensureLength: false, part))
                 .ToArray();
 
             if (statements.All(Fits))
@@ -1288,6 +1290,15 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         }
 
         _scope.EnsureBudget();
+
+        // Queries that run side by side divide what is left of the budget: each holds its estimate until it has
+        // finished and may scan what the others do not hold.
+        using var reservation = await _scope.ReserveAsync(statement.ScanEstimate, cancellationToken);
+
+        if (reservation.Limit is { } limit)
+        {
+            statement = statement with { MaxScannedBytes = Smaller(_options.MaxScannedBytesPerQuery, limit) };
+        }
 
         var quota = await _scope.EnsureQuotaAsync(cancellationToken);
 

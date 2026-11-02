@@ -40,6 +40,12 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     public long? MaxScannedBytes { get; init; }
 
     /// <summary>
+    /// The bytes the query is expected to scan (<see cref="AthenaOptions.ScanEstimate"/>), <c>null</c> when nothing
+    /// is known. The gateway holds them of the scan budget of the request while the query runs.
+    /// </summary>
+    public long? ScanEstimate { get; init; }
+
+    /// <summary>
     /// How long the gateway keeps the result in memory instead of <see cref="AthenaOptions.CacheDuration"/>;
     /// zero turns the cache off.
     /// </summary>

@@ -40,6 +40,7 @@ public sealed class AthenaEntityMap
                 PartitionTransform = x.partition?.Transform ?? AthenaPartitionTransform.Identity,
                 IsBoundedPartition = x.partition is { BoundedRange: true } or { MaxRange: > 0 },
                 MaxPartitionRange = x.partition is { MaxRange: > 0 and var maxRange } ? maxRange : null,
+                PartitionScanEstimate = x.partition is { ScanEstimatePerValue: > 0 and var perValue } ? perValue : null,
                 IsFixedLength = x.a?.FixedLength == true,
                 NullHandling = x.a?.NullHandlingOverride,
                 InvalidValueHandling = x.a?.InvalidValueHandlingOverride,
@@ -181,6 +182,9 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
 
     /// <summary>The widest range that restricts this partition column, see <see cref="AthenaPartitionAttribute.MaxRange"/>.</summary>
     public double? MaxPartitionRange { get; init; }
+
+    /// <summary>The bytes a query scans for one value of this partition column, see <see cref="AthenaPartitionAttribute.ScanEstimatePerValue"/>.</summary>
+    public long? PartitionScanEstimate { get; init; }
 
     /// <summary>The column may contain <c>NULL</c>. Reference types without annotations count as nullable.</summary>
     public bool IsNullable { get; init; }

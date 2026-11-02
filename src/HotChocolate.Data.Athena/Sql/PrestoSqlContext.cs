@@ -19,6 +19,9 @@ public class PrestoSqlContext
     /// </summary>
     public HashSet<string> EqualityColumns { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>How many values the columns of <see cref="EqualityColumns"/> are narrowed to.</summary>
+    public Dictionary<string, int> EqualityValueCounts { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The ends of the ranges the columns among <see cref="RestrictedColumns"/> are restricted to.</summary>
     public Dictionary<string, AthenaRangeBounds> RangeBounds { get; } = new(StringComparer.OrdinalIgnoreCase);
 

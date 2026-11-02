@@ -57,6 +57,7 @@ public sealed class AthenaOptions
             MaxPatternLength = FilterLimits.MaxPatternLength
         };
         clone.Arguments = Arguments.Clone();
+        clone.PartitionScanEstimates = new Dictionary<string, long>(PartitionScanEstimates, StringComparer.OrdinalIgnoreCase);
 
         return clone;
     }
@@ -174,6 +175,22 @@ public sealed class AthenaOptions
     /// <see cref="MaxScannedBytesPerRequest"/> limits a query.
     /// </summary>
     public long? MaxScannedBytesPerQuery { get; set; }
+
+    /// <summary>
+    /// The bytes a query is expected to scan, which Athena tells only once it is running. A query holds this much
+    /// of what is left of <see cref="MaxScannedBytesPerRequest"/> before it starts, so that queries running side by
+    /// side do not each count on the same remainder: a query that does not fit waits until a running one has
+    /// finished, and is refused when none is running. An estimate by the partitions a query narrows
+    /// (<see cref="PartitionScanEstimates"/>) comes first. No estimate by default.
+    /// </summary>
+    public long? ScanEstimate { get; set; }
+
+    /// <summary>
+    /// The bytes a query scans for one value of a partition column, by the name of the column; it replaces
+    /// <see cref="AthenaPartitionAttribute.ScanEstimatePerValue"/>, zero removes the estimate of the column.
+    /// See <see cref="ScanEstimate"/>.
+    /// </summary>
+    public IDictionary<string, long> PartitionScanEstimates { get; private set; } = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// How long the keys of a relation are collected before its query is started: the query waits until

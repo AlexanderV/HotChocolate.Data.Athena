@@ -221,6 +221,7 @@
 | [COST-09](features/COST-09-iceberg-hidden-partitioning.md) приховане партиціювання Iceberg | фільтр за вихідною колонкою | `[AthenaPartition(Transform = …)]` на вихідній колонці | звірка перетворення з каталогом |
 | [COST-10](features/COST-10-relation-partition-pushdown.md) партиції батьків у запиті зв'язку | не потрібно: клієнт вибирає поле зв'язку як завжди | `ParentPartition` / `ChildPartition` у `[AthenaRelation]` | кілька колонок партиції (SRC-12) |
 | [COST-11](features/COST-11-stop-query-over-budget.md) зупинка запиту за бюджетом | нічого | `MaxScannedBytesPerQuery` глобально, на сутність і поле; залишок `MaxScannedBytesPerRequest` | клієнт звужує залишок через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)); на користувача (TEN-04) |
+| [COST-13](features/COST-13-scan-budget-reservation.md) резервування бюджету для паралельних запитів | нічого: оцінка описує дані, клієнт лише звужує бюджет, який оцінки ділять, через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)) | `ScanEstimate` — глобально, на сутність і поле (атрибут, код, конфігурація); на значення партиції — `[AthenaPartition(ScanEstimatePerValue = …)]` і `PartitionScanEstimates` у шарах; нуль знімає оцінку | на користувача (TEN-04); спільне резервування для паралельних GraphQL-запитів (COST-21, TEN-02) |
 | [COST-23](features/COST-23-default-cost-limits.md) типові межі вартості | нічого | типові значення чотирьох меж в `AthenaOptions`; зняти межу — `null` у коді | вимога явного значення під час старту (DX-01) |
 | [COST-04](features/COST-04-scan-budget.md) бюджет сканування | нічого | `MaxScannedBytesPerRequest` — глобально (типово 10 ГБ, `null` — без межі) | клієнт звужує через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)); на операцію (COST-18), на користувача (TEN-04) |
 | [COST-05](features/COST-05-query-count-limit.md) ліміт запитів | нічого | `MaxQueriesPerRequest` — глобально (типово 20, `null` — без межі) | клієнт звужує через `@athena(maxQueries:)` ([GQL-25](features/GQL-25-request-directive.md)); на операцію (COST-18), на користувача (TEN-04) |
@@ -395,7 +396,7 @@
 | --- | --- |
 | Рівні серверного керування | SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18, GQL-16 |
 | API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
-| Вартість | COST-13, COST-15, COST-16, COST-19, COST-21 |
+| Вартість | COST-15, COST-16, COST-19, COST-21 |
 | Безпека, орендарі | SEC-12, SEC-13, SEC-16, TEN-03 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |

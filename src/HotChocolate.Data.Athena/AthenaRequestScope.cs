@@ -324,8 +324,8 @@ public sealed class AthenaRequestScope(
     }
 
     /// <summary>
-    /// What is left of <see cref="AthenaOptions.MaxScannedBytesPerRequest"/>, <c>null</c> when there is no budget.
-    /// A query that starts now may scan this much.
+    /// What is left of <see cref="AthenaOptions.MaxScannedBytesPerRequest"/> and not held by a running query
+    /// (<see cref="AthenaOptions.ScanEstimate"/>), <c>null</c> when there is no budget. A query that starts now may scan this much.
     /// </summary>
     public long? RemainingScanBudget
     {
@@ -333,9 +333,104 @@ public sealed class AthenaRequestScope(
         {
             lock (_sync)
             {
-                return ScanBudget is { } budget ? Math.Max(0, budget - DataScannedInBytes) : null;
+                return ScanBudget is { } budget ? Math.Max(0, budget - DataScannedInBytes - _reserved) : null;
             }
         }
+    }
+
+    // The bytes the running queries hold of the budget, and the signal that some were given back.
+    private long _reserved;
+    private TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Holds <paramref name="estimate"/> bytes of the scan budget for a query that is about to start. When they do
+    /// not fit into what is left, the query waits until a running query gives its bytes back; when no query is
+    /// running, it is refused. A query without an estimate holds nothing, it only needs something to be left.
+    /// </summary>
+    /// <returns>
+    /// The reservation, to be disposed when the query has finished and what it scanned is counted.
+    /// Its <see cref="AthenaScanReservation.Limit"/> is what the query may scan.
+    /// </returns>
+    /// <exception cref="GraphQLException">The estimate exceeds what is left, or the time limit of the request has passed.</exception>
+    internal async ValueTask<AthenaScanReservation> ReserveAsync(long? estimate, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            Task released;
+
+            lock (_sync)
+            {
+                if (ScanBudget is not { } budget)
+                {
+                    return new AthenaScanReservation(this, 0, null);
+                }
+
+                var left = budget - DataScannedInBytes - _reserved;
+                var bytes = estimate is > 0 ? estimate.Value : 0;
+
+                if (left > 0 && bytes <= left)
+                {
+                    _reserved += bytes;
+                    return new AthenaScanReservation(this, bytes, left);
+                }
+
+                if (_reserved == 0)
+                {
+                    throw new GraphQLException(ErrorBuilder.New()
+                        .SetMessage(
+                            $"The query is expected to scan {bytes} bytes, the request has {Math.Max(0, left)} bytes "
+                            + $"of its budget of {budget} bytes left.")
+                        .SetCode(AthenaErrorCodes.ScanBudgetExceeded)
+                        .SetExtension("estimatedBytes", bytes)
+                        .SetExtension("remainingBytes", Math.Max(0, left))
+                        .Build());
+                }
+
+                released = _released.Task;
+            }
+
+            await WaitForReleaseAsync(released, cancellationToken);
+        }
+    }
+
+    // The queries that hold bytes end in their own time limits; the request may have one of its own.
+    private async Task WaitForReleaseAsync(Task released, CancellationToken cancellationToken)
+    {
+        if (_deadline is not { } deadline)
+        {
+            await released.WaitAsync(cancellationToken);
+            return;
+        }
+
+        var left = deadline - _time.GetUtcNow();
+
+        try
+        {
+            await released.WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero, _time, cancellationToken);
+        }
+        catch (TimeoutException)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage(
+                    $"The Athena queries of the request have used the {_limits.Timeout!.Value.TotalSeconds:0.###} s it was given: "
+                    + "the query waited for running ones to give back the scan budget they hold.")
+                .SetCode(AthenaErrorCodes.QueryTimeout)
+                .Build());
+        }
+    }
+
+    internal void Release(long bytes)
+    {
+        TaskCompletionSource released;
+
+        lock (_sync)
+        {
+            _reserved -= bytes;
+            released = _released;
+            _released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        released.TrySetResult();
     }
 
     /// <summary>Adds the bytes of a query that was stopped before it had a result.</summary>
@@ -413,6 +508,27 @@ public sealed class AthenaRequestScope(
             }
 
             return extension;
+        }
+    }
+}
+
+/// <summary>The bytes of the scan budget a running query holds, see <see cref="AthenaRequestScope.ReserveAsync"/>.</summary>
+internal sealed class AthenaScanReservation(AthenaRequestScope scope, long bytes, long? limit) : IDisposable
+{
+    private int _released;
+
+    /// <summary>
+    /// What the query may scan: what is left of the budget and not held by other running queries,
+    /// <c>null</c> when the request has no budget.
+    /// </summary>
+    public long? Limit => limit;
+
+    /// <summary>Gives the bytes back, once what the query has scanned is counted.</summary>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _released, 1) == 0 && limit is not null)
+        {
+            scope.Release(bytes);
         }
     }
 }

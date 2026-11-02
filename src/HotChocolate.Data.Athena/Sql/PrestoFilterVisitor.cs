@@ -84,7 +84,7 @@ public class PrestoFilterVisitor
         var predicates = VisitObject(
             filter,
             map,
-            new Restrictions(context.RestrictedColumns, context.EqualityColumns, context.RangeBounds),
+            new Restrictions(context.RestrictedColumns, context.EqualityColumns, context.RangeBounds, context.EqualityValueCounts),
             new Budget(context.Limits ?? s_unlimited),
             columnUsed: column =>
             {
@@ -161,7 +161,7 @@ public class PrestoFilterVisitor
 
                     if (IsEquality(operation))
                     {
-                        restricted?.Equalities.Add(column.Name);
+                        restricted?.AddEquality(column.Name, operation);
                     }
 
                     restricted?.AddBound(column.Name, operation);
@@ -340,8 +340,21 @@ public class PrestoFilterVisitor
     private sealed record Restrictions(
         HashSet<string> Columns,
         HashSet<string> Equalities,
-        Dictionary<string, AthenaRangeBounds> Bounds)
+        Dictionary<string, AthenaRangeBounds> Bounds,
+        Dictionary<string, int> ValueCounts)
     {
+        // Two equalities of one column leave at most the values of the shorter one.
+        public void AddEquality(string column, IFilterOperationInfo operation)
+        {
+            Equalities.Add(column);
+
+            var count = operation.Field.Id == DefaultFilterOperations.In && operation.Value is IFilterValue { Value: IEnumerable values }
+                ? values.Cast<object?>().Distinct().Count()
+                : 1;
+
+            ValueCounts[column] = ValueCounts.TryGetValue(column, out var existing) ? Math.Min(existing, count) : count;
+        }
+
         // Several conditions on one column narrow each other: the tightest bound stays.
         public void AddBound(string column, IFilterOperationInfo operation)
         {

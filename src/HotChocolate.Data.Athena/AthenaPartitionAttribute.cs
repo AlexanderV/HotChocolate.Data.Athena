@@ -32,6 +32,14 @@ public sealed class AthenaPartitionAttribute : Attribute
     public double MaxRange { get; set; }
 
     /// <summary>
+    /// The bytes a query scans for one value of this column: a query that narrows the column to some values is
+    /// expected to scan that many times this much, and holds it of the scan budget of the request before it starts
+    /// (<see cref="AthenaOptions.ScanEstimate"/>). For a range a value is a day of a date or a unit of a number;
+    /// an hour, a month or a year with that <see cref="Transform"/>. Zero means no estimate.
+    /// </summary>
+    public long ScanEstimatePerValue { get; set; }
+
+    /// <summary>
     /// The column is text that holds a date in this format, e.g. <c>yyyy/MM/dd</c> or <c>yyyyMMdd</c>, while the
     /// property is a <see cref="DateOnly"/> or a <see cref="DateTime"/>. Filters compare the text itself, so that
     /// partitions are still pruned. The format may consist of <c>yyyy</c>, <c>MM</c>, <c>dd</c>, <c>HH</c>,

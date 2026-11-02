@@ -86,6 +86,15 @@ public sealed class AthenaSettings
     /// </summary>
     public long? MaxScannedBytesPerQuery { get; set; }
 
+    /// <summary>The bytes a query is expected to scan, see <see cref="AthenaOptions.ScanEstimate"/>. Zero removes the estimate.</summary>
+    public long? ScanEstimate { get; set; }
+
+    /// <summary>
+    /// The bytes a query scans for one value of a partition column, see <see cref="AthenaOptions.PartitionScanEstimates"/>.
+    /// The columns named here replace those of the layer before, the others stay.
+    /// </summary>
+    public IDictionary<string, long> PartitionScanEstimates { get; } = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+
     /// <inheritdoc cref="AthenaOptions.NullHandling"/>
     public AthenaNullHandling? NullHandling { get; set; }
 
@@ -123,6 +132,18 @@ public sealed class AthenaSettings
             long.MaxValue => null,
             var bytes => bytes
         };
+        options.ScanEstimate = ScanEstimate switch
+        {
+            null => options.ScanEstimate,
+            <= 0 => null,
+            var bytes => bytes
+        };
+
+        foreach (var (column, bytes) in PartitionScanEstimates)
+        {
+            options.PartitionScanEstimates[column] = bytes;
+        }
+
         options.NullHandling = NullHandling ?? options.NullHandling;
         options.InvalidValueHandling = InvalidValueHandling ?? options.InvalidValueHandling;
         options.NonFiniteNumberHandling = NonFiniteNumberHandling ?? options.NonFiniteNumberHandling;
@@ -402,6 +423,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.MaxScannedBytesPerQuery ?? default;
         set => Settings.MaxScannedBytesPerQuery = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.ScanEstimate"/>
+    public long ScanEstimate
+    {
+        get => Settings.ScanEstimate ?? default;
+        set => Settings.ScanEstimate = value;
     }
 
     /// <inheritdoc cref="AthenaSettings.MaxQueryLength"/>
