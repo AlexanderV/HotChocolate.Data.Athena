@@ -51,6 +51,19 @@ public enum AthenaAuditOutcome
     Cancelled = 3
 }
 
+/// <summary>What an audit entry is about.</summary>
+public enum AthenaAuditKind
+{
+    /// <summary>A statement run in Athena (or answered from the cache of the gateway).</summary>
+    Statement = 0,
+
+    /// <summary>
+    /// A call that read rows of a result Athena keeps (<c>ToStoredResultConnectionAsync</c>): the rows a client
+    /// gets page by page. The statement that made the result has an entry of its own, once.
+    /// </summary>
+    ResultPage = 1
+}
+
 /// <summary>
 /// Receives the audit entries of the Athena statements, see <c>AddAthenaAudit</c>. It is called in the flow of
 /// the response: a slow sink slows the query down, so a sink that writes to a store queues the entry.
@@ -125,8 +138,32 @@ public sealed record AthenaAuditEntry
     /// <summary>The columns of the result.</summary>
     public IReadOnlyList<string> Columns { get; init; } = [];
 
-    /// <summary>The statement, as <see cref="AthenaAuditDetail"/> allows.</summary>
-    public string? Sql { get; init; }
+    /// <summary>Whether this is a statement or a read of the pages of a stored result.</summary>
+    public AthenaAuditKind Kind { get; init; }
+
+    private static readonly Lazy<string?> s_none = new(() => null);
+
+    private Lazy<string?> _sql = s_none;
+
+    /// <summary>
+    /// The statement, as <see cref="AthenaAuditDetail"/> allows. A statement with its values replaced is made when
+    /// this is first read: redacting a long statement means parsing it, so a sink that does not read it (or reads
+    /// it after it has queued the entry) does not slow the query down.
+    /// </summary>
+    public string? Sql
+    {
+        get => _sql.Value;
+        init => _sql = new Lazy<string?>(value);
+    }
+
+    /// <summary>The statement is made on demand, see <see cref="Sql"/>.</summary>
+    internal Func<string?> SqlFactory
+    {
+        init => _sql = new Lazy<string?>(value);
+    }
+
+    /// <summary>The statement has been made already.</summary>
+    internal bool IsSqlMade => _sql.IsValueCreated;
 
     /// <summary>The execution parameters of the statement, with <see cref="AthenaAuditDetail.Full"/>.</summary>
     public IReadOnlyList<string> Parameters { get; init; } = [];

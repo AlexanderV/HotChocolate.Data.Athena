@@ -330,7 +330,7 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [OBS-01](features/OBS-01-statistics-and-logging.md) статистика й журнал | не потрібно | рівні `ILogger` | |
-| [OBS-02](features/OBS-02-audit.md) аудит запитів | нічого: запис про доступ не залежить від того, хто звертається | `AddAthenaAudit`, `AddAthenaAuditLog`; `AuditDetail` глобально, на сутність, на поле й на запит; `AuditFailureMode`, `AuditTimeout` — глобально | рівень користувача (TEN-04); записи про сторінки збереженого результату |
+| [OBS-02](features/OBS-02-audit.md) аудит запитів | нічого: запис про доступ не залежить від того, хто звертається | `AddAthenaAudit`, `AddAthenaAuditLog`; `AuditDetail` глобально, на сутність, на поле й на запит; `AuditFailureMode`, `AuditTimeout` — глобально | рівень користувача (TEN-04); відмови до появи SQL (OBS-13) |
 | [OBS-03](features/OBS-03-response-statistics-and-opentelemetry.md) статистика у відповіді | нічого | `IncludeStatisticsInExtensions` — усім або нікому | на вимогу клієнта і за роллю (OBS-12) |
 | [OBS-04](features/OBS-04-health-check.md) health check | не потрібно | `AddAthena()` у health checks | |
 

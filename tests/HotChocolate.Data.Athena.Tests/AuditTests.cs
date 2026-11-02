@@ -4,6 +4,9 @@ using HotChocolate.Execution;
 using HotChocolate.Resolvers;
 using HotChocolate.Types;
 using HotChocolate.Types.Pagination;
+using System.Collections.Concurrent;
+using System.Reflection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -461,6 +464,7 @@ public class AuditTests
             .AddGraphQLServer()
             .AddQueryType<Query>()
             .AddFiltering()
+            .AddSorting()
             .ModifyCostOptions(o => o.EnforceCostLimits = false));
 
         var json = await RunAsync(executor, "{ events { id } }");
@@ -626,31 +630,251 @@ public class AuditTests
         Assert.Null(entry.User);
     }
 
-    [Fact]
-    public async Task A_stored_result_is_recorded_when_it_starts_without_a_row_count()
-    {
-        var runner = new StoredRunner();
-        var executor = await TestGateway.BuildAsync(new ServiceCollection()
-            .AddSingleton<IAthenaQueryRunner>(runner)
-            .AddAthenaAudit(_recorder.WriteAsync)
-            .AddAthenaGateway(o => o.CursorSigningKey = "0123456789abcdef0123456789abcdef"u8.ToArray())
-            .AddGraphQLServer()
-            .AddQueryType<StoredQuery>()
-            .AddFiltering()
-            .AddSorting()
-            .ModifyCostOptions(o => o.EnforceCostLimits = false));
+    // ---- how many entries a field has
 
-        var json = await RunAsync(executor, "{ events(first: 2) { nodes { id } } }");
+    [Fact]
+    public async Task The_count_of_a_page_is_a_statement_with_an_entry_of_its_own()
+    {
+        var executor = await CreateAsync();
+
+        await RunAsync(executor, "{ eventsPage { items { id } totalCount } }");
+
+        var entries = _recorder.All();
+
+        Assert.Equal(2, entries.Count);
+        Assert.All(entries, e => Assert.Equal("Query.eventsPage", e.Field));
+        Assert.Single(entries, e => e.Rows == 2 && e.Columns.SequenceEqual(["id", "kind"]));
+        Assert.Single(entries, e => e.Rows == 1 && e.Columns.SequenceEqual(["_col0"]));
+    }
+
+    [Fact]
+    public async Task A_statement_that_is_split_to_fit_Athena_has_an_entry_for_every_part()
+    {
+        var runner = new FakeRunner { Handler = _ => Result() };
+        var executor = await CreateAsync(runner: runner, configureOptions: o => o.MaxQueryLength = 120);
+
+        await RunAsync(executor, "{ split { id } }");
+
+        var entries = _recorder.All();
+
+        Assert.True(runner.Statements.Count > 1);
+        Assert.Equal(runner.Statements.Count, entries.Count);
+        Assert.All(entries, e => Assert.Equal("Query.split", e.Field));
+        Assert.Equal(entries.Count, entries.Select(e => e.QueryExecutionId).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task An_aggregation_field_is_recorded_with_its_field()
+    {
+        var executor = await CreateAsync();
+
+        var json = await RunAsync(executor, "query Totals { eventsAggregate(groupBy: [KIND]) { keys { kind } count } }");
 
         Assert.DoesNotContain("\"errors\"", json);
 
         var entry = _recorder.Single();
 
+        Assert.Equal("Query.eventsAggregate", entry.Field);
+        Assert.Equal("Totals", entry.Operation);
         Assert.Equal(AthenaAuditOutcome.Succeeded, entry.Outcome);
-        Assert.Equal("q-stored", entry.QueryExecutionId);
-        Assert.Equal(4096, entry.DataScannedInBytes);
-        Assert.Null(entry.Rows);
-        Assert.Equal("StoredQuery.events", entry.Field);
+    }
+
+    [Fact]
+    public async Task An_alias_is_in_the_path_and_the_field_stays_the_field()
+    {
+        var executor = await CreateAsync();
+
+        await RunAsync(executor, "{ latest: events { id } }");
+
+        var entry = _recorder.Single();
+
+        Assert.Equal("latest", entry.Path);
+        Assert.Equal("Query.events", entry.Field);
+    }
+
+    [Fact]
+    public async Task A_mutation_is_recorded_as_a_mutation()
+    {
+        var executor = await CreateAsync();
+
+        await RunAsync(executor, "mutation Refresh { read { id } }");
+
+        var entry = _recorder.Single();
+
+        Assert.Equal("mutation", entry.OperationType);
+        Assert.Equal("Refresh", entry.Operation);
+        Assert.Equal("Mutation.read", entry.Field);
+    }
+
+    // ---- what the client writes into an entry
+
+    [Fact]
+    public async Task An_operation_name_cannot_carry_a_quote_or_a_line_break()
+    {
+        var executor = await CreateAsync();
+
+        var json = await RunAsync(executor, "query Evil\"Name\n{ events { id } }");
+
+        Assert.Contains("\"errors\"", json);
+        Assert.Empty(_recorder.All());
+    }
+
+    [Fact]
+    public async Task The_statement_of_an_entry_is_made_when_a_sink_reads_it()
+    {
+        var executor = await CreateAsync();
+
+        await RunAsync(executor, """{ events(where: { kind: { eq: "click" } }) { id } }""");
+
+        var entry = _recorder.Single();
+
+        Assert.False(entry.IsSqlMade);
+
+        var sql = entry.Sql;
+
+        Assert.True(entry.IsSqlMade);
+        Assert.DoesNotContain("click", sql);
+        Assert.Same(sql, entry.Sql);
+    }
+
+    // ---- where the settings come from
+
+    [Fact]
+    public async Task The_settings_are_read_from_the_configuration()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Athena:AuditDetail"] = "Basic",
+                ["Athena:AuditFailureMode"] = "Fail",
+                ["Athena:AuditTimeout"] = "00:00:02",
+                ["Athena:Entities:Note:AuditDetail"] = "Full",
+                ["Athena:Fields:Query.quiet:AuditDetail"] = "Off"
+            })
+            .Build();
+        var executor = await CreateAsync(s => s.Configure<AthenaOptions>(configuration.GetSection("Athena")));
+        var options = executor.Schema.Services.GetRequiredService<IRootServiceProviderAccessor>().ServiceProvider
+            .GetRequiredService<Microsoft.Extensions.Options.IOptions<AthenaOptions>>().Value;
+
+        await RunAsync(executor, """{ events { id } notes(where: { text: { eq: "secret" } }) { id } quiet { id } }""");
+
+        Assert.Equal(AthenaAuditFailureMode.Fail, options.AuditFailureMode);
+        Assert.Equal(TimeSpan.FromSeconds(2), options.AuditTimeout);
+
+        var entries = _recorder.All();
+
+        Assert.Equal(2, entries.Count);
+
+        // The configuration of the entity comes after the attribute on its class, which says Basic.
+        Assert.Contains("'secret'", Assert.Single(entries, e => e.Field == "Query.notes").Sql);
+        Assert.Null(Assert.Single(entries, e => e.Field == "Query.events").Sql);
+    }
+
+    // ---- sinks
+
+    [Fact]
+    public async Task A_sink_of_the_request_gets_the_services_of_that_request()
+    {
+        var seen = new ConcurrentBag<Guid>();
+        var executor = await CreateAsync(s =>
+        {
+            s.AddScoped<RequestId>();
+            s.AddSingleton(seen);
+            s.AddAthenaAudit<RequestIdSink>();
+        });
+
+        var first = await RunAsync(executor, "{ requestId a: events { id } b: events { id } }");
+        await RunAsync(executor, "{ events { id } }");
+
+        Assert.Equal(3, seen.Count);
+        Assert.Equal(2, seen.Distinct().Count());
+        Assert.Contains(seen.GroupBy(id => id).Single(g => g.Count() == 2).Key.ToString(), first);
+    }
+
+    [Fact]
+    public async Task A_timeout_of_zero_waits_for_the_sink()
+    {
+        var done = false;
+        var executor = await CreateAsync(
+            s => s.AddAthenaAudit(async (_, _) =>
+            {
+                await Task.Delay(300);
+                done = true;
+            }),
+            o => o.AuditTimeout = TimeSpan.Zero);
+
+        var json = await RunAsync(executor, "{ events { id } }");
+
+        Assert.DoesNotContain("\"errors\"", json);
+        Assert.True(done);
+    }
+
+    [Fact]
+    public async Task The_log_sink_writes_nothing_and_does_not_fail_when_the_application_has_no_logging()
+    {
+        var sink = new LoggerAthenaAuditSink();
+
+        await sink.WriteAsync(new AthenaAuditEntry { Outcome = AthenaAuditOutcome.Failed }, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task In_the_failing_mode_the_bytes_of_the_withheld_query_are_still_charged()
+    {
+        var executor = await CreateAsync(
+            s => s.AddAthenaAudit((_, _) => throw new InvalidOperationException("disk full")),
+            o =>
+            {
+                o.AuditFailureMode = AthenaAuditFailureMode.Fail;
+                o.DailyScanQuota = 1000;
+            });
+
+        var first = await RunAsync(executor, "{ events { id } }");
+        var second = await RunAsync(executor, "{ events { id } }");
+
+        Assert.Contains(AthenaErrorCodes.AuditFailed, first);
+
+        // The first query scanned 4096 bytes before its result was withheld: the quota of 1000 is gone.
+        Assert.Contains(AthenaErrorCodes.QuotaExceeded, second);
+    }
+
+    // ---- what has no entry yet
+
+    // OBS-13: a refusal before the statement exists is not recorded yet.
+    [Fact]
+    public async Task A_column_the_user_may_not_read_leaves_no_entry_for_now()
+    {
+        var runner = new FakeRunner { Handler = _ => Result() };
+        var executor = await CreateAsync(s => s.AddSingleton<IAthenaColumnAuthorizer, NoKind>(), runner: runner);
+
+        var json = await RunAsync(executor, "{ events { kind } }");
+
+        Assert.Contains(AthenaErrorCodes.ColumnForbidden, json);
+        Assert.Empty(runner.Statements);
+        Assert.Empty(_recorder.All());
+    }
+
+    // OBS-13
+    [Fact]
+    public async Task A_query_the_final_stage_refused_leaves_no_entry_for_now()
+    {
+        var executor = await CreateAsync(s => s.AddAthenaFinalQuery(final => throw final.Refuse("No.")));
+
+        var json = await RunAsync(executor, "{ events { id } }");
+
+        Assert.Contains(AthenaErrorCodes.QueryRefused, json);
+        Assert.Empty(_recorder.All());
+    }
+
+    // OBS-13
+    [Fact]
+    public async Task A_filter_that_is_too_complex_leaves_no_entry_for_now()
+    {
+        var executor = await CreateAsync(configureOptions: o => o.FilterLimits.MaxPredicates = 1);
+
+        var json = await RunAsync(executor, """{ events(where: { and: [{ kind: { eq: "a" } }, { id: { eq: "b" } }] }) { id } }""");
+
+        Assert.Contains(AthenaErrorCodes.FilterTooComplex, json);
+        Assert.Empty(_recorder.All());
     }
 
     // ---- support
@@ -662,7 +886,7 @@ public class AuditTests
     {
         var services = new ServiceCollection();
         services.AddAthenaAudit(_recorder.WriteAsync);
-        services.AddSingleton<IAthenaQueryRunner>(runner ?? new FakeRunner { Handler = _ => Result() });
+        services.AddSingleton<IAthenaQueryRunner>(runner ?? new FakeRunner { Handler = Answer });
         configure?.Invoke(services);
 
         return await TestGateway.BuildAsync(services
@@ -673,10 +897,14 @@ public class AuditTests
             })
             .AddGraphQLServer()
             .AddQueryType<Query>()
+            .AddMutationType<Mutation>()
             .AddFiltering()
             .AddSorting()
             .ModifyCostOptions(o => o.EnforceCostLimits = false));
     }
+
+    private AthenaResultSet Answer(string sql)
+        => sql.StartsWith("SELECT count(*)", StringComparison.Ordinal) ? Result(["_col0"], [["57"]]) : Result();
 
     private static async Task<string> RunAsync(IRequestExecutor executor, string query, ClaimsPrincipal? user = null)
     {
@@ -715,7 +943,27 @@ public class AuditTests
         public override DateTimeOffset GetUtcNow() => s_now;
     }
 
-    private sealed class Recorder
+    private sealed class RequestId
+    {
+        public Guid Value { get; } = Guid.NewGuid();
+    }
+
+    private sealed class RequestIdSink(RequestId id, ConcurrentBag<Guid> seen) : IAthenaAuditSink
+    {
+        public ValueTask WriteAsync(AthenaAuditEntry entry, CancellationToken cancellationToken)
+        {
+            seen.Add(id.Value);
+
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class NoKind : IAthenaColumnAuthorizer
+    {
+        public bool IsAllowed(Type entityType, PropertyInfo property, AthenaColumnUsage usage) => property.Name != nameof(Event.Kind);
+    }
+
+    internal sealed class Recorder
     {
         private readonly List<AthenaAuditEntry> _entries = [];
 
@@ -828,23 +1076,6 @@ public class AuditTests
         }
     }
 
-    private sealed class StoredRunner : IAthenaQueryRunner, IAthenaStoredResultRunner
-    {
-        public Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
-            => Task.FromResult(new AthenaResultSet(["_col0"], [["2"]]));
-
-        public Task<AthenaQueryStatistics> StartAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
-            => Task.FromResult(new AthenaQueryStatistics("q-stored", 4096, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, ReusedPreviousResult: false));
-
-        public Task<AthenaResultPage> ReadAsync(
-            string queryExecutionId,
-            string? pageToken,
-            int maxRows,
-            string? principal = null,
-            CancellationToken cancellationToken = default)
-            => Task.FromResult(new AthenaResultPage(new AthenaResultSet(["id"], [["e-1"], ["e-2"]]), null));
-    }
-
     public class Event
     {
         public string Id { get; set; } = string.Empty;
@@ -869,9 +1100,29 @@ public class AuditTests
         public string Day { get; set; } = string.Empty;
     }
 
+    public class Mutation
+    {
+        public IExecutable<Event> Read(IResolverContext context) => context.AthenaQuery<Event>("events");
+    }
+
     public class Query
     {
         public string? GetWho(ClaimsPrincipal user) => user.Identity?.Name;
+
+        public string GetRequestId(IResolverContext context) => context.RequestServices.GetRequiredService<RequestId>().Value.ToString();
+
+        [UseOffsetPaging(IncludeTotalCount = true)]
+        [UseFiltering]
+        [UseSorting]
+        public Task<CollectionSegment<Event>> GetEventsPage(IResolverContext context, CancellationToken cancellationToken)
+            => context.AthenaQuery<Event>("events").ToCollectionSegmentAsync(context, cancellationToken);
+
+        [UseAthenaAggregation<Event>]
+        public Task<IReadOnlyList<AthenaAggregateRow>> GetEventsAggregate(IResolverContext context, CancellationToken cancellationToken)
+            => context.AthenaAggregation<Event>("events").ExecuteAsync(cancellationToken);
+
+        public IExecutable<Event> GetSplit(IResolverContext context)
+            => context.AthenaQuery<Event>("events").WhereIn(e => e.Kind, Enumerable.Range(1, 40).Select(i => $"kind-{i:00}"));
 
         [UseFiltering]
         public IExecutable<Event> GetEvents(IResolverContext context) => context.AthenaQuery<Event>("events");
@@ -888,14 +1139,5 @@ public class AuditTests
             => context.AthenaQuery<Event>("events")
                 .Where(e => e.Kind, "click")
                 .WithSettings(s => s.AuditDetail = AthenaAuditDetail.Full);
-    }
-
-    public class StoredQuery
-    {
-        [UsePaging]
-        [UseFiltering]
-        [UseSorting]
-        public Task<Connection<Event>> GetEvents(IResolverContext context, CancellationToken cancellationToken)
-            => context.AthenaQuery<Event>("events").ToStoredResultConnectionAsync(context, cancellationToken);
     }
 }

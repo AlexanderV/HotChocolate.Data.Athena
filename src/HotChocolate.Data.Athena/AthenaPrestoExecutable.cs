@@ -801,43 +801,73 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                     DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             }
 
-            while (true)
+            // The rows the client gets are read here, page by page: each call that reads some is an entry of its own.
+            var audited = _scope is { IsAudited: true } && _options.AuditDetail != AthenaAuditDetail.Off;
+            var started = audited ? _scope!.Time.GetUtcNow() : default;
+            var tick = audited ? _scope!.Time.GetTimestamp() : 0;
+            var queryExecutionId = position.QueryExecutionId;
+
+            try
             {
-                var page = await reader.ReadAsync(
-                    position.QueryExecutionId,
-                    position.Token,
-                    position.MaxRows,
-                    statement.Principal,
-                    cancellationToken);
-                var pageRows = page.Result.Rows;
-                var index = position.Index;
-
-                columns = page.Result.Columns;
-
-                for (; index < pageRows.Count && rows.Count < size; index++)
+                while (true)
                 {
-                    rows.Add(pageRows[index]);
+                    var page = await reader.ReadAsync(
+                        position.QueryExecutionId,
+                        position.Token,
+                        position.MaxRows,
+                        statement.Principal,
+                        cancellationToken);
+                    var pageRows = page.Result.Rows;
+                    var index = position.Index;
 
-                    // The cursor of a row is the place right after it. After the last row of a call that is
-                    // the next call, so that continuing there does not read this one again.
-                    cursors.Add(index == pageRows.Count - 1 && page.NextToken is not null
-                        ? Next(position, page.NextToken, size)
-                        : position with { Index = index + 1 });
+                    columns = page.Result.Columns;
+
+                    for (; index < pageRows.Count && rows.Count < size; index++)
+                    {
+                        rows.Add(pageRows[index]);
+
+                        // The cursor of a row is the place right after it. After the last row of a call that is
+                        // the next call, so that continuing there does not read this one again.
+                        cursors.Add(index == pageRows.Count - 1 && page.NextToken is not null
+                            ? Next(position, page.NextToken, size)
+                            : position with { Index = index + 1 });
+                    }
+
+                    if (rows.Count >= size)
+                    {
+                        // After a call that ended exactly here Athena may still have nothing: the next page is empty then.
+                        hasNextPage = index < pageRows.Count || page.NextToken is not null;
+                        break;
+                    }
+
+                    if (page.NextToken is null)
+                    {
+                        break;
+                    }
+
+                    position = Next(position, page.NextToken, size - rows.Count);
                 }
+            }
+            catch (Exception ex) when (audited)
+            {
+                await _scope!.WriteAuditAsync(
+                    FailedEntry(statement, ex, handedOver: true, started, tick) with { Kind = AthenaAuditKind.ResultPage, QueryExecutionId = queryExecutionId },
+                    mayFail: false);
+                throw;
+            }
 
-                if (rows.Count >= size)
-                {
-                    // After a call that ended exactly here Athena may still have nothing: the next page is empty then.
-                    hasNextPage = index < pageRows.Count || page.NextToken is not null;
-                    break;
-                }
-
-                if (page.NextToken is null)
-                {
-                    break;
-                }
-
-                position = Next(position, page.NextToken, size - rows.Count);
+            if (audited)
+            {
+                await _scope!.WriteAuditAsync(
+                    CreateEntry(statement, started, tick) with
+                    {
+                        Kind = AthenaAuditKind.ResultPage,
+                        Outcome = AthenaAuditOutcome.Succeeded,
+                        QueryExecutionId = queryExecutionId,
+                        Rows = rows.Count,
+                        Columns = columns
+                    },
+                    mayFail: true);
             }
         }
 
@@ -1167,14 +1197,27 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             TraceId = Activity.Current is { IdFormat: ActivityIdFormat.W3C } activity ? activity.TraceId.ToString() : null,
             Table = _query.Table,
             WorkGroup = statement.WorkGroup,
-            Sql = _options.AuditDetail switch
+            SqlFactory = _options.AuditDetail switch
             {
-                AthenaAuditDetail.Full => statement.Sql,
-                AthenaAuditDetail.Redacted => PrestoSqlAntlrProcessor.Redact(statement.Sql),
-                _ => null
+                AthenaAuditDetail.Full => () => statement.Sql,
+                AthenaAuditDetail.Redacted => () => Redacted(statement.Sql),
+                _ => () => null
             },
             Parameters = _options.AuditDetail == AthenaAuditDetail.Full ? statement.Parameters : []
         };
+
+    // A sink reads the statement when it likes, possibly on another thread: it never throws.
+    private static string Redacted(string sql)
+    {
+        try
+        {
+            return PrestoSqlAntlrProcessor.Redact(sql);
+        }
+        catch (Exception)
+        {
+            return "<statement hidden: it could not be redacted>";
+        }
+    }
 
     // Checks the budget of the request and the quota of the principal before the statement starts
     // and counts what it has scanned against both. `starting` is called when the statement is handed over.
