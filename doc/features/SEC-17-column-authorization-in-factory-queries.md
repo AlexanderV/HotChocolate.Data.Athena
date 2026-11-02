@@ -69,6 +69,7 @@ athena.Query<Employee>("hr.employees")
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 - [SEC-03](SEC-03-row-filters.md) — Глобальні фільтри рядків
 - [SRC-01](SRC-01-relations-with-dataloader.md) — Зв'язки через DataLoader
+- [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: відмова запиту фабрики має запис аудиту
 
 ---
 

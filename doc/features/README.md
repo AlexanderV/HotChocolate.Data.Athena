@@ -174,6 +174,7 @@
 | [OBS-02](OBS-02-audit.md) | Аудит запитів | сервер |
 | [OBS-03](OBS-03-response-statistics-and-opentelemetry.md) | Статистика у відповіді та OpenTelemetry | сервер |
 | [OBS-04](OBS-04-health-check.md) | Health check | сервер |
+| [OBS-13](OBS-13-audit-of-refusals.md) | Аудит відмов до запиту | сервер |
 
 ### Виправлені дефекти
 

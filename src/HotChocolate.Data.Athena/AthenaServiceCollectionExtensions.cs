@@ -80,7 +80,8 @@ public static class AthenaServiceCollectionExtensions
 
     /// <summary>
     /// Records who ran which Athena statement, what it cost and what it returned: <paramref name="write"/> gets
-    /// an <see cref="AthenaAuditEntry"/> for every statement. How much of the statement the entry holds, and what
+    /// an <see cref="AthenaAuditEntry"/> for every statement, and one with <see cref="AthenaAuditOutcome.Refused"/> for
+    /// every query a check refused before it had a statement. How much of the statement the entry holds, and what
     /// happens when a sink fails, are <see cref="AthenaOptions.AuditDetail"/> and <see cref="AthenaOptions.AuditFailureMode"/>.
     /// Any number of sinks may be added; each gets every entry.
     /// </summary>

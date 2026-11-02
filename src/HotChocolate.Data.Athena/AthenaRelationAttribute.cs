@@ -205,6 +205,20 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
 
     public async ValueTask<object?> ResolveAsync(IResolverContext context)
     {
+        try
+        {
+            return await LoadAsync(context);
+        }
+        catch (GraphQLException ex)
+        {
+            // A batch that was refused has its entry already; a loader that could not be made has none.
+            AthenaResolverContextExtensions.RecordRefusal(context, typeof(TChild), _relation.Table, ex);
+            throw;
+        }
+    }
+
+    private async ValueTask<object?> LoadAsync(IResolverContext context)
+    {
         // The filter is part of the batched query, the default middleware must not apply it per parent.
         if (AthenaResolverContextExtensions.HasFilterArgument(context))
         {

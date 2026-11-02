@@ -375,6 +375,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         => new(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.InvalidDistinct).Build());
 
     public override async ValueTask<List<T>> ToListAsync(CancellationToken cancellationToken = default)
+        => await RecordingRefusals(() => ListAsync(cancellationToken));
+
+    private async Task<List<T>> ListAsync(CancellationToken cancellationToken)
     {
         var query = Limit(_query.Take ?? _options.DefaultLimit);
 
@@ -402,12 +405,28 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// Runs the query and returns the rows as Athena sent them.
     /// </summary>
     internal Task<AthenaResultSet> ToResultSetAsync(CancellationToken cancellationToken)
-    {
-        EnsurePartitionFilter();
-        EnsureDistinct(_query);
-        EnsureOffset(_query);
+        => RecordingRefusals(() =>
+        {
+            EnsurePartitionFilter();
+            EnsureDistinct(_query);
+            EnsureOffset(_query);
 
-        return RunAsync(Limit(_query.Take ?? _options.DefaultLimit), count: false, cancellationToken);
+            return RunAsync(Limit(_query.Take ?? _options.DefaultLimit), count: false, cancellationToken);
+        });
+
+    // A check that refuses the query before its statement runs leaves an audit entry too; an error the statement
+    // ended with has one already.
+    private async Task<TResult> RecordingRefusals<TResult>(Func<Task<TResult>> run)
+    {
+        try
+        {
+            return await run();
+        }
+        catch (GraphQLException ex)
+        {
+            _scope?.RecordRefusal(ex, _options.AuditDetail, _origin, _query.Table);
+            throw;
+        }
     }
 
     public override async IAsyncEnumerable<T> ToAsyncEnumerable(
@@ -420,10 +439,10 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     }
 
     public override async ValueTask<T?> FirstOrDefaultAsync(CancellationToken cancellationToken = default)
-        => (await ExecuteAsync(Limit(1), cancellationToken)).FirstOrDefault();
+        => (await RecordingRefusals(() => ExecuteAsync(Limit(1), cancellationToken))).FirstOrDefault();
 
     public override async ValueTask<T?> SingleOrDefaultAsync(CancellationToken cancellationToken = default)
-        => (await ExecuteAsync(Limit(2), cancellationToken)).SingleOrDefault();
+        => (await RecordingRefusals(() => ExecuteAsync(Limit(2), cancellationToken))).SingleOrDefault();
 
     /// <summary>
     /// Reads the page that the <c>skip</c> / <c>take</c> arguments of an <c>[UseOffsetPaging]</c> field ask for.
@@ -454,12 +473,20 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             cancellationToken);
     }
 
-    public async Task<CollectionSegment<T>> ToCollectionSegmentAsync(
+    public Task<CollectionSegment<T>> ToCollectionSegmentAsync(
         int? skip,
         int? take,
         bool includeItems = true,
         bool includeTotalCount = false,
         CancellationToken cancellationToken = default)
+        => RecordingRefusals(() => ReadSegmentAsync(skip, take, includeItems, includeTotalCount, cancellationToken));
+
+    private async Task<CollectionSegment<T>> ReadSegmentAsync(
+        int? skip,
+        int? take,
+        bool includeItems,
+        bool includeTotalCount,
+        CancellationToken cancellationToken)
     {
         var offset = Skip(skip)._query.Skip ?? 0;
 
@@ -585,8 +612,19 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             includeTotalCount,
             cancellationToken);
 
+    private Task<Connection<T>> ReadConnectionAsync(
+        Func<AthenaColumn> key,
+        int? first,
+        string? after,
+        int? last,
+        string? before,
+        bool includeItems,
+        bool includeTotalCount,
+        CancellationToken cancellationToken)
+        => RecordingRefusals(() => ReadPageAsync(key, first, after, last, before, includeItems, includeTotalCount, cancellationToken));
+
     // The key is asked for only when the pages need it: distinct rows are identified by all their columns.
-    private async Task<Connection<T>> ReadConnectionAsync(
+    private async Task<Connection<T>> ReadPageAsync(
         Func<AthenaColumn> key,
         int? first,
         string? after,
@@ -704,6 +742,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     public Task<Connection<T>> ToStoredResultConnectionAsync(
         IResolverContext context,
         CancellationToken cancellationToken = default)
+        => RecordingRefusals(() => ReadStoredResultAsync(context, cancellationToken));
+
+    private Task<Connection<T>> ReadStoredResultAsync(IResolverContext context, CancellationToken cancellationToken)
     {
         var selection = context.GetSelectedField();
         var arguments = context.Selection.Field.Arguments;
@@ -717,7 +758,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 .Build());
         }
 
-        return ToStoredResultConnectionAsync(
+        return ReadStoredResultAsync(
             context.ArgumentValue<int?>("first"),
             context.ArgumentValue<string?>("after"),
             includeItems: selection.IsSelected("edges") || selection.IsSelected("nodes") || selection.IsSelected("pageInfo"),
@@ -726,12 +767,20 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     }
 
     /// <inheritdoc cref="ToStoredResultConnectionAsync(IResolverContext, CancellationToken)"/>
-    public async Task<Connection<T>> ToStoredResultConnectionAsync(
+    public Task<Connection<T>> ToStoredResultConnectionAsync(
         int? first,
         string? after,
         bool includeItems = true,
         bool includeTotalCount = false,
         CancellationToken cancellationToken = default)
+        => RecordingRefusals(() => ReadStoredResultAsync(first, after, includeItems, includeTotalCount, cancellationToken));
+
+    private async Task<Connection<T>> ReadStoredResultAsync(
+        int? first,
+        string? after,
+        bool includeItems,
+        bool includeTotalCount,
+        CancellationToken cancellationToken)
     {
         if (_runner is not IAthenaStoredResultRunner reader)
         {
@@ -850,7 +899,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             }
             catch (Exception ex) when (audited)
             {
-                await _scope!.WriteAuditAsync(
+                _scope!.MarkRecorded(ex);
+                await _scope.WriteAuditAsync(
                     FailedEntry(statement, ex, handedOver: true, started, tick) with { Kind = AthenaAuditKind.ResultPage, QueryExecutionId = queryExecutionId },
                     mayFail: false);
                 throw;
@@ -929,6 +979,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     }
 
     public override async ValueTask<int> CountAsync(CancellationToken cancellationToken = default)
+        => await RecordingRefusals(() => ReadCountAsync(cancellationToken));
+
+    private async Task<int> ReadCountAsync(CancellationToken cancellationToken)
     {
         EnsurePartitionFilter();
         EnsureDistinct(_query);
@@ -1130,6 +1183,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         catch (Exception ex)
         {
             // The error of the statement is the one to report, whatever happens to its entry.
+            _scope.MarkRecorded(ex);
             await _scope.WriteAuditAsync(FailedEntry(statement, ex, handedOver, started, tick), mayFail: false);
             throw;
         }
@@ -1177,6 +1231,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         return entry with
         {
             ErrorCode = error.Code,
+            Message = error.Message,
             QueryExecutionId = extensions is not null && extensions.TryGetValue("queryExecutionId", out var id) ? id as string : null,
             DataScannedInBytes = extensions is not null && extensions.TryGetValue("dataScannedInBytes", out var scanned) && scanned is long bytes ? bytes : 0
         };

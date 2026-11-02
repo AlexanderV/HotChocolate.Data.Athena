@@ -90,4 +90,5 @@ builder.Services.AddSingleton<IAthenaQueryInterceptor, OrderPolicy>();
 - [API-20](API-20-settings-layers.md) — налаштування, що задають межі до етапу; етап діє поверх них
 - [SRC-26](SRC-26-client-argument-policy.md) — політика аргументів клієнта; етап вирішує те, що вона не може (за користувачем)
 - [AGG-21](AGG-21-aggregation-settings.md) — дозволене в агрегації; рішення на користувача — тут
+- [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: відмова етапу має запис аудиту
 - Відкриті пункти [чекліста](../checklist.md): TEN-04 (шар користувача для налаштувань), ARCH-01 (типізована модель запиту), ARCH-03 (один спосіб створення запиту)

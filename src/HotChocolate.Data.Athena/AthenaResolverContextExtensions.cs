@@ -27,6 +27,20 @@ public static class AthenaResolverContextExtensions
     public static AthenaPrestoExecutable<T> AthenaQuery<T>(this IResolverContext context, AthenaTable table)
         where T : class, new()
     {
+        try
+        {
+            return CreateQuery<T>(context, table);
+        }
+        catch (GraphQLException ex)
+        {
+            RecordRefusal(context, typeof(T), table, ex);
+            throw;
+        }
+    }
+
+    private static AthenaPrestoExecutable<T> CreateQuery<T>(IResolverContext context, AthenaTable table)
+        where T : class, new()
+    {
         var map = AthenaEntityMap.For<T>();
         var guard = CreateGuard(context, typeof(T));
         var columns = GetSelectedColumns(context, map, typeof(T), guard, out var undeclaredField);
@@ -79,14 +93,36 @@ public static class AthenaResolverContextExtensions
     public static AthenaAggregationQuery<T> AthenaAggregation<T>(this IResolverContext context, AthenaTable table)
         where T : class, new()
     {
-        var map = AthenaEntityMap.For<T>();
-        var guard = CreateGuard(context, typeof(T));
-        var options = GetOptions(context, typeof(T));
-        var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options);
+        try
+        {
+            var map = AthenaEntityMap.For<T>();
+            var guard = CreateGuard(context, typeof(T));
+            var options = GetOptions(context, typeof(T));
+            var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options);
 
-        return new AthenaAggregationQuery<T>(
-            AthenaAggregationQuery<T>.Shape(context, query, guard, options),
-            definition => CreateExecutable<AthenaAggregateRow>(context, ApplyFinal(context, typeof(T), definition), options));
+            return new AthenaAggregationQuery<T>(
+                AthenaAggregationQuery<T>.Shape(context, query, guard, options),
+                definition => Final(definition, options));
+        }
+        catch (GraphQLException ex)
+        {
+            RecordRefusal(context, typeof(T), table, ex);
+            throw;
+        }
+
+        // The final stage sees the aggregation when it runs.
+        AthenaPrestoExecutable<AthenaAggregateRow> Final(AthenaQueryDefinition definition, AthenaOptions options)
+        {
+            try
+            {
+                return CreateExecutable<AthenaAggregateRow>(context, ApplyFinal(context, typeof(T), definition), options);
+            }
+            catch (GraphQLException ex)
+            {
+                RecordRefusal(context, typeof(T), table, ex);
+                throw;
+            }
+        }
     }
 
     /// <summary>
@@ -96,6 +132,24 @@ public static class AthenaResolverContextExtensions
     /// </summary>
     public static AthenaPrestoExecutable<TResult> AthenaAggregate<TSource, TResult>(
         this IResolverContext context,
+        AthenaTable table,
+        Action<AthenaAggregateBuilder<TSource, TResult>> configure)
+        where TSource : class, new()
+        where TResult : class, new()
+    {
+        try
+        {
+            return CreateAggregate(context, table, configure);
+        }
+        catch (GraphQLException ex)
+        {
+            RecordRefusal(context, typeof(TSource), table, ex);
+            throw;
+        }
+    }
+
+    private static AthenaPrestoExecutable<TResult> CreateAggregate<TSource, TResult>(
+        IResolverContext context,
         AthenaTable table,
         Action<AthenaAggregateBuilder<TSource, TResult>> configure)
         where TSource : class, new()
@@ -131,6 +185,20 @@ public static class AthenaResolverContextExtensions
         };
 
         return CreateExecutable<TResult>(context, ApplyFinal(context, typeof(TSource), query), options);
+    }
+
+    /// <summary>
+    /// Leaves an audit entry for a query a check refused before it had a statement: a column the user may not
+    /// read, a filter over the limits, an argument the server does not allow, the final stage.
+    /// </summary>
+    internal static void RecordRefusal(IResolverContext context, Type entityType, AthenaTable table, GraphQLException exception)
+    {
+        if (context.RequestServices.GetService<AthenaRequestScope>() is not { IsAudited: true } scope)
+        {
+            return;
+        }
+
+        scope.RecordRefusal(exception, GetOptions(context, entityType).AuditDetail, AthenaAuditOrigin.From(context), table.ToSql());
     }
 
     // Row filters and other interceptors come first, the client cannot get in front of them.

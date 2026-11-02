@@ -290,17 +290,6 @@ public class AuditTests
         Assert.Null(entry.ErrorCode);
     }
 
-    [Fact]
-    public async Task A_statement_that_is_refused_before_it_exists_has_no_entry()
-    {
-        var executor = await CreateAsync(configureOptions: o => o.RequirePartitionFilter = true);
-
-        var json = await RunAsync(executor, "{ logs { id } }");
-
-        Assert.Contains(AthenaErrorCodes.PartitionFilterRequired, json);
-        Assert.Empty(_recorder.All());
-    }
-
     // ---- how much the entry holds
 
     [Fact]
@@ -835,46 +824,6 @@ public class AuditTests
 
         // The first query scanned 4096 bytes before its result was withheld: the quota of 1000 is gone.
         Assert.Contains(AthenaErrorCodes.QuotaExceeded, second);
-    }
-
-    // ---- what has no entry yet
-
-    // OBS-13: a refusal before the statement exists is not recorded yet.
-    [Fact]
-    public async Task A_column_the_user_may_not_read_leaves_no_entry_for_now()
-    {
-        var runner = new FakeRunner { Handler = _ => Result() };
-        var executor = await CreateAsync(s => s.AddSingleton<IAthenaColumnAuthorizer, NoKind>(), runner: runner);
-
-        var json = await RunAsync(executor, "{ events { kind } }");
-
-        Assert.Contains(AthenaErrorCodes.ColumnForbidden, json);
-        Assert.Empty(runner.Statements);
-        Assert.Empty(_recorder.All());
-    }
-
-    // OBS-13
-    [Fact]
-    public async Task A_query_the_final_stage_refused_leaves_no_entry_for_now()
-    {
-        var executor = await CreateAsync(s => s.AddAthenaFinalQuery(final => throw final.Refuse("No.")));
-
-        var json = await RunAsync(executor, "{ events { id } }");
-
-        Assert.Contains(AthenaErrorCodes.QueryRefused, json);
-        Assert.Empty(_recorder.All());
-    }
-
-    // OBS-13
-    [Fact]
-    public async Task A_filter_that_is_too_complex_leaves_no_entry_for_now()
-    {
-        var executor = await CreateAsync(configureOptions: o => o.FilterLimits.MaxPredicates = 1);
-
-        var json = await RunAsync(executor, """{ events(where: { and: [{ kind: { eq: "a" } }, { id: { eq: "b" } }] }) { id } }""");
-
-        Assert.Contains(AthenaErrorCodes.FilterTooComplex, json);
-        Assert.Empty(_recorder.All());
     }
 
     // ---- support

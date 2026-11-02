@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using HotChocolate.Resolvers;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -14,7 +16,7 @@ public sealed class AthenaRequestScope(
     IAthenaScanQuotaProvider? quotaProvider = null,
     TimeProvider? timeProvider = null,
     IEnumerable<IAthenaAuditSink>? auditSinks = null,
-    ILogger<AthenaRequestScope>? logger = null)
+    ILogger<AthenaRequestScope>? logger = null) : IAsyncDisposable, IDisposable
 {
     /// <summary>The key the scope is stored with in the context data of the request.</summary>
     public const string ContextDataKey = "HotChocolate.Data.Athena.RequestScope";
@@ -195,6 +197,97 @@ public sealed class AthenaRequestScope(
                 .SetCode(AthenaErrorCodes.AuditFailed)
                 .Build());
         }
+    }
+
+    // The errors that have an entry already: the failure of a statement, or a refusal seen by an inner check.
+    private readonly ConditionalWeakTable<Exception, object> _recorded = new();
+    private readonly HashSet<string> _refusals = [];
+    private readonly List<Task> _pendingWrites = [];
+
+    // These say that a result that was read could not be handed over: the statement has its entry.
+    private static readonly HashSet<string> s_resultErrors =
+    [
+        AthenaErrorCodes.InvalidValue,
+        AthenaErrorCodes.NullValue,
+        AthenaErrorCodes.ValueOutOfRange,
+        AthenaErrorCodes.ResultTruncated,
+        AthenaErrorCodes.AuditFailed
+    ];
+
+    /// <summary><paramref name="exception"/> has an entry: a place it passes later does not record it again.</summary>
+    internal void MarkRecorded(Exception exception) => _recorded.AddOrUpdate(exception, exception);
+
+    /// <summary>
+    /// Records a query the gateway refused before its statement ran: the rights to a column, the partition check,
+    /// the final stage, the limits of a filter or of an argument, a cursor. Only an error with a code of
+    /// <see cref="AthenaErrorCodes"/> counts; one that has an entry already is skipped, and so is the same refusal
+    /// at the same place of the request (a relation under every row of a list).
+    /// </summary>
+    /// <remarks>
+    /// The check that refuses may run in a synchronous method, so the entry is handed to the sinks at once and the
+    /// write is finished when the services of the request are disposed, before the sinks of the request are.
+    /// </remarks>
+    internal void RecordRefusal(Exception exception, AthenaAuditDetail detail, AthenaAuditOrigin? origin, string? table)
+    {
+        if (!IsAudited
+            || detail == AthenaAuditDetail.Off
+            || exception is not GraphQLException { Errors: [{ Code: { } code } error, ..] }
+            || !code.StartsWith("ATHENA_", StringComparison.Ordinal)
+            || s_resultErrors.Contains(code)
+            || !_recorded.TryAdd(exception, exception))
+        {
+            return;
+        }
+
+        lock (_pendingWrites)
+        {
+            if (!_refusals.Add(string.Join('\u001f', origin?.Field, origin?.Path, table, code, error.Message)))
+            {
+                return;
+            }
+        }
+
+        var entry = new AthenaAuditEntry
+        {
+            Timestamp = _time.GetUtcNow(),
+            Outcome = AthenaAuditOutcome.Refused,
+            ErrorCode = code,
+            Message = error.Message,
+            Principal = Principal,
+            User = origin?.User,
+            Operation = origin?.Operation,
+            OperationType = origin?.OperationType,
+            Field = origin?.Field,
+            Path = origin?.Path,
+            TraceId = Activity.Current is { IdFormat: ActivityIdFormat.W3C } activity ? activity.TraceId.ToString() : null,
+            Table = table
+        };
+
+        var write = WriteAuditAsync(entry, mayFail: false).AsTask();
+
+        lock (_pendingWrites)
+        {
+            _pendingWrites.Add(write);
+        }
+    }
+
+    /// <summary>Waits for the entries of refusals the sinks have not finished writing.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        Task[] pending;
+
+        lock (_pendingWrites)
+        {
+            pending = [.. _pendingWrites];
+        }
+
+        // A write never fails: a sink that does is logged.
+        await Task.WhenAll(pending);
+    }
+
+    // Disposed without waiting, the writes finish on their own.
+    public void Dispose()
+    {
     }
 
     /// <summary>

@@ -93,6 +93,7 @@ builder.Services
 - [SRC-03](SRC-03-rows-per-parent.md) — Не більше N дочірніх рядків на кожного батька
 - [AGG-21](AGG-21-aggregation-settings.md) — Налаштування агрегації з GraphQL
 - [HC-17](HC-17-final-query-stage.md) — рішення за користувачем над тим, що клієнт вибрав
+- [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: недозволений аргумент має запис аудиту
 - SRC-28, PERF-09, GQL-26, TEN-04, ARCH-07 — відкриті пункти [чекліста](../checklist.md)
 
 ---

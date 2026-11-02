@@ -65,6 +65,7 @@ public Task<CollectionSegment<Species>> GetSpecies(IResolverContext context, Can
 - [GQL-05](GQL-05-cursor-paging.md) — Курсорна пагінація
 - [GQL-07](GQL-07-query-options-as-arguments.md) — Параметри запиту як аргументи поля
 - [AGG-02](AGG-02-client-shaped-aggregations.md) — Агрегації, які формує клієнт
+- [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: `skip` понад межу має запис аудиту
 
 ---
 

@@ -75,6 +75,7 @@ public IExecutable<Product> GetProducts(IResolverContext context)
 - [FLT-03](FLT-03-string-operators.md) — Розширені оператори рядків
 - [FLT-06](FLT-06-custom-filter-operators.md) — Власні оператори фільтра
 - [COST-03](COST-03-offset-limit.md) — Межа для `skip`
+- [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: фільтр понад межу має запис аудиту
 
 ---
 

@@ -44,7 +44,11 @@ public enum AthenaAuditOutcome
     /// <summary>The statement was started and ended with an error: Athena, the queue, a time limit.</summary>
     Failed = 1,
 
-    /// <summary>The gateway did not start the statement: the budget of the request or the scan quota refused it.</summary>
+    /// <summary>
+    /// The gateway did not start the statement: the budget of the request or the scan quota refused it, or a check
+    /// refused the query before its statement was made — the rights to a column, the partition check, the final
+    /// stage of the server, the limits of a filter or of an argument, a cursor. Such an entry has no statement.
+    /// </summary>
     Refused = 2,
 
     /// <summary>The caller gave up on the statement.</summary>
@@ -65,8 +69,9 @@ public enum AthenaAuditKind
 }
 
 /// <summary>
-/// Receives the audit entries of the Athena statements, see <c>AddAthenaAudit</c>. It is called in the flow of
-/// the response: a slow sink slows the query down, so a sink that writes to a store queues the entry.
+/// Receives the audit entries of the Athena statements and of the queries refused before they had one, see
+/// <c>AddAthenaAudit</c>. It is called in the flow of the response: a slow sink slows the query down, so a sink
+/// that writes to a store queues the entry.
 /// </summary>
 public interface IAthenaAuditSink
 {
@@ -92,6 +97,12 @@ public sealed record AthenaAuditEntry
 
     /// <summary>The code of the error (<see cref="AthenaErrorCodes"/>) when the statement did not succeed and the error has one.</summary>
     public string? ErrorCode { get; init; }
+
+    /// <summary>
+    /// The message of the error, as the client got it: for a refusal it names the column, the partition or the
+    /// limit; the details of an Athena error are in it only with <see cref="AthenaOptions.IncludeErrorDetails"/>.
+    /// </summary>
+    public string? Message { get; init; }
 
     /// <summary>The tenant or user of <c>AddAthenaPrincipal</c>, <c>null</c> for nobody in particular.</summary>
     public string? Principal { get; init; }
@@ -209,7 +220,7 @@ internal sealed class LoggerAthenaAuditSink(ILoggerFactory? loggerFactory = null
     {
         _logger.Log(
             entry.Outcome == AthenaAuditOutcome.Succeeded ? LogLevel.Information : LogLevel.Warning,
-            "Athena audit: {Outcome} {Field} by {Principal} in {Operation}: query {QueryExecutionId}, {DataScannedInBytes} bytes scanned, {Rows} rows, error {ErrorCode}",
+            "Athena audit: {Outcome} {Field} by {Principal} in {Operation}: query {QueryExecutionId}, {DataScannedInBytes} bytes scanned, {Rows} rows, error {ErrorCode} {ErrorMessage}",
             entry.Outcome,
             entry.Field,
             entry.Principal,
@@ -217,7 +228,8 @@ internal sealed class LoggerAthenaAuditSink(ILoggerFactory? loggerFactory = null
             entry.QueryExecutionId,
             entry.DataScannedInBytes,
             entry.Rows,
-            entry.ErrorCode);
+            entry.ErrorCode,
+            entry.Message);
 
         return ValueTask.CompletedTask;
     }

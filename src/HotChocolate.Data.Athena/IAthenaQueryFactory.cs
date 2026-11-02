@@ -34,18 +34,23 @@ internal sealed class AthenaQueryFactory(
         // The same rule as for a field whose resolver needs the entity: what the user may not read is left out.
         var columns = map.Columns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)).ToArray();
 
+        // Outside of a resolver there is no field: the settings of the entity apply.
+        var settings = AthenaSettings.Resolve(options.Value, typeof(T));
+
         if (columns.Length == 0)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            var refused = new GraphQLException(ErrorBuilder.New()
                 .SetMessage($"None of the fields of `{typeof(T).Name}` may be read.")
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
                 .Build());
+
+            scope?.RecordRefusal(refused, settings.AuditDetail, origin: null, table.ToSql());
+            throw refused;
         }
 
         return new(
             runner,
-            // Outside of a resolver there is no field: the settings of the entity apply.
-            AthenaSettings.Resolve(options.Value, typeof(T)),
+            settings,
             interceptors.Aggregate(
                 AthenaQueryDefinition.Create(table, map) with
                 {
