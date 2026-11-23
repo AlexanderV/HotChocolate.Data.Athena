@@ -8,7 +8,7 @@ namespace HotChocolate.Data.Athena.Tests;
 internal sealed class FakeRunner : IAthenaQueryRunner
 {
     // The functions the entities, masks and operators of the tests bring along.
-    private static readonly HashSet<string> s_testFunctions = ["upper", "round", "date_trunc", "soundex", "current_user"];
+    private static readonly HashSet<string> s_testFunctions = ["upper", "round", "date_trunc", "soundex", "current_user", "now", "rand", "current_date", "my_udf"];
 
     public List<string> Statements { get; } = [];
 

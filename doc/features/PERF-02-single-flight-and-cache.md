@@ -33,6 +33,7 @@ builder.Services.AddAthenaGateway(o =>
 - [API-02](API-02-idempotent-start-and-result-reuse.md) — Ідемпотентний старт і повторне використання результатів
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 - [PERF-06](PERF-06-cache-memory-bounds.md) — Кеш шлюзу: межа пам'яті й витіснення
+- [SEC-12](SEC-12-nondeterministic-expressions.md) — Інструкції з `now()`, `rand()` і подібними не кешуються
 
 ---
 

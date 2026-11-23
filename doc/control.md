@@ -238,6 +238,7 @@
 | [SEC-01](features/SEC-01-sql-injection-protection.md) захист від ін'єкцій | завжди ввімкнено, вимкнути не можна — так і має бути | — |
 | [SEC-14](features/SEC-14-client-error-policy.md) політика помилок | нічого: клієнт дістає код, `queryExecutionId` і категорію | `IncludeErrorDetails` — глобально; власний текст — фільтр помилок Hot Chocolate над `AthenaQueryException` | окремі коди за `ErrorType`; на поле й користувача |
 | [SEC-11](features/SEC-11-sql-source-check.md) перевірка джерел | нічого: імена таблиць і функцій клієнт не задає | `SqlSources`: `RestrictTables` (типово ввімкнено), `AllowedTables`, `AllowedFunctions`, `DeniedFunctions` — глобально | на сутність і поле; звірка з каталогом (подання) |
+| [SEC-12](features/SEC-12-nondeterministic-expressions.md) недетерміновані вирази | нічого; свіжі дані для всієї операції — `@athena(maxAge: 0)` ([GQL-25](features/GQL-25-request-directive.md)) | `NondeterministicFunctions` — глобально: додати свою функцію або прибрати, щоб кешувати попри неї | перемикач на сутність і поле |
 | [SEC-02](features/SEC-02-server-predicates.md) серверні предикати | `.Where()`, `.WhereIn()` на поле | серверний предикат на зв'язок (SRC-29) |
 | [SEC-03](features/SEC-03-row-filters.md) фільтри рядків | на сутність, значення з сервісів запиту | на користувача як шар налаштувань (TEN-04) |
 | [SEC-09](features/SEC-09-server-predicate-expressions.md) предикат-вираз | `.Where(e => …)` з довільними операторами на поле, у фільтрі рядків, агрегації й перехоплювачі; клієнт має власний `where` | арифметика й функції над колонкою — через `[AthenaExpression]` |
@@ -408,7 +409,7 @@
 | Рівні серверного керування | SRC-29, FLT-23, DX-09, TEN-04, COST-18 |
 | API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-15, COST-19, COST-21 |
-| Безпека, орендарі | SEC-12, SEC-13, SEC-16, TEN-03 – TEN-06 |
+| Безпека, орендарі | SEC-13, SEC-16, TEN-03 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |

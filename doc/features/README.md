@@ -88,6 +88,7 @@
 | [SEC-09](SEC-09-server-predicate-expressions.md) | Серверні предикати з довільними операторами | сервер |
 | [SEC-10](SEC-10-column-masking.md) | Маскування колонок | сервер |
 | [SEC-11](SEC-11-sql-source-check.md) | Перевірка джерел у згенерованому SQL | сервер |
+| [SEC-12](SEC-12-nondeterministic-expressions.md) | Недетерміновані вирази поза кешем | сервер |
 | [SEC-14](SEC-14-client-error-policy.md) | Політика помилок для клієнта | сервер |
 | [SEC-15](SEC-15-computed-column-access.md) | Обчислювані колонки успадковують захист колонок, які читають | сервер |
 | [SEC-17](SEC-17-column-authorization-in-factory-queries.md) | Авторизація колонок у запитах фабрики | сервер |

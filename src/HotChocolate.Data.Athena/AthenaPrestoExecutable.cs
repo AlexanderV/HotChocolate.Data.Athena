@@ -1087,11 +1087,25 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     {
         AthenaStatement statement;
 
+        // Only a statement that may be cached or reused is looked at for what changes from run to run.
+        var mayKeep = _options.CacheDuration > TimeSpan.Zero || _options.ResultReuseMaxAge > TimeSpan.Zero;
+        string? changing = null;
+
+        void Inspect(Antlr4.Runtime.Tree.IParseTree tree)
+        {
+            CheckSources(tree);
+
+            if (mayKeep && _options.NondeterministicFunctions.Count > 0)
+            {
+                changing = AthenaSqlSources.Read(tree).Functions.FirstOrDefault(_options.NondeterministicFunctions.Contains);
+            }
+        }
+
         try
         {
             statement = _options.UseExecutionParameters
-                ? PrestoSqlAntlrProcessor.ValidateAndParameterize(rawSql, CheckSources)
-                : PrestoSqlAntlrProcessor.ValidateAndOptimize(rawSql, inspect: CheckSources);
+                ? PrestoSqlAntlrProcessor.ValidateAndParameterize(rawSql, Inspect)
+                : PrestoSqlAntlrProcessor.ValidateAndOptimize(rawSql, inspect: Inspect);
         }
         catch (GraphQLException ex) when (!_options.IncludeErrorDetails && ex.Errors is [{ Code: AthenaErrorCodes.InvalidSql } refused])
         {
@@ -1113,14 +1127,17 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             : _options.TotalTimeout;
 
         // The runner has the global options only: what the layers of this query say travels with the statement.
+        // A result of now() or rand() is right for its own run only.
         return statement with
         {
             WorkGroup = _query.WorkGroup ?? _options.WorkGroup,
             Timeout = _scope is null ? total : _scope.NarrowTimeout(total),
             QueryTimeout = _options.QueryTimeout,
             MaxRetries = _options.MaxRetries,
-            ResultReuseMaxAge = _scope is null ? _options.ResultReuseMaxAge : _scope.NarrowReuse(_options.ResultReuseMaxAge),
-            CacheDuration = _scope is null ? _options.CacheDuration : _scope.NarrowAge(_options.CacheDuration),
+            ResultReuseMaxAge = changing is not null ? TimeSpan.Zero
+                : _scope is null ? _options.ResultReuseMaxAge : _scope.NarrowReuse(_options.ResultReuseMaxAge),
+            CacheDuration = changing is not null ? TimeSpan.Zero
+                : _scope is null ? _options.CacheDuration : _scope.NarrowAge(_options.CacheDuration),
             MaxScannedBytes = Smaller(_options.MaxScannedBytesPerQuery, _scope?.RemainingScanBudget),
             ScanEstimate = AthenaScanEstimate.For(query ?? _query, _options),
             // A layer may have lifted the limit.

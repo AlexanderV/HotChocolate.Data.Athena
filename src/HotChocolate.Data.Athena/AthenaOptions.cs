@@ -174,6 +174,18 @@ public sealed class AthenaOptions
     public TimeSpan? CacheDuration { get; set; }
 
     /// <summary>
+    /// Functions whose result changes from one run to the next: a statement that calls one is neither kept in the
+    /// gateway cache nor answered with a result Athena reuses, whatever <see cref="CacheDuration"/> and
+    /// <see cref="ResultReuseMaxAge"/> say. Statements that run at the same time still share one run. Add your own
+    /// functions; remove one to let its statements be cached anyway. Names in lower case, without a catalog.
+    /// </summary>
+    public ISet<string> NondeterministicFunctions { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "now", "current_date", "current_time", "current_timestamp", "localtime", "localtimestamp",
+        "rand", "random", "uuid", "shuffle"
+    };
+
+    /// <summary>
     /// The number of results the gateway cache holds; the one used longest ago is evicted first.
     /// </summary>
     public int CacheMaxEntries { get; set; } = 1000;
