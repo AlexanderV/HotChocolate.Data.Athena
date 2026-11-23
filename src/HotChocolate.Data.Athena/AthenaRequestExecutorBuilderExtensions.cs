@@ -70,6 +70,15 @@ public static class AthenaRequestExecutorBuilderExtensions
         => builder.BindRuntimeType<AthenaDecimal, AthenaDecimalType>();
 
     /// <summary>
+    /// Writes every <see cref="long"/> of the schema (<c>bigint</c> of Athena) as the string scalar <c>BigInt</c>
+    /// (<see cref="AthenaBigIntType"/>) instead of the number <c>Long</c>: JavaScript reads a number above 2^53
+    /// with other digits. Fields, arguments and filters change alike. For a single field use
+    /// <c>[GraphQLType&lt;AthenaBigIntType&gt;]</c> on its property instead.
+    /// </summary>
+    public static IRequestExecutorBuilder AddAthenaLongAsString(this IRequestExecutorBuilder builder)
+        => builder.BindRuntimeType<long, AthenaBigIntType>().TryAddTypeInterceptor<AthenaBigIntFilters>();
+
+    /// <summary>
     /// Adds the directive <c>query @athena(timeout: 10, maxScannedBytes: 1000000, maxQueries: 3, maxAge: 60)</c>:
     /// the client narrows what the whole operation may do with Athena. The server's limits stay, the smaller
     /// of the two applies. Without this call the directive does not exist.

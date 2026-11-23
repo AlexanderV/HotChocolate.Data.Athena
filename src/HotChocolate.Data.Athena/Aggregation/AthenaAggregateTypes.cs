@@ -215,7 +215,8 @@ internal sealed class AthenaAggregationTypes
             {
                 descriptor.Field("count")
                     .Description("The number of rows in the group.")
-                    .Type<LongType>()
+                    // The scalar bound to long: Long, or BigInt after AddAthenaLongAsString.
+                    .Type(typeof(long?))
                     .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue("count", typeof(long)));
             }
 

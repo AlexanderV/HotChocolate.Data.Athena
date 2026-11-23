@@ -137,6 +137,7 @@
 | --- | --- | --- |
 | [TYPE-01](TYPE-01-scalar-types.md) | Скалярні типи | бібліотека |
 | [TYPE-02](TYPE-02-complex-types.md) | Складні типи | бібліотека |
+| [TYPE-04](TYPE-04-bigint-as-string.md) | `bigint` рядком для клієнтів JavaScript | сервер |
 
 ### GraphQL
 

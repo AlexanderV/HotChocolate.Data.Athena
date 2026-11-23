@@ -295,8 +295,9 @@
 
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
-| [TYPE-01](features/TYPE-01-scalar-types.md) скалярні типи | не потрібно | `[AthenaColumn]`, `[AthenaIgnore]` на властивість | конвертери (TYPE-05), політика імен (TYPE-09), `Long` рядком (TYPE-04) |
+| [TYPE-01](features/TYPE-01-scalar-types.md) скалярні типи | не потрібно | `[AthenaColumn]`, `[AthenaIgnore]` на властивість | конвертери (TYPE-05), політика імен (TYPE-09) |
 | [TYPE-02](features/TYPE-02-complex-types.md) складні типи | вибір вкладених полів | типи властивостей | читати лише запитані підполя (TYPE-03) |
+| [TYPE-04](features/TYPE-04-bigint-as-string.md) `bigint` рядком | нічого: тип поля задано в схемі, клієнт бачить `BigInt` в інтроспекції | `AddAthenaLongAsString()` — уся схема; `[GraphQLType<AthenaBigIntType>]` — одне поле | фільтр поля з атрибутом лишається числовим |
 
 ### GraphQL
 

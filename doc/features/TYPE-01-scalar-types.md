@@ -17,7 +17,7 @@ Athena повертає всі значення текстом. Бібліоте
 | `varchar` | `string` |
 | `char(n)` | `string` з `[AthenaColumn(FixedLength = true)]` — [BUG-13](BUG-13-char-padding.md) |
 | `boolean` | `bool` |
-| `tinyint`, `smallint`, `integer`, `bigint` | `byte`, `short`, `int`, `long` |
+| `tinyint`, `smallint`, `integer`, `bigint` | `byte`, `short`, `int`, `long` (скаляр `Long`; рядком — `BigInt`, [TYPE-04](TYPE-04-bigint-as-string.md)) |
 | `real`, `double` | `float`, `double` |
 | `decimal` до 28 цифр | `decimal` |
 | `decimal` до 38 цифр | `AthenaDecimal` (скаляр `BigDecimal`) |

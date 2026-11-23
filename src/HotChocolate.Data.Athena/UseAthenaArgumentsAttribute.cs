@@ -78,7 +78,7 @@ internal static class AthenaArgumentFields
 
         if (arguments.HasFlag(AthenaArguments.AsOfVersion))
         {
-            descriptor.Argument("asOfVersion", a => a.Type<LongType>().Description("Reads this snapshot of the table."));
+            descriptor.Argument("asOfVersion", a => a.Type(typeof(long?)).Description("Reads this snapshot of the table."));
         }
 
         if (arguments.HasFlag(AthenaArguments.Sample))

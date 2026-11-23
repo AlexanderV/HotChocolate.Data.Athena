@@ -309,7 +309,7 @@
 #### Типи даних і мапінг
 
 - [ ] **TYPE-03** Проєкція підполів `row`: читати лише запитані вкладені поля
-- [ ] **TYPE-04** `bigint` понад 2^53 для клієнтів JavaScript: опція серіалізації `Long` рядком.
+- [x] **TYPE-04** `bigint` понад 2^53 для клієнтів JavaScript: опція серіалізації `Long` рядком. Зроблено: скаляр `BigInt` (`AthenaBigIntType`) — вихід рядком, вхід рядком або числом; `AddAthenaLongAsString()` прив'язує до нього кожен `long` схеми, зокрема фільтри (`BigIntOperationFilterInput`), агрегати, `count` і `asOfVersion`; для одного поля — `[GraphQLType<AthenaBigIntType>]`. Клієнтської ручки немає: тип поля статичний. Оголошення `scalar Long` лишається в схемі без використань — [опис](features/TYPE-04-bigint-as-string.md)
 - [ ] **TYPE-05** Конвертери значень (`[AthenaConverter]`) в обидва боки — читання й літерал фільтра: epoch-мілісекунди ↔ `DateTimeOffset`, `'Y'/'N'` ↔ `bool`, рядкова дата ↔ `DateOnly`.
 - [ ] **TYPE-06** Тип `uuid`: літерал `UUID '...'` для `Guid`. Перевірено на Trino 435: порівняння колонки `uuid` з рядком дає помилку типів, з літералом `UUID '...'` працює. За документацією Athena `uuid` існує лише як тип у запитах, колонкою таблиці Hive бути не може (`Unsupported Hive type: uuid`), для Iceberg у переліку типів його немає — тож практична користь мала.
 - [ ] **TYPE-07** Місцевий час: `timestamp` без поясу як `DateTimeKind.Unspecified` / скаляр `LocalDateTime`, а не примусовий UTC.
