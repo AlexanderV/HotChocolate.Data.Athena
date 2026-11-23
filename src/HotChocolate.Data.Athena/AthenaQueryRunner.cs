@@ -12,7 +12,7 @@ namespace HotChocolate.Data.Athena;
 /// <summary>
 /// Drives the asynchronous life cycle of an Athena query: start, poll, read the result pages.
 /// </summary>
-public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultRunner, IDisposable, IAsyncDisposable
+public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IDisposable, IAsyncDisposable
 {
     private readonly AthenaClientPool _clients;
     private readonly AthenaOptions _options;
@@ -118,14 +118,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
     private async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, bool readRows, CancellationToken cancellationToken)
     {
-        // Athena would reject the statement after it has waited in the queue.
-        if (System.Text.Encoding.UTF8.GetByteCount(statement.Sql) is var length && length > _options.MaxQueryLength)
-        {
-            throw new GraphQLException(ErrorBuilder.New()
-                .SetMessage($"The query is {length} bytes long, Athena accepts {_options.MaxQueryLength}.")
-                .SetCode(AthenaErrorCodes.QueryTooLarge)
-                .Build());
-        }
+        EnsureLength(statement);
 
         using var activity = AthenaDiagnostics.ActivitySource.StartActivity("athena.query", ActivityKind.Client);
         activity?.SetTag("db.system", "athena");
@@ -208,6 +201,108 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             AthenaDiagnostics.Duration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             place.Leave();
         }
+    }
+
+    // Athena would reject the statement after it has waited in the queue.
+    private void EnsureLength(AthenaStatement statement)
+    {
+        if (System.Text.Encoding.UTF8.GetByteCount(statement.Sql) is var length && length > _options.MaxQueryLength)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"The query is {length} bytes long, Athena accepts {_options.MaxQueryLength}.")
+                .SetCode(AthenaErrorCodes.QueryTooLarge)
+                .Build());
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<string> BeginAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
+    {
+        EnsureLength(statement);
+
+        using var lease = Rent(statement.Principal);
+
+        // The token makes a repeated start call idempotent; a query that runs on its own is not restarted.
+        var request = CreateRequest(statement, Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            var response = await InvokeAsync(
+                () => lease.Client.StartQueryExecutionAsync(request, cancellationToken),
+                cancellationToken);
+
+            _logger.LogInformation("Athena query {QueryExecutionId} was started in the background", response.QueryExecutionId);
+            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "started"));
+
+            return response.QueryExecutionId;
+        }
+        catch (AmazonAthenaException ex)
+        {
+            throw RequestFailed(ex);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<AthenaJobState> GetStateAsync(string queryExecutionId, string? principal = null, CancellationToken cancellationToken = default)
+    {
+        using var lease = Rent(principal);
+
+        try
+        {
+            var response = await InvokeAsync(
+                () => lease.Client.GetQueryExecutionAsync(new GetQueryExecutionRequest { QueryExecutionId = queryExecutionId }, cancellationToken),
+                cancellationToken);
+
+            return CreateState(response.QueryExecution, queryExecutionId);
+        }
+        catch (AmazonAthenaException ex)
+        {
+            throw RequestFailed(ex);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<AthenaJobState> CancelAsync(string queryExecutionId, string? principal = null, CancellationToken cancellationToken = default)
+    {
+        using var lease = Rent(principal);
+
+        try
+        {
+            await InvokeAsync(
+                () => lease.Client.StopQueryExecutionAsync(new StopQueryExecutionRequest { QueryExecutionId = queryExecutionId }, cancellationToken),
+                cancellationToken);
+
+            _logger.LogInformation("Athena query {QueryExecutionId} was asked to stop", queryExecutionId);
+        }
+        catch (AmazonAthenaException ex)
+        {
+            throw RequestFailed(ex);
+        }
+
+        return await GetStateAsync(queryExecutionId, principal, cancellationToken);
+    }
+
+    private AthenaJobState CreateState(QueryExecution execution, string queryExecutionId)
+    {
+        var status = execution.Status;
+        var statistics = CreateStatistics(execution, queryExecutionId);
+
+        var state = status.State == QueryExecutionState.QUEUED ? AthenaJobStatus.Queued
+            : status.State == QueryExecutionState.RUNNING ? AthenaJobStatus.Running
+            : status.State == QueryExecutionState.SUCCEEDED ? AthenaJobStatus.Succeeded
+            : status.State == QueryExecutionState.CANCELLED ? AthenaJobStatus.Cancelled
+            : status.State == QueryExecutionState.FAILED ? AthenaJobStatus.Failed
+            : AthenaJobStatus.Running;
+
+        if (state is not (AthenaJobStatus.Failed or AthenaJobStatus.Cancelled))
+        {
+            return new AthenaJobState(queryExecutionId, state, statistics);
+        }
+
+        // The same code and message a client gets from a query that failed while it waited.
+        var error = QueryFailed(queryExecutionId, status).Errors[0];
+
+        return new AthenaJobState(queryExecutionId, state, statistics, error.Code, error.Message);
     }
 
     // The deadline has passed and the caller has not cancelled on its own.

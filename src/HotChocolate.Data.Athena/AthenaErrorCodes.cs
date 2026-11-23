@@ -10,8 +10,10 @@ public static class AthenaErrorCodes
     public const string FilterTooComplex = "ATHENA_FILTER_TOO_COMPLEX";
     public const string InvalidCursor = "ATHENA_INVALID_CURSOR";
     public const string InvalidDistinct = "ATHENA_INVALID_DISTINCT";
+    public const string InvalidJob = "ATHENA_INVALID_JOB";
     public const string InvalidValue = "ATHENA_INVALID_VALUE";
     public const string InvalidSql = "ATHENA_INVALID_SQL";
+    public const string JobNotFinished = "ATHENA_JOB_NOT_FINISHED";
     public const string LimitTooLarge = "ATHENA_LIMIT_TOO_LARGE";
     public const string NullValue = "ATHENA_NULL_VALUE";
     public const string OffsetTooLarge = "ATHENA_OFFSET_TOO_LARGE";

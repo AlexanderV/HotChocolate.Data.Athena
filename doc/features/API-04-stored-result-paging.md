@@ -68,6 +68,7 @@ SELECT "id" FROM "events" ORDER BY "day" DESC LIMIT 10000   -- один раз
 - [GQL-04](GQL-04-offset-paging.md) — Offset-пагінація з `totalCount`
 - [SEC-08](SEC-08-signed-cursors.md) — Підписані курсори
 - [API-02](API-02-idempotent-start-and-result-reuse.md) — Ідемпотентний старт і повторне використання результатів
+- [API-10](API-10-long-running-queries.md) — Тривалі запити: той самий підпис, інший дескриптор
 - [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: підроблений чи прострочений курсор має запис аудиту
 
 ---

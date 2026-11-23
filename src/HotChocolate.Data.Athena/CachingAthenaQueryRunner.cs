@@ -9,7 +9,7 @@ namespace HotChocolate.Data.Athena;
 /// the one used longest ago is evicted first, an expired one is removed.
 /// </summary>
 public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<AthenaOptions> options, TimeProvider? time = null)
-    : IAthenaQueryRunner, IAthenaStoredResultRunner
+    : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner
 {
     // Expired results are looked for at most this often: every call would walk the whole cache.
     private static readonly TimeSpan s_sweepInterval = TimeSpan.FromSeconds(1);
@@ -129,6 +129,20 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         string? principal = null,
         CancellationToken cancellationToken = default)
         => Stored.ReadAsync(queryExecutionId, pageToken, maxRows, principal, cancellationToken);
+
+    // A query that runs on its own is not the business of the cache: these calls are passed on as they are.
+    public Task<string> BeginAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
+        => Jobs.BeginAsync(statement, cancellationToken);
+
+    public Task<AthenaJobState> GetStateAsync(string queryExecutionId, string? principal = null, CancellationToken cancellationToken = default)
+        => Jobs.GetStateAsync(queryExecutionId, principal, cancellationToken);
+
+    public Task<AthenaJobState> CancelAsync(string queryExecutionId, string? principal = null, CancellationToken cancellationToken = default)
+        => Jobs.CancelAsync(queryExecutionId, principal, cancellationToken);
+
+    private IAthenaJobRunner Jobs
+        => inner as IAthenaJobRunner
+            ?? throw new NotSupportedException($"{inner.GetType().Name} cannot run queries in the background: it does not implement {nameof(IAthenaJobRunner)}.");
 
     private IAthenaStoredResultRunner Stored
         => inner as IAthenaStoredResultRunner

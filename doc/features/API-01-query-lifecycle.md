@@ -36,6 +36,7 @@ builder.Services.AddAthenaGateway(o =>
 
 - [API-05](API-05-stop-queries-on-shutdown.md) — Зупинка запитів при зупинці хоста
 - [API-09](API-09-batch-status-polling.md) — Спільне опитування стану запитів
+- [API-10](API-10-long-running-queries.md) — Тривалі запити: старт без очікування
 - [BUG-12](BUG-12-total-timeout.md) — Загальний дедлайн запиту
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
 - [PERF-03](PERF-03-bounded-queue.md) — Обмежена черга шлюзу

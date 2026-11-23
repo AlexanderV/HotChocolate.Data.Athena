@@ -465,6 +465,51 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     }
 
     /// <summary>
+    /// Starts the query in Athena and returns at once with a handle for <see cref="IAthenaJobs"/>, which asks about
+    /// the query, stops it and reads its rows later, perhaps from another request. All the checks of an ordinary
+    /// read apply; the rows are limited as <c>ToListAsync</c> limits them. Needs
+    /// <see cref="AthenaOptions.CursorSigningKey"/>. The handle is issued for the principal of the request.
+    /// </summary>
+    /// <remarks>
+    /// The gateway does not follow the query afterwards: the scan budget of the request is not charged with what it
+    /// scans and the per-query limit is not enforced. Use the limit of the workgroup for that.
+    /// </remarks>
+    public Task<string> StartJobAsync(CancellationToken cancellationToken = default)
+        => RecordingRefusals(() => BeginJobAsync(cancellationToken));
+
+    private async Task<string> BeginJobAsync(CancellationToken cancellationToken)
+    {
+        if (_runner is not IAthenaJobRunner jobs)
+        {
+            throw new NotSupportedException(
+                $"{_runner.GetType().Name} cannot run queries in the background: it does not implement {nameof(IAthenaJobRunner)}.");
+        }
+
+        // The handle names a query of Athena: an unsigned one would let a client ask about any query.
+        var signingKey = _options.CursorSigningKey
+            ?? throw new InvalidOperationException(
+                $"Long-running queries need {nameof(AthenaOptions)}.{nameof(AthenaOptions.CursorSigningKey)}.");
+
+        var query = BoundOffset(InPageOrder(Limit(PageSize(_query.Take, "take")), paged: _query.Skip is not null));
+
+        EnsurePartitionFilter();
+        EnsureDistinct(query);
+
+        var statement = Prepare(query.ToSql());
+
+        var result = await GuardAsync(
+            statement,
+            async guarded => new AthenaResultSet(
+                [],
+                [],
+                new AthenaQueryStatistics(await jobs.BeginAsync(guarded, cancellationToken), 0, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, false)),
+            cancellationToken,
+            rowsKnown: false);
+
+        return AthenaJobHandle.Encode(result.Statistics!.QueryExecutionId, signingKey, statement.Principal);
+    }
+
+    /// <summary>
     /// Runs the query and returns the rows as Athena sent them.
     /// </summary>
     internal Task<AthenaResultSet> ToResultSetAsync(CancellationToken cancellationToken)
