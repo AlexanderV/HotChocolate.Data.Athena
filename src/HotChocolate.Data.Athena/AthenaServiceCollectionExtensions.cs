@@ -18,12 +18,15 @@ public static class AthenaServiceCollectionExtensions
         this IServiceCollection services,
         Action<AthenaOptions>? configure = null)
     {
-        var options = services.AddOptions<AthenaOptions>();
+        // A value the gateway cannot use stops the start of the host, not the first query.
+        var options = services.AddOptions<AthenaOptions>().ValidateOnStart();
 
         if (configure is not null)
         {
             options.Configure(configure);
         }
+
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AthenaOptions>, AthenaOptionsValidator>());
 
         services.TryAddSingleton<IAmazonAthena>(_ => new AmazonAthenaClient());
         services.TryAddSingleton<AthenaQueryRunner>();

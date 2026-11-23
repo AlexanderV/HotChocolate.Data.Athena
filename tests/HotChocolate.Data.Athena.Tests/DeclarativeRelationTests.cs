@@ -65,7 +65,7 @@ public class DeclarativeRelationTests
     [Fact]
     public async Task A_truncated_batch_is_an_error()
     {
-        var json = await TestGateway.ExecuteAsync<Query>("{ zones { logs { id } } }", _runner, o => o.MaxLimit = 2);
+        var json = await TestGateway.ExecuteAsync<Query>("{ zones { logs { id } } }", _runner, o => { o.MaxLimit = 2; o.DefaultLimit = 2; });
 
         Assert.Contains(AthenaErrorCodes.ResultTruncated, json);
     }

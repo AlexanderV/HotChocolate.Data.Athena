@@ -100,7 +100,7 @@ builder.Services.Configure<AthenaOptions>(builder.Configuration.GetSection("Athe
   - паралелізм, черга, затримка повторів, інтервали опитування — це стан одного `AthenaQueryRunner` (TEN-06);
   - ключ підпису курсорів, `OutputLocation`, база й каталог, вікно пакетування зв'язків (SRC-29).
 - Власний `IAthenaQueryRunner` дістає значення шарів у `AthenaStatement` (`WorkGroup`, `Timeout`, `QueryTimeout`, `MaxRetries`, `ResultReuseMaxAge`, `CacheDuration`); `null` означає глобальне значення.
-- Помилка в ключі конфігурації (`Query.order` замість `Query.orders`) мовчки нічого не змінює; перевірка ключів під час старту — DX-01.
+- Помилка в ключі `Fields` (`Query.order` замість `Query.orders`) нічого не змінює; її знаходить перевірка налаштувань `AddAthenaSettingsCheck()`, а значення шарів перевіряються під час старту — [DX-01](DX-01-options-validation.md). Ключі `Entities` зі схемою не звіряються.
 - Шар користувача (значення залежно від ролі чи орендаря) — TEN-04.
 
 ## Пов'язані пункти

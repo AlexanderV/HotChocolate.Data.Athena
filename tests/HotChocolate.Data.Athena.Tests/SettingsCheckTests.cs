@@ -154,6 +154,23 @@ public partial class SettingsCheckTests
         Assert.Contains("gets 1000 rows and `hasNextPage: true`", finding);
     }
 
+    // DX-01: a key with a typo would change nothing without a word.
+    [Fact]
+    public async Task A_key_of_the_settings_of_fields_that_names_no_field_is_found()
+    {
+        var findings = await CheckAsync<PagedQuery>(
+            o =>
+            {
+                o.Fields["PagedQuery.event"] = new AthenaSettings { MaxLimit = 50 };
+                o.Fields["PagedQuery.events"] = new AthenaSettings { MaxLimit = 50 };
+            },
+            executionTimeout: s_threeMinutes);
+
+        var finding = Assert.Single(findings);
+
+        Assert.Contains("`AthenaOptions.Fields[PagedQuery.event]` names no field of the schema", finding);
+    }
+
     // COST-22
     [Fact]
     public async Task The_finding_says_that_a_bigger_page_is_refused_when_the_server_refuses_it()
@@ -211,7 +228,7 @@ public partial class SettingsCheckTests
     [Fact]
     public async Task Fields_without_pages_are_not_looked_at()
         => Assert.Empty(await CheckAsync<TimeoutQuery>(
-            o => o.MaxLimit = 1,
+            o => { o.MaxLimit = 1; o.DefaultLimit = 1; },
             executionTimeout: TimeSpan.FromHours(1)));
 
     // ---- what the finding says about the behaviour of the gateway

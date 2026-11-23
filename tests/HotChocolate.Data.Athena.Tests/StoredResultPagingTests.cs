@@ -161,7 +161,7 @@ public class StoredResultPagingTests
     {
         var first = await ExecuteAsync(Page(2, null));
 
-        var json = await ExecuteAsync(Page(2, EndCursor(first)), configure: o => o.StoredResultLifetime = TimeSpan.FromSeconds(-1));
+        var json = await ExecuteAsync(Page(2, EndCursor(first)), configure: o => o.StoredResultLifetime = TimeSpan.FromTicks(1));
 
         Assert.Contains(AthenaErrorCodes.InvalidCursor, json);
         Assert.Contains("expired", json);

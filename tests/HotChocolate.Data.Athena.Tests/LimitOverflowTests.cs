@@ -67,16 +67,17 @@ public class LimitOverflowTests
     }
 
     // The client did not ask for DefaultLimit or for the DefaultPageSize of Hot Chocolate: they are lowered.
+    // A field that lowers MaxLimit alone keeps the DefaultLimit (100) and the DefaultPageSize (10) of the others.
     [Theory]
-    [InlineData("{ events { id } }", """SELECT "id" FROM "events" LIMIT 10""")]
-    [InlineData("{ pages { items { id } } }", """SELECT "id" FROM "events" ORDER BY "id" ASC LIMIT 11""")]
+    [InlineData("{ events { id } }", """SELECT "id" FROM "events" LIMIT 5""")]
+    [InlineData("{ pages { items { id } } }", """SELECT "id" FROM "events" ORDER BY "id" ASC LIMIT 6""")]
     public async Task A_default_above_the_limit_is_lowered_even_when_the_server_refuses(string query, string expected)
     {
         var json = await ExecuteAsync(query, o =>
         {
             o.TakeOverLimit = AthenaLimitHandling.Refuse;
-            o.MaxLimit = 10;
-            o.DefaultLimit = 100;
+            o.Fields["Query.events"] = new AthenaSettings { MaxLimit = 5 };
+            o.Fields["Query.pages"] = new AthenaSettings { MaxLimit = 5 };
         });
 
         Assert.False(json.Contains("errors"), json);

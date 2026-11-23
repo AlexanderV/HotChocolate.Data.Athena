@@ -157,6 +157,7 @@ public class AuditRefusalTests
         var executor = await CreateAsync(configureOptions: o =>
         {
             o.MaxLimit = 10;
+            o.DefaultLimit = 10;
             o.TakeOverLimit = AthenaLimitHandling.Refuse;
         });
 
@@ -207,7 +208,7 @@ public class AuditRefusalTests
 
             // The cursor keeps whole seconds and the gateway reads the system clock: a lifetime below zero has
             // always passed.
-            o.StoredResultLifetime = TimeSpan.FromSeconds(-1);
+            o.StoredResultLifetime = TimeSpan.FromTicks(1);
         });
 
         var first = await RunAsync(executor, "{ stored(first: 1) { pageInfo { endCursor } } }");

@@ -25,7 +25,8 @@ public sealed class AthenaSettingsCheckOptions
 
 /// <summary>
 /// Compares the settings of Hot Chocolate with those of the gateway: the timeout of a request with the
-/// timeouts of a statement, and the page size of a field with <see cref="AthenaOptions.MaxLimit"/>. Calls nothing.
+/// timeouts of a statement, the page size of a field with <see cref="AthenaOptions.MaxLimit"/>, and the keys of
+/// <see cref="AthenaOptions.Fields"/> with the fields of the schema. Calls nothing.
 /// </summary>
 public sealed class AthenaSettingsChecker(IOptions<AthenaOptions> options)
 {
@@ -49,8 +50,22 @@ public sealed class AthenaSettingsChecker(IOptions<AthenaOptions> options)
         }
 
         CheckPageSizes(fields, findings);
+        CheckFieldKeys(fields, findings);
 
         return findings.Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    // A key with a typo changes nothing, without a word.
+    private void CheckFieldKeys(SchemaField[] fields, List<string> findings)
+    {
+        var keys = fields.Select(field => field.Key).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var key in _options.Fields.Keys.Where(key => !keys.Contains(key)))
+        {
+            findings.Add(
+                $"`AthenaOptions.Fields[{key}]` names no field of the schema, its settings apply nowhere. "
+                + "The key is the name of the GraphQL type and of the field: `Query.orders`.");
+        }
     }
 
     // Every layer on its own, judged by the timeouts it sets itself: the layers are not put on top of each other.

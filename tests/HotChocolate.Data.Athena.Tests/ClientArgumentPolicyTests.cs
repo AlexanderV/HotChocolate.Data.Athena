@@ -385,9 +385,24 @@ public class ClientArgumentPolicyTests
             o => o.Fields["Query.history"] = new AthenaSettings { Arguments = new AthenaArgumentPolicy { MinSample = min, MaxSample = max } });
 
         var result = await executor.ExecuteAsync("{ history(sample: 5) { id } }");
-        var exception = Assert.IsType<InvalidOperationException>(Assert.Single(result.ExpectOperationResult().Errors!).Exception);
+        // DX-01: the options are checked when they are first read, the start of a host fails on them.
+        var exception = Assert.IsType<Microsoft.Extensions.Options.OptionsValidationException>(Assert.Single(result.ExpectOperationResult().Errors!).Exception);
 
         Assert.Contains(message, exception.Message);
+        Assert.Contains("Fields[\"Query.history\"].Arguments", exception.Message);
+        Assert.Empty(_runner.Statements);
+    }
+
+    // An attribute is not seen at the start: its policy is checked by the query.
+    [Fact]
+    public async Task A_policy_of_an_attribute_no_client_could_satisfy_fails_the_query()
+    {
+        var executor = await TestGateway.CreateExecutorAsync<Query>(_runner);
+
+        var result = await executor.ExecuteAsync("{ impossible(sample: 5) { id } }");
+        var exception = Assert.IsType<InvalidOperationException>(Assert.Single(result.ExpectOperationResult().Errors!).Exception);
+
+        Assert.Contains("MinSample (20) is bigger than MaxSample (10)", exception.Message);
         Assert.Empty(_runner.Statements);
     }
 
@@ -399,7 +414,7 @@ public class ClientArgumentPolicyTests
             o => o.Arguments.MaxAsOfAge = TimeSpan.FromDays(-1));
 
         var result = await executor.ExecuteAsync("{ orders { id } }");
-        var exception = Assert.IsType<InvalidOperationException>(Assert.Single(result.ExpectOperationResult().Errors!).Exception);
+        var exception = Assert.IsType<Microsoft.Extensions.Options.OptionsValidationException>(Assert.Single(result.ExpectOperationResult().Errors!).Exception);
 
         Assert.Contains("MaxAsOfAge has to be positive", exception.Message);
     }
@@ -495,6 +510,10 @@ public class ClientArgumentPolicyTests
         [UseAthenaArguments(AthenaArguments.Distinct)]
         [AthenaSettings(DefaultDistinct = true)]
         public IExecutable<Order> GetDeduped(IResolverContext context) => context.AthenaQuery<Order>("orders");
+
+        [UseAthenaArguments(AthenaArguments.Sample)]
+        [AthenaSettings(MinSample = 20, MaxSample = 10)]
+        public IExecutable<Order> GetImpossible(IResolverContext context) => context.AthenaQuery<Order>("orders");
 
         [UseAthenaArguments(AthenaArguments.Sample)]
         [AthenaSettings(MinSample = 1, MaxSample = 10, DefaultSample = 5)]

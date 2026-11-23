@@ -47,7 +47,7 @@ public class DefaultPageSizeTests
     [Fact]
     public async Task The_default_is_cut_at_MaxLimit()
     {
-        await ExecuteAsync("{ twenty { nodes { id } } }", o => o.MaxLimit = 5);
+        await ExecuteAsync("{ twenty { nodes { id } } }", o => { o.MaxLimit = 5; o.DefaultLimit = 5; });
 
         Assert.Equal("""SELECT "id" FROM "events" ORDER BY "id" ASC LIMIT 6""", _runner.Sql);
     }

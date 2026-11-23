@@ -225,7 +225,7 @@
 | [COST-13](features/COST-13-scan-budget-reservation.md) резервування бюджету для паралельних запитів | нічого: оцінка описує дані, клієнт лише звужує бюджет, який оцінки ділять, через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)) | `ScanEstimate` — глобально, на сутність і поле (атрибут, код, конфігурація); на значення партиції — `[AthenaPartition(ScanEstimatePerValue = …)]` і `PartitionScanEstimates` у шарах; нуль знімає оцінку | на користувача (TEN-04); спільне резервування для паралельних GraphQL-запитів (COST-21, TEN-02) |
 | [COST-16](features/COST-16-result-size-limit.md) межа розміру результату | нічого: розмір відповіді клієнт визначає вибором полів і рядків | `MaxResultBytes` — глобально (типово 100 МіБ, `null` — без межі), на сутність і поле (атрибут, код, конфігурація; `long.MaxValue` знімає) | межа сторінок збереженого результату лише глобальна; на користувача (TEN-04) |
 | [COST-22](features/COST-22-limit-overflow-policy.md) `take` і `skip` понад межу | `@athena(strict: true)` — відмова замість зменшення для всієї операції; лише звужує ([GQL-25](features/GQL-25-request-directive.md)) | `TakeOverLimit` (типово зменшити), `SkipOverLimit` (типово відмовити) — глобально, на сутність і поле (атрибут, `.WithSettings()`, конфігурація); аргумент `strict` вимикається в `AthenaDirectiveOptions`; `IAthenaRequestLimitsProvider` робить запит суворим сам | на користувача (TEN-04) |
-| [COST-23](features/COST-23-default-cost-limits.md) типові межі вартості | нічого | типові значення чотирьох меж в `AthenaOptions`; зняти межу — `null` у коді | вимога явного значення під час старту (DX-01) |
+| [COST-23](features/COST-23-default-cost-limits.md) типові межі вартості | нічого | типові значення чотирьох меж в `AthenaOptions`; зняти межу — `null` у коді | |
 | [COST-04](features/COST-04-scan-budget.md) бюджет сканування | нічого | `MaxScannedBytesPerRequest` — глобально (типово 10 ГБ, `null` — без межі) | клієнт звужує через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)); на операцію (COST-18), на користувача (TEN-04) |
 | [COST-05](features/COST-05-query-count-limit.md) ліміт запитів | нічого | `MaxQueriesPerRequest` — глобально (типово 20, `null` — без межі) | клієнт звужує через `@athena(maxQueries:)` ([GQL-25](features/GQL-25-request-directive.md)); на операцію (COST-18), на користувача (TEN-04) |
 
@@ -342,6 +342,12 @@
 | [OBS-04](features/OBS-04-health-check.md) health check | не потрібно | `AddAthena()` у health checks | |
 | [OBS-13](features/OBS-13-audit-of-refusals.md) аудит відмов до запиту | нічого: клієнт отримує ту саму помилку, що й без аудиту | приймачі й `AuditDetail` з OBS-02 (глобально, на сутність, на поле; на запит — для відмов виконавця) | рівень користувача (TEN-04) |
 
+### Конфігурація, сумісність, DX
+
+| Пункт | З GraphQL | На сервері | Бракує |
+| --- | --- | --- | --- |
+| [DX-01](features/DX-01-options-validation.md) перевірка налаштувань | нічого: клієнта не стосується | перевіряє бібліотека: `AthenaOptions` і шари `Entities` / `Fields` під час старту хоста; ключі `Fields` проти схеми — з `AddAthenaSettingsCheck()` | значення атрибутів `[AthenaSettings]` перевіряє лише запит |
+
 ### Виправлені дефекти
 
 | Пункт | Керування |
@@ -405,7 +411,7 @@
 | Безпека, орендарі | SEC-12, SEC-13, SEC-16, TEN-03 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
-| Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-01 – DX-08 |
+| Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
 
 ## Свідомо лише сервер

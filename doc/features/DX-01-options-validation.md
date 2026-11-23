@@ -1,0 +1,69 @@
+# DX-01. Перевірка налаштувань під час старту
+
+| | |
+| --- | --- |
+| Область | Конфігурація, сумісність, DX |
+| Стан | реалізовано |
+| Хто керує | сервер — бібліотека перевіряє налаштування, які він задав; клієнта не стосується |
+
+## Призначення
+
+Частина значень `AthenaOptions` раніше мовчки виправлялася або читалася не так, як їх задали: `MaxConcurrentQueries` і `CacheMaxEntries`, менші за 1, ставали 1; `ResultReuseMaxAge` у 30 секунд перетворювався на 0 хвилин, тобто вимикав повторне використання результатів; `MaxPollInterval`, коротший за `PollInterval`, ніхто не помічав, а `DefaultLimit`, більший за `MaxLimit`, тихо зменшувався. Тепер налаштування перевіряються, щойно їх уперше прочитано, а з хостом — під час його старту (`ValidateOnStart`): застосунок не стартує, і в одному повідомленні перелічено всі знахідки.
+
+## Використання
+
+Окремого виклику не треба: перевірку реєструє `AddAthenaGateway`.
+
+```csharp
+builder.Services.AddAthenaGateway(o =>
+{
+    o.MaxConcurrentQueries = 0;
+    o.OutputLocation = "athena-results/out";
+});
+```
+
+```
+Microsoft.Extensions.Options.OptionsValidationException:
+AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.OutputLocation ("athena-results/out") is not an S3 location: it starts with "s3://".
+```
+
+Що перевіряється:
+
+| Що | Правило |
+| --- | --- |
+| `DefaultLimit`, `MaxLimit` | додатні, `DefaultLimit` ≤ `MaxLimit` |
+| `MaxOffset`, `MaxQueuedQueries`, `MaxRetries`, `ScanEstimate`, `PartitionScanEstimates` | не від'ємні |
+| `MaxConcurrentQueries`, `CacheMaxEntries`, `MaxQueriesPerRequest`, `MaxPrincipalClients`, `StoredResultMaxRows`, `MaxQueryLength` | додатні |
+| межі в байтах: `MaxScannedBytesPerRequest`, `MaxScannedBytesPerQuery`, `DailyScanQuota`, `MonthlyScanQuota`, `MaxResultBytes`, `CacheMaxBytes` | додатні (`null` знімає межу) |
+| `PollInterval`, `QueryTimeout`, `StoredResultLifetime`, `PrincipalClientLifetime` | додатні; `MaxPollInterval` ≥ `PollInterval` |
+| `TotalTimeout` | додатний або `Timeout.InfiniteTimeSpan` |
+| `QueueTimeout`, `AuditTimeout` | не від'ємні або `Timeout.InfiniteTimeSpan` (нуль в `AuditTimeout` — чекати, скільки треба) |
+| `RetryDelay`, `RelationBatchWindow`, `CacheDuration` | не від'ємні |
+| `ResultReuseMaxAge` | нуль (вимкнено) або цілі хвилини від 1 хвилини до 7 днів — Athena рахує цілі хвилини |
+| `OutputLocation` | починається з `s3://` |
+| `CursorSigningKey` | не порожній масив |
+| `FilterLimits` | додатні |
+| `Arguments` | політика аргументів, яку може виконати клієнт ([SRC-26](SRC-26-client-argument-policy.md)) |
+| `Entities[…]`, `Fields[…]` | власні значення шару за тими самими правилами; у повідомленні — шлях до значення: `AthenaOptions.Fields["Query.orders"].MaxLimit (0) has to be positive.` |
+
+Перевірка налаштувань Hot Chocolate ([HC-01](HC-01-settings-consistency-check.md), `AddAthenaSettingsCheck()`) додатково знаходить ключ `Fields`, що не називає жодного поля схеми: `Fields["Query.order"]` замість `Fields["Query.orders"]` раніше мовчки нічого не змінював.
+
+## Особливості й обмеження
+
+- **Це суворіше, ніж було:** застосунок, що працював з `MaxConcurrentQueries = 0`, `ResultReuseMaxAge` у секундах чи `DefaultLimit` понад `MaxLimit`, тепер не стартує. Повідомлення каже, що саме змінити.
+- **Без хоста** (власний `ServiceProvider`, тести) перевірка спрацьовує на першому читанні `IOptions<AthenaOptions>.Value`, тобто на першому запиті.
+- **Шари перевіряються за власними значеннями:** поле може знизити лише `MaxLimit`, лишивши глобальний `DefaultLimit` 100, — тоді його сторінки мають `MaxLimit` рядків, це не помилка. Помилка — коли сам шар задає `DefaultLimit` більший за свій `MaxLimit`.
+- **Атрибути `[AthenaSettings]` під час старту не видно:** їх значення перевіряє запит (як і раніше, політика аргументів з атрибута — помилкою поля). Рядки порядку `DefaultOrder` / `ForcedOrder` потребують сутності й теж перевіряються запитом ([GQL-16](GQL-16-server-sort-order.md)).
+- Ключі `Entities` не звіряються зі схемою: сутність, поля якої будує `AddAthenaEntity`, за типом резолвера не видно.
+- Перевірка ключів `Fields` працює лише з `AddAthenaSettingsCheck()` і, як інші знахідки HC-01, типово лише попереджає.
+
+## Пов'язані пункти
+
+- [HC-01](HC-01-settings-consistency-check.md) — Перевірка налаштувань Hot Chocolate проти налаштувань шлюзу
+- [API-20](API-20-settings-layers.md) — Шари серверних налаштувань
+- [COST-23](COST-23-default-cost-limits.md) — Типові межі вартості
+- [SRC-26](SRC-26-client-argument-policy.md) — Політика аргументів клієнта
+
+---
+
+[Усі можливості](README.md) · [Чекліст](../checklist.md)

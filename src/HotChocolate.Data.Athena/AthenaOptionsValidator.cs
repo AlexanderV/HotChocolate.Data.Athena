@@ -1,0 +1,226 @@
+using Microsoft.Extensions.Options;
+
+namespace HotChocolate.Data.Athena;
+
+/// <summary>
+/// Checks <see cref="AthenaOptions"/> when the application starts (<c>ValidateOnStart</c>), or when the options are
+/// first read: a value the gateway cannot use fails the start with every finding at once, instead of being corrected
+/// or misread without a word. The settings of entities and fields are checked for their own values: a field may lower
+/// <see cref="AthenaOptions.MaxLimit"/> alone, its pages then have that many rows.
+/// </summary>
+internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
+{
+    public ValidateOptionsResult Validate(string? name, AthenaOptions options)
+    {
+        var check = new Findings();
+
+        // Rows and offsets.
+        check.Positive(nameof(options.DefaultLimit), options.DefaultLimit);
+        check.Positive(nameof(options.MaxLimit), options.MaxLimit);
+
+        if (options.DefaultLimit > options.MaxLimit)
+        {
+            check.Fail($"{nameof(options.DefaultLimit)} ({options.DefaultLimit}) is bigger than {nameof(options.MaxLimit)} ({options.MaxLimit}).");
+        }
+
+        check.NotNegative(nameof(options.MaxOffset), options.MaxOffset);
+        check.Positive(nameof(options.StoredResultMaxRows), options.StoredResultMaxRows);
+        check.Positive(nameof(options.MaxQueryLength), options.MaxQueryLength);
+
+        // Bytes.
+        check.Positive(nameof(options.MaxScannedBytesPerRequest), options.MaxScannedBytesPerRequest);
+        check.Positive(nameof(options.MaxScannedBytesPerQuery), options.MaxScannedBytesPerQuery);
+        check.Positive(nameof(options.DailyScanQuota), options.DailyScanQuota);
+        check.Positive(nameof(options.MonthlyScanQuota), options.MonthlyScanQuota);
+        check.Positive(nameof(options.MaxResultBytes), options.MaxResultBytes);
+        check.Positive(nameof(options.CacheMaxBytes), options.CacheMaxBytes);
+        check.NotNegative(nameof(options.ScanEstimate), options.ScanEstimate);
+        check.Estimates(nameof(options.PartitionScanEstimates), options.PartitionScanEstimates);
+
+        // Counts.
+        check.Positive(nameof(options.MaxConcurrentQueries), options.MaxConcurrentQueries);
+        check.NotNegative(nameof(options.MaxQueuedQueries), options.MaxQueuedQueries);
+        check.Positive(nameof(options.MaxQueriesPerRequest), options.MaxQueriesPerRequest);
+        check.Positive(nameof(options.CacheMaxEntries), options.CacheMaxEntries);
+        check.Positive(nameof(options.MaxPrincipalClients), options.MaxPrincipalClients);
+        check.NotNegative(nameof(options.MaxRetries), options.MaxRetries);
+
+        // Times.
+        check.Positive(nameof(options.PollInterval), options.PollInterval);
+
+        if (options.MaxPollInterval < options.PollInterval)
+        {
+            check.Fail($"{nameof(options.MaxPollInterval)} ({options.MaxPollInterval}) is shorter than {nameof(options.PollInterval)} ({options.PollInterval}).");
+        }
+
+        check.Positive(nameof(options.QueryTimeout), options.QueryTimeout);
+        check.Timeout(nameof(options.TotalTimeout), options.TotalTimeout);
+        check.Wait(nameof(options.QueueTimeout), options.QueueTimeout);
+        check.NotNegative(nameof(options.RetryDelay), options.RetryDelay);
+        check.NotNegative(nameof(options.RelationBatchWindow), options.RelationBatchWindow);
+        check.NotNegative(nameof(options.CacheDuration), options.CacheDuration);
+        check.Wait(nameof(options.AuditTimeout), options.AuditTimeout);
+        check.Positive(nameof(options.StoredResultLifetime), options.StoredResultLifetime);
+        check.Positive(nameof(options.PrincipalClientLifetime), options.PrincipalClientLifetime);
+        check.Reuse(nameof(options.ResultReuseMaxAge), options.ResultReuseMaxAge);
+
+        // Places and keys.
+        if (options.OutputLocation is { } location && !location.StartsWith("s3://", StringComparison.Ordinal))
+        {
+            check.Fail($"{nameof(options.OutputLocation)} (\"{location}\") is not an S3 location: it starts with \"s3://\".");
+        }
+
+        if (options.CursorSigningKey is { Length: 0 })
+        {
+            check.Fail($"{nameof(options.CursorSigningKey)} is empty: set a key or leave it null.");
+        }
+
+        check.Filters(
+            nameof(options.FilterLimits),
+            options.FilterLimits.MaxPredicates,
+            options.FilterLimits.MaxDepth,
+            options.FilterLimits.MaxListSize,
+            options.FilterLimits.MaxPatternLength);
+        check.Arguments(nameof(options.Arguments), options.Arguments);
+
+        foreach (var (key, settings) in options.Entities)
+        {
+            check.Layer($"{nameof(options.Entities)}[\"{key}\"]", settings);
+        }
+
+        foreach (var (key, settings) in options.Fields)
+        {
+            check.Layer($"{nameof(options.Fields)}[\"{key}\"]", settings);
+        }
+
+        return check.Failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(check.Failures);
+    }
+
+    private sealed class Findings
+    {
+        // Athena reuses a result for 7 days at most.
+        private static readonly TimeSpan s_longestReuse = TimeSpan.FromDays(7);
+
+        public List<string> Failures { get; } = [];
+
+        public void Fail(string message) => Failures.Add($"AthenaOptions.{message}");
+
+        public void Positive(string at, long? value)
+        {
+            if (value <= 0)
+            {
+                Fail($"{at} ({value}) has to be positive.");
+            }
+        }
+
+        public void Positive(string at, TimeSpan? value)
+        {
+            if (value <= TimeSpan.Zero)
+            {
+                Fail($"{at} ({value}) has to be positive.");
+            }
+        }
+
+        public void NotNegative(string at, long? value)
+        {
+            if (value < 0)
+            {
+                Fail($"{at} ({value}) must not be negative.");
+            }
+        }
+
+        public void NotNegative(string at, TimeSpan? value)
+        {
+            if (value < TimeSpan.Zero)
+            {
+                Fail($"{at} ({value}) must not be negative.");
+            }
+        }
+
+        // Timeout.InfiniteTimeSpan lifts a total timeout.
+        public void Timeout(string at, TimeSpan? value)
+        {
+            if (value is { } set && set != System.Threading.Timeout.InfiniteTimeSpan && set <= TimeSpan.Zero)
+            {
+                Fail($"{at} ({set}) has to be positive; Timeout.InfiniteTimeSpan lifts it.");
+            }
+        }
+
+        // A wait: zero and Timeout.InfiniteTimeSpan mean something too.
+        public void Wait(string at, TimeSpan? value)
+        {
+            if (value is { } set && set != System.Threading.Timeout.InfiniteTimeSpan && set < TimeSpan.Zero)
+            {
+                Fail($"{at} ({set}) must not be negative; Timeout.InfiniteTimeSpan waits without a limit.");
+            }
+        }
+
+        // Athena counts whole minutes, up to 7 days; zero turns the reuse off.
+        public void Reuse(string at, TimeSpan? value)
+        {
+            if (value is not { } set || set == TimeSpan.Zero)
+            {
+                return;
+            }
+
+            if (set < TimeSpan.Zero || set > s_longestReuse || set.Ticks % TimeSpan.TicksPerMinute != 0)
+            {
+                Fail($"{at} ({set}) has to be whole minutes from 1 to 7 days, or zero to turn the reuse off: Athena counts whole minutes.");
+            }
+        }
+
+        public void Estimates(string at, IDictionary<string, long> estimates)
+        {
+            foreach (var (column, bytes) in estimates)
+            {
+                NotNegative($"{at}[\"{column}\"]", bytes);
+            }
+        }
+
+        public void Filters(string at, int? predicates, int? depth, int? listSize, int? patternLength)
+        {
+            Positive($"{at}.{nameof(AthenaFilterLimits.MaxPredicates)}", predicates);
+            Positive($"{at}.{nameof(AthenaFilterLimits.MaxDepth)}", depth);
+            Positive($"{at}.{nameof(AthenaFilterLimits.MaxListSize)}", listSize);
+            Positive($"{at}.{nameof(AthenaFilterLimits.MaxPatternLength)}", patternLength);
+        }
+
+        public void Arguments(string at, AthenaArgumentPolicy policy)
+        {
+            try
+            {
+                policy.Validate();
+            }
+            catch (InvalidOperationException ex)
+            {
+                Fail($"{at}: {ex.Message}");
+            }
+        }
+
+        // The values a layer sets; AthenaSettings.Unlimited and long.MaxValue lift a limit.
+        public void Layer(string at, AthenaSettings settings)
+        {
+            Positive($"{at}.{nameof(settings.DefaultLimit)}", settings.DefaultLimit);
+            Positive($"{at}.{nameof(settings.MaxLimit)}", settings.MaxLimit);
+
+            if (settings.DefaultLimit > settings.MaxLimit)
+            {
+                Fail($"{at}.{nameof(settings.DefaultLimit)} ({settings.DefaultLimit}) is bigger than {nameof(settings.MaxLimit)} ({settings.MaxLimit}).");
+            }
+
+            NotNegative($"{at}.{nameof(settings.MaxOffset)}", settings.MaxOffset);
+            Positive($"{at}.{nameof(settings.StoredResultMaxRows)}", settings.StoredResultMaxRows);
+            Positive($"{at}.{nameof(settings.MaxQueryLength)}", settings.MaxQueryLength);
+            Positive($"{at}.{nameof(settings.MaxScannedBytesPerQuery)}", settings.MaxScannedBytesPerQuery);
+            Positive($"{at}.{nameof(settings.MaxResultBytes)}", settings.MaxResultBytes);
+            NotNegative($"{at}.{nameof(settings.MaxRetries)}", settings.MaxRetries);
+            Timeout($"{at}.{nameof(settings.TotalTimeout)}", settings.TotalTimeout);
+            Positive($"{at}.{nameof(settings.QueryTimeout)}", settings.QueryTimeout);
+            NotNegative($"{at}.{nameof(settings.CacheDuration)}", settings.CacheDuration);
+            Reuse($"{at}.{nameof(settings.ResultReuseMaxAge)}", settings.ResultReuseMaxAge);
+            Estimates($"{at}.{nameof(settings.PartitionScanEstimates)}", settings.PartitionScanEstimates);
+            Filters(at, settings.MaxFilterPredicates, settings.MaxFilterDepth, settings.MaxFilterListSize, settings.MaxFilterPatternLength);
+            Arguments($"{at}.{nameof(settings.Arguments)}", settings.Arguments);
+        }
+    }
+}

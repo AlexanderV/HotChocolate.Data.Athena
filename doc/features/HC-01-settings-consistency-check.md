@@ -47,6 +47,7 @@ var findings = new AthenaSettingsChecker(Options.Create(athenaOptions)).Check(ex
 | --- | --- | --- |
 | `ExecutionTimeout` схеми | `QueryTimeout` і `TotalTimeout` (якщо задано) | таймаут шлюзу більший за `ExecutionTimeout`: він ніколи не спрацює |
 | `MaxPageSize` поля зі сторінками | `MaxLimit` цього поля | сторінка, яку дозволяє Hot Chocolate, довша за ту, що віддасть шлюз |
+| поля схеми | ключі `AthenaOptions.Fields` | ключ не називає жодного поля, тож його налаштування ніде не діють ([DX-01](DX-01-options-validation.md)) |
 
 Таймаути порівнюються для кожного рівня окремо: глобальні `AthenaOptions`, кожен рівень з `AthenaOptions.Entities` і `AthenaOptions.Fields` (`ConfigureAthenaEntity`, `ConfigureAthenaField`), `[AthenaSettings]` на резолвері поля й на класі сутності. Рівень судять лише за тими таймаутами, які він задає сам: рівень без `QueryTimeout` і `TotalTimeout` знахідки не дає, а той, що задає лише один, не відповідає за другий (його перевіряє рівень, де він заданий).
 
@@ -65,6 +66,8 @@ var findings = new AthenaSettingsChecker(Options.Create(athenaOptions)).Check(ex
 - **Таймаут запиту клієнта** (`@athena(timeout: …)`, [GQL-25](GQL-25-request-directive.md)) лише звужує серверну межу, тому перевірки не потребує.
 
 ## Пов'язані пункти
+
+- [DX-01](DX-01-options-validation.md) — Перевірка налаштувань під час старту; ключ `Fields`, що не називає жодного поля схеми, теж знаходить ця перевірка
 
 - [API-20](API-20-settings-layers.md) — рівні налаштувань, з яких складається `MaxLimit` і таймаути поля
 - [API-06](API-06-workgroup-check-at-startup.md), [API-07](API-07-table-check-at-startup.md) — перевірки під час старту, що звіряють шлюз з Athena; ця звіряє його з Hot Chocolate
