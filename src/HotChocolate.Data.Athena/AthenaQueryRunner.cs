@@ -93,6 +93,12 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             rows.RemoveAt(0);
         }
 
+        // Reading a stored result scans nothing.
+        if (_options.MaxResultBytes is { } maxBytes && rows.Sum(Size) > maxBytes)
+        {
+            throw ResultTooLarge(queryExecutionId, 0, maxBytes);
+        }
+
         return new AthenaResultPage(
             new AthenaResultSet((response.ResultSet?.ResultSetMetadata?.ColumnInfo ?? []).Select(c => c.Name).ToArray(), rows),
             string.IsNullOrEmpty(response.NextToken) ? null : response.NextToken);
@@ -372,7 +378,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
         // The rows of a stored result are read later, page by page.
         return readRows
-            ? await ReadResultsAsync(client, statistics, execution.StatementType, cancellationToken)
+            ? await ReadResultsAsync(client, statistics, execution.StatementType, statement.MaxResultBytes ?? _options.MaxResultBytes, cancellationToken)
             : new AthenaResultSet([], [], statistics);
     }
 
@@ -506,12 +512,14 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         IAmazonAthena client,
         AthenaQueryStatistics statistics,
         StatementType? statementType,
+        long? maxBytes,
         CancellationToken cancellationToken)
     {
         var request = new GetQueryResultsRequest { QueryExecutionId = statistics.QueryExecutionId };
         var columns = new List<string>();
         var rows = new List<IReadOnlyList<string?>>();
         var isFirstPage = true;
+        var bytes = 0L;
 
         do
         {
@@ -527,7 +535,16 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
             foreach (var row in pageRows)
             {
-                rows.Add((row.Data ?? []).Select(d => d.VarCharValue).ToArray());
+                var values = (row.Data ?? []).Select(d => d.VarCharValue).ToArray();
+
+                rows.Add(values);
+                bytes += Size(values);
+            }
+
+            // The pages after this one are not read: they would only take more memory.
+            if (bytes > maxBytes)
+            {
+                throw ResultTooLarge(statistics, maxBytes.Value);
             }
 
             // The first row of the first page of a query repeats the column names. Athena says whether the
@@ -543,6 +560,31 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         while (!string.IsNullOrEmpty(request.NextToken));
 
         return new AthenaResultSet(columns, rows, statistics);
+    }
+
+    // What the values take in memory as .NET strings.
+    private static long Size(IEnumerable<string?> values) => values.Sum(value => (long)(value?.Length ?? 0) * sizeof(char));
+
+    private GraphQLException ResultTooLarge(AthenaQueryStatistics statistics, long maxBytes)
+        => ResultTooLarge(statistics.QueryExecutionId, statistics.ReusedPreviousResult ? 0 : statistics.DataScannedInBytes, maxBytes);
+
+    // The query has run: what it scanned is paid for, the caller counts it like that of a stopped query.
+    private GraphQLException ResultTooLarge(string queryExecutionId, long scannedBytes, long maxBytes)
+    {
+        _logger.LogWarning(
+            "The result of Athena query {QueryExecutionId} takes more than {MaxResultBytes} bytes and was not read to its end",
+            queryExecutionId,
+            maxBytes);
+
+        return new GraphQLException(ErrorBuilder.New()
+            .SetMessage(
+                $"The result is larger than the {maxBytes} bytes the gateway reads into memory. "
+                + "Select fewer fields or fewer rows.")
+            .SetCode(AthenaErrorCodes.ResultTooLarge)
+            .SetExtension("queryExecutionId", queryExecutionId)
+            .SetExtension("dataScannedInBytes", scannedBytes)
+            .SetExtension("maxResultBytes", maxBytes)
+            .Build());
     }
 
     // Retries a single API call while Athena throttles it.

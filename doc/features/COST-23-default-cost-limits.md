@@ -16,6 +16,7 @@
 | `MaxQueriesPerRequest` | 20 | кількість запитів Athena одного GraphQL-запиту ([COST-05](COST-05-query-count-limit.md)) | `ATHENA_QUERY_LIMIT_EXCEEDED` |
 | `MaxQueuedQueries` | 100 | скільки запитів чекає вільного місця в шлюзі ([PERF-03](PERF-03-bounded-queue.md)) | `ATHENA_BUSY` |
 | `QueueTimeout` | 30 секунд | скільки запит чекає вільного місця | `ATHENA_BUSY` |
+| `MaxResultBytes` | 100 МіБ (104 857 600 байтів) | пам'ять, яку займають значення одного результату ([COST-16](COST-16-result-size-limit.md)); додано пізніше за інші чотири | `ATHENA_RESULT_TOO_LARGE` |
 
 Разом із бюджетом GraphQL-запиту запрацювала й зупинка запиту під час виконання ([COST-11](COST-11-stop-query-over-budget.md)): бюджет одного запиту Athena — це залишок бюджету GraphQL-запиту, тож і без `MaxScannedBytesPerQuery` запит, що просканував понад 10 ГБ, шлюз зупиняє.
 

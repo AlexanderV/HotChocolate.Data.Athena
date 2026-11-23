@@ -214,6 +214,7 @@ public sealed class AthenaRequestScope(
         AthenaErrorCodes.NullValue,
         AthenaErrorCodes.ValueOutOfRange,
         AthenaErrorCodes.ResultTruncated,
+        AthenaErrorCodes.ResultTooLarge,
         AthenaErrorCodes.AuditFailed
     ];
 

@@ -1123,6 +1123,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             CacheDuration = _scope is null ? _options.CacheDuration : _scope.NarrowAge(_options.CacheDuration),
             MaxScannedBytes = Smaller(_options.MaxScannedBytesPerQuery, _scope?.RemainingScanBudget),
             ScanEstimate = AthenaScanEstimate.For(query ?? _query, _options),
+            // A layer may have lifted the limit.
+            MaxResultBytes = _options.MaxResultBytes ?? long.MaxValue,
             Principal = _scope?.Principal
         };
     }
@@ -1404,11 +1406,12 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             starting?.Invoke();
             result = await run(statement);
         }
-        catch (GraphQLException ex) when (ex.Errors is [{ Code: AthenaErrorCodes.ScanBudgetExceeded, Extensions: { } extensions }]
+        catch (GraphQLException ex) when (ex.Errors is [{ Code: AthenaErrorCodes.ScanBudgetExceeded or AthenaErrorCodes.ResultTooLarge, Extensions: { } extensions }]
             && extensions.TryGetValue("dataScannedInBytes", out var scanned)
             && scanned is long bytes)
         {
-            // What the stopped query has scanned is paid for and counts against the request and the quota.
+            // What the stopped query, or the one with a result too large to read, has scanned is paid for and
+            // counts against the request and the quota.
             _scope.RecordScanned(bytes);
             await _scope.ChargeAsync(bytes, extensions.TryGetValue("queryExecutionId", out var id) ? id as string : null);
 

@@ -101,6 +101,12 @@ public sealed class AthenaSettings
     /// </summary>
     public long? MaxScannedBytesPerQuery { get; set; }
 
+    /// <summary>
+    /// The memory the values of a result may take, see <see cref="AthenaOptions.MaxResultBytes"/>.
+    /// <see cref="long.MaxValue"/> lifts the limit.
+    /// </summary>
+    public long? MaxResultBytes { get; set; }
+
     /// <summary>The bytes a query is expected to scan, see <see cref="AthenaOptions.ScanEstimate"/>. Zero removes the estimate.</summary>
     public long? ScanEstimate { get; set; }
 
@@ -149,6 +155,12 @@ public sealed class AthenaSettings
         options.MaxScannedBytesPerQuery = MaxScannedBytesPerQuery switch
         {
             null => options.MaxScannedBytesPerQuery,
+            long.MaxValue => null,
+            var bytes => bytes
+        };
+        options.MaxResultBytes = MaxResultBytes switch
+        {
+            null => options.MaxResultBytes,
             long.MaxValue => null,
             var bytes => bytes
         };
@@ -478,6 +490,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.MaxScannedBytesPerQuery ?? default;
         set => Settings.MaxScannedBytesPerQuery = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.MaxResultBytes"/>
+    public long MaxResultBytes
+    {
+        get => Settings.MaxResultBytes ?? default;
+        set => Settings.MaxResultBytes = value;
     }
 
     /// <inheritdoc cref="AthenaSettings.ScanEstimate"/>

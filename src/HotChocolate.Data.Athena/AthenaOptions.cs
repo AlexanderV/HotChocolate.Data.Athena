@@ -212,6 +212,14 @@ public sealed class AthenaOptions
     public long? MaxScannedBytesPerQuery { get; set; }
 
     /// <summary>
+    /// The memory the values of one result may take, counted as .NET strings: two bytes per character. <c>LIMIT</c>
+    /// bounds the rows but not the size of a value, and a few rows with large JSON or text can take the memory
+    /// of the process. A bigger result is refused with <see cref="AthenaErrorCodes.ResultTooLarge"/> while its
+    /// pages are read; the query has run and is paid for. <c>null</c> lifts the limit.
+    /// </summary>
+    public long? MaxResultBytes { get; set; } = 100 * 1024 * 1024;
+
+    /// <summary>
     /// The bytes a query is expected to scan, which Athena tells only once it is running. A query holds this much
     /// of what is left of <see cref="MaxScannedBytesPerRequest"/> before it starts, so that queries running side by
     /// side do not each count on the same remainder: a query that does not fit waits until a running one has

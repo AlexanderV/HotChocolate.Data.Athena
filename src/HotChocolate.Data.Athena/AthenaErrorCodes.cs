@@ -24,6 +24,7 @@ public static class AthenaErrorCodes
     public const string QueryTimeout = "ATHENA_QUERY_TIMEOUT";
     public const string QuotaExceeded = "ATHENA_QUOTA_EXCEEDED";
     public const string RequestFailed = "ATHENA_REQUEST_FAILED";
+    public const string ResultTooLarge = "ATHENA_RESULT_TOO_LARGE";
     public const string ResultTruncated = "ATHENA_RESULT_TRUNCATED";
     public const string ScanBudgetExceeded = "ATHENA_SCAN_BUDGET_EXCEEDED";
     public const string ServiceError = "ATHENA_SERVICE_ERROR";

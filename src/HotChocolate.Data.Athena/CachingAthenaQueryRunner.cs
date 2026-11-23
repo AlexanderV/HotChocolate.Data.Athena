@@ -19,6 +19,7 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
     {
         // Callers with different deadlines do not share a run: the shorter one would end it for both.
         // Callers of different principals share nothing: what one may read the other may not.
+        // A result is held only by callers that may hold one of its size.
         var key = new Key(
             statement.Principal,
             statement.Sql,
@@ -27,7 +28,8 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
             statement.Timeout,
             statement.QueryTimeout,
             statement.MaxRetries,
-            statement.ResultReuseMaxAge);
+            statement.ResultReuseMaxAge,
+            statement.MaxResultBytes);
         var duration = statement.CacheDuration ?? _options.CacheDuration;
         Flight flight;
 
@@ -148,7 +150,8 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         TimeSpan? Timeout,
         TimeSpan? QueryTimeout,
         int? MaxRetries,
-        TimeSpan? ResultReuseMaxAge);
+        TimeSpan? ResultReuseMaxAge,
+        long? MaxResultBytes);
 
     private sealed class Flight
     {

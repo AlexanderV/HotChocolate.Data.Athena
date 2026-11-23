@@ -46,6 +46,13 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     public long? ScanEstimate { get; init; }
 
     /// <summary>
+    /// The memory the values of the result may take instead of <see cref="AthenaOptions.MaxResultBytes"/>;
+    /// <see cref="long.MaxValue"/> for no limit. A runner refuses a bigger result with
+    /// <see cref="AthenaErrorCodes.ResultTooLarge"/>.
+    /// </summary>
+    public long? MaxResultBytes { get; init; }
+
+    /// <summary>
     /// How long the gateway keeps the result in memory instead of <see cref="AthenaOptions.CacheDuration"/>;
     /// zero turns the cache off.
     /// </summary>
