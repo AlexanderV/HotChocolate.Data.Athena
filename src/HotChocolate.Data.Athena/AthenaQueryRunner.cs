@@ -17,9 +17,8 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
     private readonly AthenaClientPool _clients;
     private readonly AthenaOptions _options;
     private readonly ILogger _logger;
-    private readonly SemaphoreSlim _concurrency;
+    private readonly AthenaQueryScheduler _scheduler;
     private readonly ConcurrentDictionary<string, IAmazonAthena> _running = new();
-    private int _waiting;
 
     public AthenaQueryRunner(
         IAmazonAthena athenaClient,
@@ -30,7 +29,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         _options = options.Value;
         _clients = new AthenaClientPool(athenaClient, clientFactory, _options);
         _logger = logger ?? NullLogger<AthenaQueryRunner>.Instance;
-        _concurrency = new SemaphoreSlim(Math.Max(1, _options.MaxConcurrentQueries));
+        _scheduler = new AthenaQueryScheduler(_options);
     }
 
     public Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
@@ -142,9 +141,12 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             cancellationToken = deadline.Token;
         }
 
+        AthenaQueryScheduler.Place place;
+
         try
         {
-            await EnterQueueAsync(cancellationToken);
+            // Waits for a free place, but neither in an unbounded queue nor forever; the principals take turns.
+            place = await _scheduler.EnterAsync(statement.Principal, cancellationToken);
         }
         catch (OperationCanceledException) when (IsDeadline(deadline, caller))
         {
@@ -191,7 +193,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         finally
         {
             AthenaDiagnostics.Duration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-            _concurrency.Release();
+            place.Leave();
         }
     }
 
@@ -226,7 +228,6 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         }
 
         _clients.Dispose();
-        _concurrency.Dispose();
     }
 
     /// <summary>
@@ -236,42 +237,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
     {
         await Task.WhenAll(_running.Select(q => StopAsync(q.Value, q.Key)));
         _clients.Dispose();
-        _concurrency.Dispose();
     }
-
-    // Waits for a free slot, but neither in an unbounded queue nor forever.
-    private async Task EnterQueueAsync(CancellationToken cancellationToken)
-    {
-        // Taking the place and checking the limit is one step: callers of a burst cannot all see a free place.
-        var position = Interlocked.Increment(ref _waiting);
-
-        if (_options.MaxQueuedQueries is { } maxQueued && _concurrency.CurrentCount == 0 && position > maxQueued)
-        {
-            Interlocked.Decrement(ref _waiting);
-            throw Busy($"{maxQueued} queries are already waiting.");
-        }
-
-        AthenaDiagnostics.Waiting.Add(1);
-
-        try
-        {
-            if (!await _concurrency.WaitAsync(_options.QueueTimeout ?? Timeout.InfiniteTimeSpan, cancellationToken))
-            {
-                throw Busy($"No query slot became free within {_options.QueueTimeout}.");
-            }
-        }
-        finally
-        {
-            Interlocked.Decrement(ref _waiting);
-            AthenaDiagnostics.Waiting.Add(-1);
-        }
-    }
-
-    private static GraphQLException Busy(string reason)
-        => new(ErrorBuilder.New()
-            .SetMessage($"The gateway is busy, try again later. {reason}")
-            .SetCode(AthenaErrorCodes.Busy)
-            .Build());
 
     // The client of the principal the statement runs for, or the client of the gateway.
     private AthenaClientPool.Lease Rent(string? principal)

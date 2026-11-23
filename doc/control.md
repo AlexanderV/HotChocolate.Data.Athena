@@ -164,7 +164,7 @@
 | Таймаут (`TotalTimeout`, `QueryTimeout`) | так | `AthenaSettings` | `AthenaSettings`, `.WithTimeout()` | — (TEN-04) |
 | Інтервали опитування | так | — | — | — |
 | Перезапуски запиту (`MaxRetries`) | так | `AthenaSettings` | `AthenaSettings` | — (TEN-04) |
-| Паралелізм, черга, затримка повторів | так | — | — | — (TEN-06) |
+| Паралелізм, черга, затримка повторів | так | — | — | межа й частка суб'єкта ([TEN-06](features/TEN-06-fair-concurrency.md)) |
 | Кеш шлюзу, повторне використання | так | `AthenaSettings` | `AthenaSettings` | — (TEN-04) |
 | Параметри виконання, довжина SQL, читання значень | так | `AthenaSettings` | `AthenaSettings` | — (TEN-04) |
 | Вікно пакетування зв'язків | так | — | — (SRC-29) | — |
@@ -258,6 +258,7 @@
 | Пункт | На сервері | Бракує |
 | --- | --- | --- |
 | [TEN-01](features/TEN-01-client-per-principal.md) клієнт на суб'єкта | `AddAthenaPrincipal` — суб'єкт запиту; `AddAthenaClientFactory` — його клієнт; `MaxPrincipalClients`, `PrincipalClientLifetime`, `ResultReuseForPrincipals` — глобально | workgroup і межі на суб'єкта (TEN-04); черга на суб'єкта (TEN-06) |
+| [TEN-06](features/TEN-06-fair-concurrency.md) справедливий паралелізм | нічого: черговість вирішує сервер; класи пріоритету — PERF-14 | суб'єкт — `AddAthenaPrincipal`; `MaxConcurrentQueriesPerPrincipal`, `PrincipalConcurrency` — глобально; суб'єкти завжди беруть вільні місця по черзі | узгодження між екземплярами шлюзу |
 | [TEN-02](features/TEN-02-scan-quota.md) квота сканування | `DailyScanQuota`, `MonthlyScanQuota` — глобально; `AddAthenaScanQuota` — на суб'єкта; `IAthenaQuotaStore`, `AllowQueriesWithoutQuotaStore`; клієнт бачить стан квоти в `extensions.athena.quota`, коли статистику ввімкнено | квота за кількістю запитів і часом рушія; інший часовий пояс і ковзне вікно; атомарний лічильник для Redis |
 
 ### SQL: фільтри, сортування, оператори
@@ -329,7 +330,7 @@
 
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
-| [PERF-01](features/PERF-01-throttling-and-retries.md) тротлінг і повтори | не потрібно | `MaxRetries`, `RetryDelay`, `MaxConcurrentQueries` — глобально | політика ззовні (PERF-15); паралелізм на користувача (TEN-06) |
+| [PERF-01](features/PERF-01-throttling-and-retries.md) тротлінг і повтори | не потрібно | `MaxRetries`, `RetryDelay`, `MaxConcurrentQueries` — глобально | політика ззовні (PERF-15) |
 | [PERF-02](features/PERF-02-single-flight-and-cache.md) single-flight і кеш | нічого | `CacheDuration`, `CacheMaxEntries`, `CacheMaxBytes` ([PERF-06](features/PERF-06-cache-memory-bounds.md)) — глобально | `maxAge` клієнта і строк кешу на поле (PERF-09); вимикач single-flight (DX-09) |
 | [PERF-03](features/PERF-03-bounded-queue.md) черга | нічого | `MaxQueuedQueries` (типово 100), `QueueTimeout` (типово 30 с) — глобально; `null` знімає межу | класи пріоритету, які клієнт обирає в межах сервера (PERF-14) |
 
@@ -409,7 +410,7 @@
 | Рівні серверного керування | SRC-29, FLT-23, DX-09, TEN-04, COST-18 |
 | API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-15, COST-19, COST-21 |
-| Безпека, орендарі | SEC-13, SEC-16, TEN-03 – TEN-06 |
+| Безпека, орендарі | SEC-13, SEC-16, TEN-03 – TEN-05 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |

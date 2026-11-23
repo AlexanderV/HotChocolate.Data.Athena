@@ -335,6 +335,19 @@ public sealed class AthenaOptions
     public int? MaxQueuedQueries { get; set; } = 100;
 
     /// <summary>
+    /// The queries one principal (<see cref="IAthenaPrincipalProvider"/>) may run at the same time out of
+    /// <see cref="MaxConcurrentQueries"/>; statements without a principal count as one principal. Not limited by
+    /// default. Whatever the limit, the principals with waiting queries take the free places in turn.
+    /// </summary>
+    public int? MaxConcurrentQueriesPerPrincipal { get; set; }
+
+    /// <summary>
+    /// The number of queries a principal may run at the same time instead of
+    /// <see cref="MaxConcurrentQueriesPerPrincipal"/>, by its name: a bigger share for a tenant on a bigger plan.
+    /// </summary>
+    public IDictionary<string, int> PrincipalConcurrency { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
+
+    /// <summary>
     /// The time a query may wait for a free slot before it is refused. 30 seconds by default;
     /// <c>null</c> lets it wait until its request is cancelled.
     /// </summary>

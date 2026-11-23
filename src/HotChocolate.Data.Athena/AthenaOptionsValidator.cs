@@ -40,6 +40,12 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         // Counts.
         check.Positive(nameof(options.MaxConcurrentQueries), options.MaxConcurrentQueries);
         check.NotNegative(nameof(options.MaxQueuedQueries), options.MaxQueuedQueries);
+        check.Positive(nameof(options.MaxConcurrentQueriesPerPrincipal), options.MaxConcurrentQueriesPerPrincipal);
+
+        foreach (var (principal, queries) in options.PrincipalConcurrency)
+        {
+            check.Positive($"{nameof(options.PrincipalConcurrency)}[\"{principal}\"]", queries);
+        }
         check.Positive(nameof(options.MaxQueriesPerRequest), options.MaxQueriesPerRequest);
         check.Positive(nameof(options.CacheMaxEntries), options.CacheMaxEntries);
         check.Positive(nameof(options.MaxPrincipalClients), options.MaxPrincipalClients);
