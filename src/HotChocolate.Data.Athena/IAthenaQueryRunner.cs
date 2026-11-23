@@ -88,4 +88,29 @@ public sealed record AthenaQueryStatistics(
     TimeSpan EngineExecutionTime,
     TimeSpan QueueTime,
     TimeSpan TotalExecutionTime,
-    bool ReusedPreviousResult);
+    bool ReusedPreviousResult)
+{
+    /// <summary>The time Athena spent planning the query, partition lookup included; it is a part of <see cref="EngineExecutionTime"/>.</summary>
+    public TimeSpan? QueryPlanningTime { get; init; }
+
+    /// <summary>The time Athena spent finalizing and publishing the result after the engine finished.</summary>
+    public TimeSpan? ServiceProcessingTime { get; init; }
+
+    /// <summary>The time Athena spent preprocessing the query before it went to the engine.</summary>
+    public TimeSpan? ServicePreProcessingTime { get; init; }
+
+    /// <summary>The S3 location of the manifest of the files the query wrote or meant to write; a path, for the server only.</summary>
+    public string? DataManifestLocation { get; init; }
+
+    /// <summary>The number of DPUs Athena used to run the query.</summary>
+    public int? DpuCount { get; init; }
+
+    /// <summary>The engine version the query ran on (<c>EffectiveEngineVersion</c>).</summary>
+    public string? EngineVersion { get; init; }
+
+    /// <summary><c>DML</c>, <c>DDL</c> or <c>UTILITY</c>.</summary>
+    public string? StatementType { get; init; }
+
+    /// <summary>Where Athena stored the result in S3; a path, for the server only.</summary>
+    public string? OutputLocation { get; init; }
+}

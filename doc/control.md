@@ -211,6 +211,7 @@
 | [API-10](features/API-10-long-running-queries.md) тривалі запити | клієнт питає стан, скасовує й читає рядки за дескриптором — у полях, які оголошує застосунок | `.StartJobAsync()` на запиті, `IAthenaJobs`; дескриптор підписаний і належить принципалу; шлюз за запитом не стежить, бюджет — ліміт workgroup | обмеження кількості запитів, що працюють одночасно, і строку (TEN-04: на користувача) |
 | [API-11](features/API-11-streaming-results.md) потокове читання | не потрібно: клієнт бачить звичайну відповідь (`@stream` — API-12) | `.StreamAsync()` на запиті; межі рядків і бюджет — як у списку | вимикач на сутність чи поле, ліміт часу читання (TEN-04: на користувача) |
 | [API-17](features/API-17-result-configuration.md) шифрування й власник бакета результатів | не потрібно: налаштування розгортання | `ResultEncryption`, `ResultKmsKey`, `ResultExpectedBucketOwner`, `ResultBucketOwnerFullControl` — лише глобально | на сутність, поле, принципала |
+| [API-19](features/API-19-full-statistics.md) повна статистика | суми часу й версії рушія — у `extensions` (`IncludeStatisticsInExtensions`) | рішення про `extensions` — глобально; повна статистика — в аудиті | вибір полів `extensions` на запит чи принципала |
 | [API-14](features/API-14-workgroup-per-query.md) workgroup, каталог, база | свідомо ні | глобально, `.WithWorkGroup()` на поле; workgroup — також шарами сутності й поля | на користувача (TEN-04) |
 
 ### Вартість і партиції
@@ -412,7 +413,7 @@
 | Область | Пункти |
 | --- | --- |
 | Рівні серверного керування | SRC-29, FLT-23, DX-09, TEN-04, COST-18 |
-| API Athena | API-13, API-15, API-18, API-19, API-21 – API-25, API-28 – API-33 |
+| API Athena | API-13, API-15, API-18, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-15, COST-19, COST-21 |
 | Безпека, орендарі | SEC-13, SEC-16, TEN-03 – TEN-05 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |

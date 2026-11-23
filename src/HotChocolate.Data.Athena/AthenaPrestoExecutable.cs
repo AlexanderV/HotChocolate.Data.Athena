@@ -1485,7 +1485,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             FromCache = result.FromCache,
             ReusedPreviousResult = statistics?.ReusedPreviousResult ?? false,
             Rows = rowsKnown ? result.Rows.Count : null,
-            Columns = result.Columns
+            Columns = result.Columns,
+            Statistics = result.FromCache ? null : statistics
         };
     }
 

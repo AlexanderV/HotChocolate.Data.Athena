@@ -149,6 +149,12 @@ public sealed record AthenaAuditEntry
     /// <summary>The columns of the result.</summary>
     public IReadOnlyList<string> Columns { get; init; } = [];
 
+    /// <summary>
+    /// What Athena says about the query, all of it: times, engine version, DPUs, the S3 location of the result.
+    /// <c>null</c> for a statement the cache answered or that failed before it ran.
+    /// </summary>
+    public AthenaQueryStatistics? Statistics { get; init; }
+
     /// <summary>Whether this is a statement or a read of the pages of a stored result.</summary>
     public AthenaAuditKind Kind { get; init; }
 

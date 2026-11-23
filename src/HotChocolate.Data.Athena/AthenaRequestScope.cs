@@ -26,6 +26,9 @@ public sealed class AthenaRequestScope(
     private readonly object _sync = new();
     private readonly List<string> _queryExecutionIds = [];
     private long _engineExecutionTimeMs;
+    private long _queryPlanningTimeMs;
+    private long _serviceProcessingTimeMs;
+    private readonly SortedSet<string> _engineVersions = new(StringComparer.Ordinal);
     private int _started;
 
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
@@ -477,6 +480,13 @@ public sealed class AthenaRequestScope(
             {
                 DataScannedInBytes += statistics.ReusedPreviousResult ? 0 : statistics.DataScannedInBytes;
                 _engineExecutionTimeMs += (long)statistics.EngineExecutionTime.TotalMilliseconds;
+                _queryPlanningTimeMs += (long)(statistics.QueryPlanningTime?.TotalMilliseconds ?? 0);
+                _serviceProcessingTimeMs += (long)(statistics.ServiceProcessingTime?.TotalMilliseconds ?? 0);
+
+                if (statistics.EngineVersion is { } version)
+                {
+                    _engineVersions.Add(version);
+                }
                 _queryExecutionIds.Add(statistics.QueryExecutionId);
             }
         }
@@ -494,6 +504,9 @@ public sealed class AthenaRequestScope(
                 ["queries"] = Queries,
                 ["dataScannedInBytes"] = DataScannedInBytes,
                 ["engineExecutionTimeMs"] = _engineExecutionTimeMs,
+                ["queryPlanningTimeMs"] = _queryPlanningTimeMs,
+                ["serviceProcessingTimeMs"] = _serviceProcessingTimeMs,
+                ["engineVersions"] = new List<string>(_engineVersions),
                 ["queryExecutionIds"] = new List<string>(_queryExecutionIds)
             };
 

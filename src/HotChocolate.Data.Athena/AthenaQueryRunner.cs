@@ -808,8 +808,21 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             TimeSpan.FromMilliseconds(statistics?.EngineExecutionTimeInMillis ?? 0),
             TimeSpan.FromMilliseconds(statistics?.QueryQueueTimeInMillis ?? 0),
             TimeSpan.FromMilliseconds(statistics?.TotalExecutionTimeInMillis ?? 0),
-            statistics?.ResultReuseInformation?.ReusedPreviousResult ?? false);
+            statistics?.ResultReuseInformation?.ReusedPreviousResult ?? false)
+        {
+            QueryPlanningTime = Millis(statistics?.QueryPlanningTimeInMillis),
+            ServiceProcessingTime = Millis(statistics?.ServiceProcessingTimeInMillis),
+            ServicePreProcessingTime = Millis(statistics?.ServicePreProcessingTimeInMillis),
+            DataManifestLocation = statistics?.DataManifestLocation,
+            DpuCount = (int?)statistics?.DpuCount,
+            EngineVersion = execution.EngineVersion?.EffectiveEngineVersion,
+            StatementType = execution.StatementType?.Value,
+            OutputLocation = execution.ResultConfiguration?.OutputLocation
+        };
     }
+
+    private static TimeSpan? Millis(long? milliseconds)
+        => milliseconds is { } value ? TimeSpan.FromMilliseconds(value) : null;
 
     private static async Task StopAsync(IAmazonAthena client, string queryExecutionId)
     {

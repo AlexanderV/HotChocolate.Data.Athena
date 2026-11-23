@@ -28,6 +28,8 @@
 - [API-02](API-02-idempotent-start-and-result-reuse.md) — Ідемпотентний старт і повторне використання результатів
 - [OBS-02](OBS-02-audit.md) — Аудит запитів: хто що прочитав
 
+- [API-19](API-19-full-statistics.md) — Повна статистика запиту
+
 ---
 
 [Усі можливості](README.md) · [Чекліст](../checklist.md)
