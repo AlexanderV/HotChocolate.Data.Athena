@@ -233,7 +233,7 @@
 - [x] **API-14** Workgroup / каталог / база на рівні запиту — [опис](features/API-14-workgroup-per-query.md)
 - [ ] **API-15** Prepared statements
 - [ ] **API-16** Історія запитів (`ListQueryExecutions`) і статистика етапів (`GetQueryRuntimeStatistics`)
-- [ ] **API-17** Параметри `ResultConfiguration`: шифрування (SSE-KMS), `ExpectedBucketOwner`, ACL (`BUCKET_OWNER_FULL_CONTROL`), requester pays
+- [x] **API-17** Параметри `ResultConfiguration`: шифрування (SSE-KMS), `ExpectedBucketOwner`, ACL (`BUCKET_OWNER_FULL_CONTROL`). `ResultEncryption` (`SseS3`, `SseKms`, `CseKms`), `ResultKmsKey`, `ResultExpectedBucketOwner`, `ResultBucketOwnerFullControl` — глобально, перевіряються під час старту. Requester pays не входить: це параметр workgroup, а не запиту. На живій Athena не перевірено — [опис](features/API-17-result-configuration.md)
 - [ ] **API-18** Типи з `ResultSetMetadata.ColumnInfo` (`Type`, `Precision`, `Scale`, `Nullable`) у `AthenaResultSet`: мапінг за фактичним типом колонки, а не лише за типом властивості .NET.
 - [ ] **API-19** Решта полів статистики: `QueryPlanningTimeInMillis`, `ServiceProcessingTimeInMillis`, `ServicePreProcessingTimeInMillis`, `DataManifestLocation`, `DpuCount`, `EngineVersion`, `StatementType`, `OutputLocation`.
 - [ ] **API-21** Параметризація типізованих літералів (`CAST(? AS TIMESTAMP)`, `CAST(? AS DATE)`): дати й час зараз лишаються в тексті запиту й не йдуть через `ExecutionParameters` (API-03)

@@ -77,6 +77,23 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             check.Fail($"{nameof(options.OutputLocation)} (\"{location}\") is not an S3 location: it starts with \"s3://\".");
         }
 
+        var needsKey = options.ResultEncryption is AthenaResultEncryption.SseKms or AthenaResultEncryption.CseKms;
+
+        if (needsKey && string.IsNullOrWhiteSpace(options.ResultKmsKey))
+        {
+            check.Fail($"{nameof(options.ResultEncryption)} {options.ResultEncryption} needs {nameof(options.ResultKmsKey)}.");
+        }
+
+        if (!needsKey && options.ResultKmsKey is not null)
+        {
+            check.Fail($"{nameof(options.ResultKmsKey)} is set, but {nameof(options.ResultEncryption)} {options.ResultEncryption} does not use a KMS key.");
+        }
+
+        if (options.ResultExpectedBucketOwner is { } owner && (owner.Length != 12 || !owner.All(char.IsAsciiDigit)))
+        {
+            check.Fail($"{nameof(options.ResultExpectedBucketOwner)} (\"{owner}\") is not an AWS account id: it has 12 digits.");
+        }
+
         if (options.CursorSigningKey is { Length: 0 })
         {
             check.Fail($"{nameof(options.CursorSigningKey)} is empty: set a key or leave it null.");

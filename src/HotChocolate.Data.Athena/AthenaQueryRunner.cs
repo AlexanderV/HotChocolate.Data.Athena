@@ -483,9 +483,9 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             request.WorkGroup = workGroup;
         }
 
-        if (_options.OutputLocation is not null)
+        if (CreateResultConfiguration() is { } resultConfiguration)
         {
-            request.ResultConfiguration = new ResultConfiguration { OutputLocation = _options.OutputLocation };
+            request.ResultConfiguration = resultConfiguration;
         }
 
         // Athena finds the earlier result by the text of the query in the workgroup, not by who ran it.
@@ -504,6 +504,41 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         }
 
         return request;
+    }
+
+    private ResultConfiguration? CreateResultConfiguration()
+    {
+        var configuration = new ResultConfiguration { OutputLocation = _options.OutputLocation };
+        var set = _options.OutputLocation is not null;
+
+        if (_options.ResultEncryption != AthenaResultEncryption.None)
+        {
+            configuration.EncryptionConfiguration = new EncryptionConfiguration
+            {
+                EncryptionOption = _options.ResultEncryption switch
+                {
+                    AthenaResultEncryption.SseS3 => EncryptionOption.SSE_S3,
+                    AthenaResultEncryption.SseKms => EncryptionOption.SSE_KMS,
+                    _ => EncryptionOption.CSE_KMS
+                },
+                KmsKey = _options.ResultKmsKey
+            };
+            set = true;
+        }
+
+        if (_options.ResultExpectedBucketOwner is not null)
+        {
+            configuration.ExpectedBucketOwner = _options.ResultExpectedBucketOwner;
+            set = true;
+        }
+
+        if (_options.ResultBucketOwnerFullControl)
+        {
+            configuration.AclConfiguration = new AclConfiguration { S3AclOption = S3AclOption.BUCKET_OWNER_FULL_CONTROL };
+            set = true;
+        }
+
+        return set ? configuration : null;
     }
 
     private async Task<QueryExecution> WaitForCompletionAsync(

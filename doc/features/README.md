@@ -55,6 +55,7 @@
 | [API-09](API-09-batch-status-polling.md) | Спільне опитування стану запитів (`BatchGetQueryExecution`) | сервер |
 | [API-10](API-10-long-running-queries.md) | Тривалі запити: старт, стан і скасування за ідентифікатором | сервер |
 | [API-11](API-11-streaming-results.md) | Потокове читання результату (`StreamAsync`) | сервер |
+| [API-17](API-17-result-configuration.md) | Шифрування, власник бакета й ACL результатів | сервер |
 
 ### Вартість і партиції
 

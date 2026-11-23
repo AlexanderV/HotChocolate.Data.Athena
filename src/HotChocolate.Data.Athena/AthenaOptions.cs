@@ -1,5 +1,21 @@
 namespace HotChocolate.Data.Athena;
 
+/// <summary>How Athena encrypts the results of the queries in S3.</summary>
+public enum AthenaResultEncryption
+{
+    /// <summary>No setting of the query: the workgroup or the bucket decides.</summary>
+    None = 0,
+
+    /// <summary><c>SSE_S3</c>: server-side encryption with keys of S3.</summary>
+    SseS3,
+
+    /// <summary><c>SSE_KMS</c>: server-side encryption with a KMS key.</summary>
+    SseKms,
+
+    /// <summary><c>CSE_KMS</c>: client-side encryption with a KMS key.</summary>
+    CseKms
+}
+
 /// <summary>
 /// Settings of the Athena gateway.
 /// </summary>
@@ -25,6 +41,30 @@ public sealed class AthenaOptions
     /// Can be omitted when the workgroup enforces its own result configuration.
     /// </summary>
     public string? OutputLocation { get; set; }
+
+    /// <summary>
+    /// How Athena encrypts the query results in S3. <see cref="AthenaResultEncryption.None"/> leaves it to the
+    /// workgroup or the bucket. A workgroup that enforces its configuration overrides this.
+    /// </summary>
+    public AthenaResultEncryption ResultEncryption { get; set; }
+
+    /// <summary>
+    /// The KMS key (id, ARN or alias) for <see cref="AthenaResultEncryption.SseKms"/> and
+    /// <see cref="AthenaResultEncryption.CseKms"/>; not allowed with the other values.
+    /// </summary>
+    public string? ResultKmsKey { get; set; }
+
+    /// <summary>
+    /// The id of the AWS account that has to own the bucket of <see cref="OutputLocation"/>: Athena fails the query
+    /// when the bucket belongs to another account, so results cannot land in a bucket somebody else took over.
+    /// </summary>
+    public string? ResultExpectedBucketOwner { get; set; }
+
+    /// <summary>
+    /// Gives the owner of the bucket full control over the result objects (<c>BUCKET_OWNER_FULL_CONTROL</c>),
+    /// for a bucket in another account than the one that runs the queries.
+    /// </summary>
+    public bool ResultBucketOwnerFullControl { get; set; }
 
     /// <summary>
     /// Checks the workgroup when the host starts: its state, engine version, scan limit and result location.
