@@ -568,6 +568,8 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
             if (status.State == QueryExecutionState.FAILED || status.State == QueryExecutionState.CANCELLED)
             {
+                CountFailure(status);
+
                 if (status.AthenaError?.Retryable == true)
                 {
                     throw new RetryableQueryException(queryExecutionId, status);
@@ -819,6 +821,19 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             StatementType = execution.StatementType?.Value,
             OutputLocation = execution.ResultConfiguration?.OutputLocation
         };
+    }
+
+    // The category tells whose fault it is: 1 Athena or AWS, 2 the query or its data, 3 anything else.
+    private static void CountFailure(QueryExecutionStatus status)
+    {
+        var error = status.AthenaError;
+
+        AthenaDiagnostics.QueryFailures.Add(
+            1,
+            new KeyValuePair<string, object?>("outcome", status.State == QueryExecutionState.CANCELLED ? "cancelled" : "failed"),
+            new KeyValuePair<string, object?>("error.category", error?.ErrorCategory switch { 1 => "system", 2 => "user", 3 => "other", _ => "unknown" }),
+            new KeyValuePair<string, object?>("error.type", error?.ErrorType?.ToString() ?? "unknown"),
+            new KeyValuePair<string, object?>("retryable", error?.Retryable == true));
     }
 
     private static TimeSpan? Millis(long? milliseconds)

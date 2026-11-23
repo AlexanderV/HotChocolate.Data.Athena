@@ -32,6 +32,11 @@ public static class AthenaDiagnostics
             "athena.values.replaced",
             description: "The values that could not be read and were replaced as the value handling settings say.");
 
+    internal static readonly Counter<long> QueryFailures =
+        s_meter.CreateCounter<long>(
+            "athena.query.failures",
+            description: "The queries Athena ended with an error or a cancellation, by the category and type Athena gives the error.");
+
     internal static readonly UpDownCounter<long> Waiting =
         s_meter.CreateUpDownCounter<long>("athena.queries.waiting", description: "The queries waiting in the gateway.");
 }

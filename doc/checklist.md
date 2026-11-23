@@ -239,7 +239,7 @@
 - [ ] **API-21** Параметризація типізованих літералів (`CAST(? AS TIMESTAMP)`, `CAST(? AS DATE)`): дати й час зараз лишаються в тексті запиту й не йдуть через `ExecutionParameters` (API-03)
 - [ ] **API-22** Детермінований `ClientRequestToken` (хеш від ідентифікатора GraphQL-запиту, шляху поля і SQL): повтор HTTP-запиту клієнтом із тим самим ключем ідемпотентності не запускає другий запит Athena.
 - [ ] **API-23** Коментар-атрибуція на початку SQL (користувач, орендар, ім'я операції, `traceparent`) для пошуку в CloudTrail та історії запитів; стабільна частина опційна, бо змінний текст вимикає повторне використання результатів.
-- [ ] **API-24** `AthenaError.ErrorCategory` / `ErrorType` як тег метрик і ознака «помилка користувача / системи» для політики повторів
+- [x] **API-24** `AthenaError.ErrorCategory` / `ErrorType` як тег метрик і ознака «помилка користувача / системи» для політики повторів. Лічильник `athena.query.failures` з тегами `outcome`, `error.category` (`system` / `user` / `other` / `unknown`), `error.type`, `retryable`. Політика повторів не змінена: шлюз перезапускає лише помилки, які Athena позначила `Retryable`, і ця ознака є тегом. На живій Athena не перевірено — [опис](features/API-24-failure-metrics.md)
 - [ ] **API-25** Обмежувач частоти викликів API на боці шлюзу (token bucket окремо для `StartQueryExecution`, `GetQueryExecution`, `GetQueryResults`): квоти Athena на ці виклики різні.
 
 #### Вартість і партиції

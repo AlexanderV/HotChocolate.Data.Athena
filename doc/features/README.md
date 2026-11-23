@@ -57,6 +57,7 @@
 | [API-11](API-11-streaming-results.md) | Потокове читання результату (`StreamAsync`) | сервер |
 | [API-17](API-17-result-configuration.md) | Шифрування, власник бакета й ACL результатів | сервер |
 | [API-19](API-19-full-statistics.md) | Повна статистика запиту | сервер |
+| [API-24](API-24-failure-metrics.md) | Категорія й тип помилки Athena як теги метрики | бібліотека |
 
 ### Вартість і партиції
 
