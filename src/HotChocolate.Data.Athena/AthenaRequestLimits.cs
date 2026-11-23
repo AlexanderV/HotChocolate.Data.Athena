@@ -27,7 +27,14 @@ public sealed record AthenaRequestLimits
     /// </summary>
     public TimeSpan? MaxAge { get; init; }
 
-    /// <summary>The smaller of every limit that both sides set.</summary>
+    /// <summary>
+    /// A <c>take</c> above <see cref="AthenaOptions.MaxLimit"/> and a <c>skip</c> above
+    /// <see cref="AthenaOptions.MaxOffset"/> are refused, whatever <see cref="AthenaOptions.TakeOverLimit"/> and
+    /// <see cref="AthenaOptions.SkipOverLimit"/> say: the client gets an error instead of fewer or other rows.
+    /// </summary>
+    public bool Strict { get; init; }
+
+    /// <summary>The smaller of every limit that both sides set; strict when either side is.</summary>
     public AthenaRequestLimits Narrow(AthenaRequestLimits? other)
         => other is null
             ? this
@@ -36,7 +43,8 @@ public sealed record AthenaRequestLimits
                 Timeout = Smaller(Timeout, other.Timeout),
                 MaxScannedBytes = Smaller(MaxScannedBytes, other.MaxScannedBytes),
                 MaxQueries = Smaller(MaxQueries, other.MaxQueries),
-                MaxAge = Smaller(MaxAge, other.MaxAge)
+                MaxAge = Smaller(MaxAge, other.MaxAge),
+                Strict = Strict || other.Strict
             };
 
     internal static T? Smaller<T>(T? first, T? second) where T : struct, IComparable<T>
@@ -62,11 +70,19 @@ public sealed record AthenaRequestLimits
                 Timeout = Seconds(context, directive, AthenaDirectiveType.Timeout),
                 MaxScannedBytes = Number(context, directive, AthenaDirectiveType.MaxScannedBytes, minimum: 1),
                 MaxQueries = (int?)Number(context, directive, AthenaDirectiveType.MaxQueries, minimum: 1),
-                MaxAge = Seconds(context, directive, AthenaDirectiveType.MaxAge, minimum: 0)
+                MaxAge = Seconds(context, directive, AthenaDirectiveType.MaxAge, minimum: 0),
+                Strict = Value(context, directive, AthenaDirectiveType.Strict) is BooleanValueNode { Value: true }
             });
         }
 
         return fromServer;
+    }
+
+    private static IValueNode? Value(IResolverContext context, DirectiveNode directive, string argument)
+    {
+        var node = directive.Arguments.FirstOrDefault(a => a.Name.Value == argument)?.Value;
+
+        return node is VariableNode variable ? context.Variables.GetValue<IValueNode>(variable.Name.Value) : node;
     }
 
     private static TimeSpan? Seconds(IResolverContext context, DirectiveNode directive, string argument, long minimum = 1)
@@ -74,14 +90,7 @@ public sealed record AthenaRequestLimits
 
     private static long? Number(IResolverContext context, DirectiveNode directive, string argument, long minimum)
     {
-        var node = directive.Arguments.FirstOrDefault(a => a.Name.Value == argument)?.Value;
-
-        if (node is VariableNode variable)
-        {
-            node = context.Variables.GetValue<IValueNode>(variable.Name.Value);
-        }
-
-        if (node is not IntValueNode integer)
+        if (Value(context, directive, argument) is not IntValueNode integer)
         {
             return null;
         }
@@ -121,6 +130,9 @@ public sealed class AthenaDirectiveOptions
 
     /// <summary><c>maxAge</c>: the age in seconds a result may have.</summary>
     public bool MaxAge { get; set; } = true;
+
+    /// <summary><c>strict</c>: a <c>take</c> or <c>skip</c> above the limits of the server is an error, not lowered.</summary>
+    public bool Strict { get; set; } = true;
 }
 
 internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : DirectiveType
@@ -130,6 +142,7 @@ internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : Dire
     public const string MaxScannedBytes = "maxScannedBytes";
     public const string MaxQueries = "maxQueries";
     public const string MaxAge = "maxAge";
+    public const string Strict = "strict";
 
     protected override void Configure(IDirectiveTypeDescriptor descriptor)
     {
@@ -156,6 +169,12 @@ internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : Dire
         if (options.MaxAge)
         {
             descriptor.Argument(MaxAge).Type<IntType>().Description("Seconds old a result may be; 0 asks for fresh data.");
+        }
+
+        if (options.Strict)
+        {
+            descriptor.Argument(Strict).Type<BooleanType>()
+                .Description("A `take` or `skip` above the limits of the server is an error instead of being lowered.");
         }
     }
 }

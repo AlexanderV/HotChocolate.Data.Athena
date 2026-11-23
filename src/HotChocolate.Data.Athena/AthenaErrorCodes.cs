@@ -12,6 +12,7 @@ public static class AthenaErrorCodes
     public const string InvalidDistinct = "ATHENA_INVALID_DISTINCT";
     public const string InvalidValue = "ATHENA_INVALID_VALUE";
     public const string InvalidSql = "ATHENA_INVALID_SQL";
+    public const string LimitTooLarge = "ATHENA_LIMIT_TOO_LARGE";
     public const string NullValue = "ATHENA_NULL_VALUE";
     public const string OffsetTooLarge = "ATHENA_OFFSET_TOO_LARGE";
     public const string PartitionFilterRequired = "ATHENA_PARTITION_FILTER_REQUIRED";

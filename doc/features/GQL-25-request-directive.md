@@ -17,7 +17,7 @@
 ```csharp
 builder.Services
     .AddGraphQLServer()
-    .AddAthenaDirective();                            // усі чотири аргументи
+    .AddAthenaDirective();                            // усі п'ять аргументів
 ```
 
 ```csharp
@@ -38,6 +38,7 @@ query ($budget: Long) @athena(maxScannedBytes: $budget) { orders { id } }
 | `maxScannedBytes` (від 1) | байти, які операція може просканувати | `MaxScannedBytesPerRequest` |
 | `maxQueries` (від 1) | кількість запитів до Athena в операції | `MaxQueriesPerRequest` |
 | `maxAge` (секунди, від 0) | вік результату: з кешу шлюзу й з повторного використання в Athena | `CacheDuration` і `ResultReuseMaxAge` |
+| `strict` (`true` / `false`) | `take` понад `MaxLimit` і `skip` понад `MaxOffset` відхиляються, а не зменшуються ([COST-22](COST-22-limit-overflow-policy.md)) | `TakeOverLimit` і `SkipOverLimit`: відмова будь-якої зі сторін |
 
 Значення поза діапазоном відхиляються з кодом `ATHENA_ARGUMENT_OUT_OF_RANGE` ще до першого запиту. Вичерпані межі дають ті самі помилки, що й межі сервера: `ATHENA_QUERY_LIMIT_EXCEEDED`, `ATHENA_SCAN_BUDGET_EXCEEDED`, а коли вийшов час — `ATHENA_QUERY_TIMEOUT`.
 
@@ -61,6 +62,7 @@ builder.Services.AddSingleton<IAthenaRequestLimitsProvider, HeaderLimits>();
 - **Куди діє.** На запити, які поля створюють через `context.AthenaQuery<T>()`, агрегації й зв'язки. Запити з `IAthenaQueryFactory` директиву не читають.
 - **Час** рахується від першого запиту до Athena в операції, а не від початку HTTP-запиту. Кожному наступному запиту дається те, що лишилося; коли час вичерпано, нові запити не стартують. Запити з різними залишками часу не об'єднуються між запитами клієнтів (single-flight, [PERF-02](PERF-02-single-flight-and-cache.md)), тож `timeout` зменшує спільне використання виконань.
 - **`maxAge`** діє на кожен запит до Athena в операції, поки для цього аргументу немає окремого аргументу поля ([PERF-09](../checklist.md)). Він лише скорочує вже налаштований строк: кеш чи повторне використання, яких сервер не вмикав, `maxAge` не вмикає. Athena рахує вік повторного використання цілими хвилинами, тому `maxAge` менший за 60 секунд вимикає його. `maxAge: 0` вимикає і кеш шлюзу, і повторне використання, тобто просить свіжі дані.
+- **`strict`** лише звужує: `strict: false` не скасовує відмову, яку обрав сервер. Провайдер меж може зробити запит суворим сам (`Strict = true`).
 - **Змінні** допускаються в аргументах.
 - **Розташування:** операції `query` і `mutation`. Підписок немає.
 - **Сервер вимикає директиву цілком** (не викликає `AddAthenaDirective`) або окремі аргументи (`AthenaDirectiveOptions`); вимкнений аргумент зі схеми зникає, тож запит із ним не проходить валідацію. Провайдер меж працює й без директиви.

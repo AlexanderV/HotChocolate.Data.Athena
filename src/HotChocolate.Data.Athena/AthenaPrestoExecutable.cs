@@ -241,7 +241,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// </summary>
     internal AthenaPrestoExecutable<T> LimitPerGroup(IReadOnlyList<AthenaColumn> keys, int? max, AthenaColumn? defaultOrder)
     {
-        var take = _query.Take is { } requested ? Math.Min(requested, _options.MaxLimit) : (int?)null;
+        var take = _query.Take is { } requested ? BoundTake(requested, "take") : (int?)null;
 
         if (max is not null)
         {
@@ -362,19 +362,49 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     private static GraphQLException PartitionFilterRequired(string message)
         => new(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.PartitionFilterRequired).Build());
 
+    // A request with @athena(strict: true) wants an error rather than fewer or other rows.
+    private bool Refuses(AthenaLimitHandling handling) => handling == AthenaLimitHandling.Refuse || _scope?.Strict == true;
+
     // OFFSET reads the rows it skips.
-    private void EnsureOffset(AthenaQueryDefinition query)
+    private AthenaQueryDefinition BoundOffset(AthenaQueryDefinition query)
     {
-        if ((query.MaxOffset ?? _options.MaxOffset) is { } max && query.Skip > max)
+        if ((query.MaxOffset ?? _options.MaxOffset) is not { } max || query.Skip is not { } skip || skip <= max)
         {
-            throw new GraphQLException(ErrorBuilder.New()
-                .SetMessage(
-                    $"`skip` must not exceed {max}: the rows that are skipped are still read and paid for. "
-                    + "Use cursor paging or a narrower filter to reach rows this deep.")
-                .SetCode(AthenaErrorCodes.OffsetTooLarge)
-                .Build());
+            return query;
         }
+
+        if (!Refuses(_options.SkipOverLimit))
+        {
+            return query with { Skip = max };
+        }
+
+        throw new GraphQLException(ErrorBuilder.New()
+            .SetMessage(
+                $"`skip` must not exceed {max}: the rows that are skipped are still read and paid for. "
+                + "Use cursor paging or a narrower filter to reach rows this deep.")
+            .SetCode(AthenaErrorCodes.OffsetTooLarge)
+            .Build());
     }
+
+    // The number of rows a query may return; `argument` is what the client calls it.
+    private int BoundTake(int requested, string argument)
+    {
+        if (requested <= _options.MaxLimit || !Refuses(_options.TakeOverLimit))
+        {
+            return Math.Min(requested, _options.MaxLimit);
+        }
+
+        throw new GraphQLException(ErrorBuilder.New()
+            .SetMessage(
+                $"`{argument}` must not exceed {_options.MaxLimit}: the server returns at most {_options.MaxLimit} rows "
+                + "per query. Read the rest page by page.")
+            .SetCode(AthenaErrorCodes.LimitTooLarge)
+            .Build());
+    }
+
+    // The size of a page or list: what was asked for, else DefaultLimit, which is never refused.
+    private int PageSize(int? requested, string argument)
+        => requested is { } take ? BoundTake(take, argument) : Math.Min(_options.DefaultLimit, _options.MaxLimit);
 
     // DISTINCT compares the selected columns: what is selected has to be exactly what the client asked for.
     private static void EnsureDistinct(AthenaQueryDefinition query)
@@ -412,7 +442,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
     private async Task<List<T>> ListAsync(CancellationToken cancellationToken)
     {
-        var query = InPageOrder(Limit(_query.Take ?? _options.DefaultLimit), paged: _query.Skip is not null);
+        var query = InPageOrder(Limit(PageSize(_query.Take, "take")), paged: _query.Skip is not null);
 
         if (!_query.RequireComplete)
         {
@@ -442,9 +472,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         {
             EnsurePartitionFilter();
             EnsureDistinct(_query);
-            EnsureOffset(_query);
 
-            return RunAsync(Limit(_query.Take ?? _options.DefaultLimit), count: false, cancellationToken);
+            return RunAsync(BoundOffset(Limit(PageSize(_query.Take, "take"))), count: false, cancellationToken);
         });
 
     // A check that refuses the query before its statement runs leaves an audit entry too; an error the statement
@@ -526,9 +555,10 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         if (includeItems)
         {
             // The count starts together with the page.
-            EnsureOffset(_query with { Skip = offset });
+            offset = BoundOffset(_query with { Skip = offset }).Skip ?? 0;
         }
-        var size = Math.Min(Take(take)._query.Take ?? _options.DefaultLimit, _options.MaxLimit);
+
+        var size = PageSize(Take(take)._query.Take, "take");
 
         // One row more than the page tells whether there is a next page.
         var itemsTask = includeItems
@@ -583,9 +613,12 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         CancellationToken cancellationToken = default)
         => ReadConnectionAsync(EntityKey, first, after, last, before, includeItems, includeTotalCount, cancellationToken);
 
-    // The DefaultPageSize of the field being resolved; `null` for a field without pages.
-    private static int? DefaultPageSize(IResolverContext context)
-        => context.Selection.Field.Features.Get<HotChocolate.Types.Pagination.PagingOptions>()?.DefaultPageSize;
+    // The DefaultPageSize of the field being resolved; `null` for a field without pages. The client did not ask for
+    // it, so it is lowered to MaxLimit and never refused.
+    private int? DefaultPageSize(IResolverContext context)
+        => context.Selection.Field.Features.Get<HotChocolate.Types.Pagination.PagingOptions>()?.DefaultPageSize is { } size
+            ? Math.Min(size, _options.MaxLimit)
+            : null;
 
     private static AthenaColumn EntityKey()
         => AthenaEntityMap.For<T>().Key
@@ -684,7 +717,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 .Build());
         }
 
-        var size = Math.Min(Take(backward ? last : first)._query.Take ?? _options.DefaultLimit, _options.MaxLimit);
+        var size = PageSize(Take(backward ? last : first)._query.Take, backward ? "last" : "first");
         var cursor = backward ? before : after;
 
         // Distinct rows are identified by all their columns; the key would make every row unique again.
@@ -833,14 +866,13 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             throw new GraphQLException("`first` must not be negative.");
         }
 
-        var size = Math.Min(first ?? _options.DefaultLimit, _options.MaxLimit);
+        var size = PageSize(first, "first");
 
         // The query runs once for all pages.
-        var query = _query with { Take = Math.Min(_query.Take ?? _options.StoredResultMaxRows, _options.StoredResultMaxRows) };
+        var query = BoundOffset(_query with { Take = Math.Min(_query.Take ?? _options.StoredResultMaxRows, _options.StoredResultMaxRows) });
 
         EnsurePartitionFilter();
         EnsureDistinct(query);
-        EnsureOffset(query);
 
         // A cursor is valid for the statement it was issued for: the same columns, filter, row filters and order.
         var statement = Prepare(query.ToSql());
@@ -1043,7 +1075,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// </summary>
     public override string Print()
         => PrestoSqlAntlrProcessor.ValidateAndOptimize(
-            InPageOrder(Limit(_query.Take ?? _options.DefaultLimit), paged: _query.Skip is not null).ToSql(),
+            InPageOrder(Limit(Math.Min(_query.Take ?? _options.DefaultLimit, _options.MaxLimit)), paged: _query.Skip is not null).ToSql(),
             inspect: CheckSources);
 
     // The statement may read the table of the query and call what the server allows, nothing else.
@@ -1183,8 +1215,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 || (query.Skip is null or 0
                     && (query.IsGroupedByInList || query.SortOrder.Count + query.OrderByExpressions.Count == 0)));
 
-    private AthenaQueryDefinition Limit(int take)
-        => _query with { Take = Math.Min(take, _options.MaxLimit) };
+    private AthenaQueryDefinition Limit(int take) => _query with { Take = take };
 
     // Pages read by `skip` follow one another only in a fixed order. Without one of the client or the server the rows
     // are sorted by the key, distinct rows by what is selected; the engine picks the order for an entity without a key.
@@ -1210,9 +1241,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     {
         EnsurePartitionFilter();
         EnsureDistinct(query);
-        EnsureOffset(query);
 
-        return AthenaRowMapper.Map<T>(await RunAsync(query, count: false, cancellationToken), _options);
+        return AthenaRowMapper.Map<T>(await RunAsync(BoundOffset(query), count: false, cancellationToken), _options);
     }
 
     private Task<AthenaResultSet> RunAsync(AthenaStatement statement, CancellationToken cancellationToken)

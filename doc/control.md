@@ -43,7 +43,7 @@
 | OBS-12 | статистика у відповіді на вимогу клієнта і за рішенням сервера для кожного запиту | 1, 2 |
 | SRC-29 | налаштування зв'язку: ліміт пакета, серверний предикат, типове сортування | 2 |
 | FLT-23 | вимкнення окремих операторів фільтра глобально, на тип і на поле | 2 |
-| COST-22 | політика перевищення `take`: обрізати мовчки чи відмовляти | 2 |
+| COST-22 (зроблено) | політика перевищення `take` і `skip`: зменшити чи відмовляти; суворий режим клієнта `@athena(strict: true)` | 1, 2 |
 | DX-09 | вимикачі для поведінки, яка зараз незмінна | 2 |
 | [BUG-22](features/BUG-22-time-travel-with-sampling.md) | `asOf`, `asOfVersion` і `sample` разом: діяв лише останній, без помилки | дефект, виправлено |
 | [BUG-23](features/BUG-23-paging-arguments-on-relations.md) | `skip` на полі зв'язку пропускав рядки всього пакета, а не кожного батька | дефект, виправлено |
@@ -213,8 +213,8 @@
 
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
-| [COST-01](features/COST-01-row-limit.md) ліміт рядків | `skip`, `take` | `DefaultLimit`, `MaxLimit` глобально, на сутність і поле ([API-20](features/API-20-settings-layers.md)); `.Take()` на поле; аргументи вмикає `[UseAthenaArguments]` | `take` понад межу обрізається мовчки (COST-22); `skip` і `take` вмикаються окремо ([SRC-26](features/SRC-26-client-argument-policy.md)) |
-| [COST-03](features/COST-03-offset-limit.md) межа для `skip` | `skip` | `MaxOffset` глобально (типово 10 000, `null` — без межі); `.WithMaxOffset()` на поле й на агрегацію; шари сутності й поля | на користувача (TEN-04); вибір «обрізати чи відмовляти» (COST-22) |
+| [COST-01](features/COST-01-row-limit.md) ліміт рядків | `skip`, `take` | `DefaultLimit`, `MaxLimit` глобально, на сутність і поле ([API-20](features/API-20-settings-layers.md)); `.Take()` на поле; аргументи вмикає `[UseAthenaArguments]` | `skip` і `take` вмикаються окремо ([SRC-26](features/SRC-26-client-argument-policy.md)) |
+| [COST-03](features/COST-03-offset-limit.md) межа для `skip` | `skip` | `MaxOffset` глобально (типово 10 000, `null` — без межі); `.WithMaxOffset()` на поле й на агрегацію; шари сутності й поля | на користувача (TEN-04) |
 | [COST-02](features/COST-02-partition-filter-guard.md) фільтр по партиціях | фільтр у `where` | глобальний вимикач, `[AthenaPartition]`, `.AllowFullScan()` на поле і зв'язок | клієнт не може явно погодитися на повне сканування там, де сервер не проти (GQL-26) |
 | [COST-06](features/COST-06-partition-column-policy.md) політика партицій на колонку | фільтр у `where`: клієнт виконує вимогу сам | `[AthenaPartition(Required = true)]`, `[AthenaPartition(Equality = true)]`; `RequireAllPartitionFilters` глобально, на сутність і поле; `.AllowFullScan()` знімає | на користувача (TEN-04) |
 | [COST-07](features/COST-07-partition-range-width.md) ширина діапазону партиції | межі діапазону у `where`: клієнт виконує вимогу сам | `[AthenaPartition(BoundedRange = true)]`, `[AthenaPartition(MaxRange = …)]`; `RequireBoundedPartitionRanges` глобально, на сутність і поле | межа кількості партицій; на користувача (TEN-04) |
@@ -223,6 +223,7 @@
 | [COST-10](features/COST-10-relation-partition-pushdown.md) партиції батьків у запиті зв'язку | не потрібно: клієнт вибирає поле зв'язку як завжди | `ParentPartition` / `ChildPartition` у `[AthenaRelation]` | кілька колонок партиції (SRC-12) |
 | [COST-11](features/COST-11-stop-query-over-budget.md) зупинка запиту за бюджетом | нічого | `MaxScannedBytesPerQuery` глобально, на сутність і поле; залишок `MaxScannedBytesPerRequest` | клієнт звужує залишок через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)); на користувача (TEN-04) |
 | [COST-13](features/COST-13-scan-budget-reservation.md) резервування бюджету для паралельних запитів | нічого: оцінка описує дані, клієнт лише звужує бюджет, який оцінки ділять, через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)) | `ScanEstimate` — глобально, на сутність і поле (атрибут, код, конфігурація); на значення партиції — `[AthenaPartition(ScanEstimatePerValue = …)]` і `PartitionScanEstimates` у шарах; нуль знімає оцінку | на користувача (TEN-04); спільне резервування для паралельних GraphQL-запитів (COST-21, TEN-02) |
+| [COST-22](features/COST-22-limit-overflow-policy.md) `take` і `skip` понад межу | `@athena(strict: true)` — відмова замість зменшення для всієї операції; лише звужує ([GQL-25](features/GQL-25-request-directive.md)) | `TakeOverLimit` (типово зменшити), `SkipOverLimit` (типово відмовити) — глобально, на сутність і поле (атрибут, `.WithSettings()`, конфігурація); аргумент `strict` вимикається в `AthenaDirectiveOptions`; `IAthenaRequestLimitsProvider` робить запит суворим сам | на користувача (TEN-04) |
 | [COST-23](features/COST-23-default-cost-limits.md) типові межі вартості | нічого | типові значення чотирьох меж в `AthenaOptions`; зняти межу — `null` у коді | вимога явного значення під час старту (DX-01) |
 | [COST-04](features/COST-04-scan-budget.md) бюджет сканування | нічого | `MaxScannedBytesPerRequest` — глобально (типово 10 ГБ, `null` — без межі) | клієнт звужує через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)); на операцію (COST-18), на користувача (TEN-04) |
 | [COST-05](features/COST-05-query-count-limit.md) ліміт запитів | нічого | `MaxQueriesPerRequest` — глобально (типово 20, `null` — без межі) | клієнт звужує через `@athena(maxQueries:)` ([GQL-25](features/GQL-25-request-directive.md)); на операцію (COST-18), на користувача (TEN-04) |
@@ -358,7 +359,7 @@
 | [BUG-12](features/BUG-12-total-timeout.md) загальний дедлайн | сервер: `TotalTimeout` — глобально, `.WithTimeout()` — на поле; шари сутності й поля — [API-20](features/API-20-settings-layers.md); на користувача — TEN-04. Клієнт може лише скоротити час усієї операції: `@athena(timeout:)` — [GQL-25](features/GQL-25-request-directive.md) |
 | [BUG-13](features/BUG-13-char-padding.md) `char(n)` | сервер: `[AthenaColumn(FixedLength = true)]` на властивості. Клієнт бачить звичайний рядок |
 | [BUG-14](features/BUG-14-nested-row-fields.md) поля вкладених `row` | сервер: `[AthenaColumn]` на властивостях вкладеного типу, `[AthenaRow(Positional = true)]` на типі. Клієнт бачить імена GraphQL |
-| [BUG-17](features/BUG-17-truncated-results.md) повнота читання | сервер: `.RequireComplete()` на поле. Для списків клієнта те саме рішення на рівні політики — COST-22 |
+| [BUG-17](features/BUG-17-truncated-results.md) повнота читання | сервер: `.RequireComplete()` на поле. Відмову, коли клієнт просить більше за `MaxLimit`, дає [COST-22](features/COST-22-limit-overflow-policy.md); список, у якому рядків більше за ліміт, без `.RequireComplete()` так і обрізається |
 | [BUG-21](features/BUG-21-relation-batch-window.md) вікно пакетування | сервер: `RelationBatchWindow` — глобально; на зв'язок — SRC-29 |
 
 ## Відкриті пункти: як має бути
@@ -396,7 +397,7 @@
 
 | Область | Пункти |
 | --- | --- |
-| Рівні серверного керування | SRC-29, FLT-23, COST-22, DX-09, TEN-04, COST-18 |
+| Рівні серверного керування | SRC-29, FLT-23, DX-09, TEN-04, COST-18 |
 | API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-15, COST-16, COST-19, COST-21 |
 | Безпека, орендарі | SEC-12, SEC-13, SEC-16, TEN-03 – TEN-06 |

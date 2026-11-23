@@ -117,6 +117,9 @@ public sealed class AthenaRequestScope(
 
     private int? MaxQueries => AthenaRequestLimits.Smaller(_options.MaxQueriesPerRequest, _limits.MaxQueries);
 
+    /// <summary>The request refuses a <c>take</c> or <c>skip</c> above the limits instead of lowering it.</summary>
+    internal bool Strict => _limits.Strict;
+
     /// <summary>
     /// The time a statement may take: <paramref name="configured"/> or what is left of the time limit of the
     /// request, whichever is shorter. <see cref="Timeout.InfiniteTimeSpan"/> and <c>null</c> mean no limit.

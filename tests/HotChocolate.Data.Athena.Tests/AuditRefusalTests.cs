@@ -150,6 +150,23 @@ public class AuditRefusalTests
         Assert.Equal(AthenaErrorCodes.OffsetTooLarge, _recorder.Single().ErrorCode);
     }
 
+    // COST-22
+    [Fact]
+    public async Task A_page_bigger_than_the_server_allows_is_recorded_as_refused()
+    {
+        var executor = await CreateAsync(configureOptions: o =>
+        {
+            o.MaxLimit = 10;
+            o.TakeOverLimit = AthenaLimitHandling.Refuse;
+        });
+
+        var json = await RunAsync(executor, "{ eventsPage(take: 20) { items { id } } }");
+
+        Assert.Contains(AthenaErrorCodes.LimitTooLarge, json);
+        Assert.Empty(_runner.Statements);
+        Assert.Equal(AthenaErrorCodes.LimitTooLarge, _recorder.Single().ErrorCode);
+    }
+
     [Fact]
     public async Task A_cursor_that_was_tampered_with_is_recorded_as_refused()
     {

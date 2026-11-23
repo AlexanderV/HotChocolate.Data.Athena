@@ -151,6 +151,18 @@ public partial class SettingsCheckTests
 
         Assert.Contains("The field `BigConnectionQuery.events` accepts pages of up to 5000 rows (MaxPageSize of Hot Chocolate)", finding);
         Assert.Contains("returns at most 1000 rows per query (MaxLimit)", finding);
+        Assert.Contains("gets 1000 rows and `hasNextPage: true`", finding);
+    }
+
+    // COST-22
+    [Fact]
+    public async Task The_finding_says_that_a_bigger_page_is_refused_when_the_server_refuses_it()
+    {
+        var finding = Assert.Single(await CheckAsync<BigConnectionQuery>(
+            o => o.TakeOverLimit = AthenaLimitHandling.Refuse,
+            executionTimeout: s_threeMinutes));
+
+        Assert.Contains($"a client that asks for more is refused with {AthenaErrorCodes.LimitTooLarge}", finding);
     }
 
     [Fact]

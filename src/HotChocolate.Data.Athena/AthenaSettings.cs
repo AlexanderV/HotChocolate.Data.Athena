@@ -24,6 +24,12 @@ public sealed class AthenaSettings
     /// <summary>The biggest <c>skip</c>, see <see cref="AthenaOptions.MaxOffset"/>. <see cref="Unlimited"/> lifts it.</summary>
     public int? MaxOffset { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.TakeOverLimit"/>
+    public AthenaLimitHandling? TakeOverLimit { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.SkipOverLimit"/>
+    public AthenaLimitHandling? SkipOverLimit { get; set; }
+
     /// <inheritdoc cref="AthenaOptions.Arguments"/>
     public AthenaArgumentPolicy Arguments { get; set; } = new();
 
@@ -119,6 +125,8 @@ public sealed class AthenaSettings
         options.DefaultLimit = DefaultLimit ?? options.DefaultLimit;
         options.MaxLimit = MaxLimit ?? options.MaxLimit;
         options.MaxOffset = Limit(MaxOffset, options.MaxOffset);
+        options.TakeOverLimit = TakeOverLimit ?? options.TakeOverLimit;
+        options.SkipOverLimit = SkipOverLimit ?? options.SkipOverLimit;
         options.Arguments.Merge(Arguments);
         options.DefaultOrder = DefaultOrder ?? options.DefaultOrder;
         options.ForcedOrder = ForcedOrder ?? options.ForcedOrder;
@@ -260,6 +268,20 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.MaxOffset ?? default;
         set => Settings.MaxOffset = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.TakeOverLimit"/>
+    public AthenaLimitHandling TakeOverLimit
+    {
+        get => Settings.TakeOverLimit ?? default;
+        set => Settings.TakeOverLimit = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.SkipOverLimit"/>
+    public AthenaLimitHandling SkipOverLimit
+    {
+        get => Settings.SkipOverLimit ?? default;
+        set => Settings.SkipOverLimit = value;
     }
 
     /// <inheritdoc cref="AthenaArgumentPolicy.AllowSkip"/>

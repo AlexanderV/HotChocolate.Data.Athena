@@ -57,7 +57,7 @@ builder.Services
 | Аргумент | Дозвіл | Типове значення | Межі |
 | --- | --- | --- | --- |
 | `skip` | `AllowSkip` | — | `MaxOffset`: більший `skip` відхиляється (`ATHENA_OFFSET_TOO_LARGE`) |
-| `take` | `AllowTake` | `DefaultLimit` | `MaxLimit`: більший `take` мовчки зменшується до межі (COST-22) |
+| `take` | `AllowTake` | `DefaultLimit` | `MaxLimit`: більший `take` типово зменшується до межі, сервер може його відхиляти ([COST-22](COST-22-limit-overflow-policy.md)) |
 | `distinct` | `AllowDistinct` | `DefaultDistinct`: рядки без дублікатів, поки клієнт не надішле `distinct: false` | — |
 | `asOf` | `AllowAsOf` | — | `MinAsOf` — найраніший момент; `MaxAsOfAge` — як давно від зараз |
 | `asOfVersion` | `AllowAsOfVersion` | — | відхиляється, поки діє `MinAsOf` або `MaxAsOfAge` |

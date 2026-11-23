@@ -69,6 +69,7 @@
 | [COST-10](COST-10-relation-partition-pushdown.md) | Партиції батьків у запиті зв'язку | сервер |
 | [COST-11](COST-11-stop-query-over-budget.md) | Зупинка запиту, що перевищив бюджет | сервер |
 | [COST-13](COST-13-scan-budget-reservation.md) | Резервування бюджету для паралельних запитів | сервер; клієнт звужує бюджет |
+| [COST-22](COST-22-limit-overflow-policy.md) | Що робити з `take` і `skip` понад межу | сервер; клієнт просить відмову |
 | [COST-23](COST-23-default-cost-limits.md) | Типові межі вартості | сервер |
 
 ### Безпека й авторизація

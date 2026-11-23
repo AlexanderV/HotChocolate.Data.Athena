@@ -91,16 +91,29 @@ public sealed class AthenaOptions
     public int DefaultLimit { get; set; } = 100;
 
     /// <summary>
-    /// The upper bound for <c>LIMIT</c>, bigger values are clamped.
+    /// The upper bound for <c>LIMIT</c>; <see cref="TakeOverLimit"/> says what happens to a bigger <c>take</c>.
     /// </summary>
     public int MaxLimit { get; set; } = 1000;
 
     /// <summary>
+    /// What happens to a <c>take</c>, <c>first</c> or <c>last</c> above <see cref="MaxLimit"/>: lowered to it
+    /// (the default) or refused. <c>@athena(strict: true)</c> asks for a refusal in one operation.
+    /// </summary>
+    public AthenaLimitHandling TakeOverLimit { get; set; } = AthenaLimitHandling.Clamp;
+
+    /// <summary>
     /// The upper bound for <c>OFFSET</c>: the engine reads the rows it skips, so a deep offset costs like
-    /// reading the table. A bigger <c>skip</c> is refused; <c>null</c> lifts the limit.
-    /// <c>.WithMaxOffset(...)</c> replaces it for a field.
+    /// reading the table. <see cref="SkipOverLimit"/> says what happens to a bigger <c>skip</c>; <c>null</c>
+    /// lifts the limit. <c>.WithMaxOffset(...)</c> replaces it for a field.
     /// </summary>
     public int? MaxOffset { get; set; } = 10_000;
+
+    /// <summary>
+    /// What happens to a <c>skip</c> above <see cref="MaxOffset"/>: refused (the default) or lowered to it.
+    /// A lowered <c>skip</c> returns other rows than the client asked for, without telling it.
+    /// <c>@athena(strict: true)</c> asks for a refusal in one operation.
+    /// </summary>
+    public AthenaLimitHandling SkipOverLimit { get; set; } = AthenaLimitHandling.Refuse;
 
     /// <summary>
     /// What the client may do with the arguments of <c>[UseAthenaArguments]</c>: which of them it may send, the

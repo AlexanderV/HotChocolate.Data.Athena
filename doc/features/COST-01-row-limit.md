@@ -37,7 +37,7 @@ builder.Services.AddAthenaGateway(o =>
 
 ## Особливості й обмеження
 
-- `take`, більший за `MaxLimit`, зменшується до `MaxLimit`.
+- `take`, більший за `MaxLimit`, типово зменшується до `MaxLimit`; сервер може його відхиляти, а клієнт — попросити відмову (`@athena(strict: true)`) — [COST-22](COST-22-limit-overflow-policy.md).
 - Аргументи `skip` і `take` можна не оголошувати в резолвері, а додати атрибутом — [GQL-07](GQL-07-query-options-as-arguments.md).
 - Великий `take` може відхилити ще аналіз вартості Hot Chocolate, до виклику резолвера.
 - `OFFSET` в Athena не безкоштовний: пропущені рядки все одно читаються. Тому `skip` має межу `MaxOffset` — [COST-03](COST-03-offset-limit.md). Для глибокого гортання призначена курсорна пагінація — [GQL-05](GQL-05-cursor-paging.md).

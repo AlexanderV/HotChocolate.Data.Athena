@@ -52,7 +52,7 @@ public Task<CollectionSegment<Species>> GetSpecies(IResolverContext context, Can
 ## Особливості й обмеження
 
 - Типова межа — 10 000 рядків. `skip`, що дорівнює межі, ще приймається.
-- Завеликий `skip` — це помилка, а не зменшення до межі: зі зменшеним `skip` клієнт дістав би інші рядки, ніж просив, і не дізнався б про це. Вибір «обрізати чи відмовляти» для `take` і `skip` — COST-22.
+- Завеликий `skip` — це помилка, а не зменшення до межі: зі зменшеним `skip` клієнт дістав би інші рядки, ніж просив, і не дізнався б про це. Так поводиться межа типово; сервер може обрати зменшення (`SkipOverLimit = Clamp`), а клієнт — попросити відмову для всієї операції (`@athena(strict: true)`) — [COST-22](COST-22-limit-overflow-policy.md).
 - Межа діє скрізь, де з'являється `OFFSET`: аргумент `skip` ([GQL-07](GQL-07-query-options-as-arguments.md)), `.Skip(...)` у коді резолвера, сторінки `[UseOffsetPaging]` ([GQL-04](GQL-04-offset-paging.md)) і агрегації. Код сервера, якому потрібен глибший `skip`, підіймає межу через `.WithMaxOffset(...)`.
 - Запит лише за `totalCount` рядків не пропускає, тому межа його не стосується.
 - Курсорна пагінація ([GQL-05](GQL-05-cursor-paging.md)) `OFFSET` не використовує і межі не має — це й є спосіб дістатися далеких рядків.
@@ -65,6 +65,7 @@ public Task<CollectionSegment<Species>> GetSpecies(IResolverContext context, Can
 - [GQL-05](GQL-05-cursor-paging.md) — Курсорна пагінація
 - [GQL-07](GQL-07-query-options-as-arguments.md) — Параметри запиту як аргументи поля
 - [AGG-02](AGG-02-client-shaped-aggregations.md) — Агрегації, які формує клієнт
+- [COST-22](COST-22-limit-overflow-policy.md) — Що робити з `take` і `skip` понад межу
 - [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: `skip` понад межу має запис аудиту
 
 ---

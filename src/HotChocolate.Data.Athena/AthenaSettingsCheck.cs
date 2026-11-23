@@ -119,10 +119,14 @@ public sealed class AthenaSettingsChecker(IOptions<AthenaOptions> options)
 
             if (paging.MaxPageSize > effective.MaxLimit)
             {
+                var outcome = effective.TakeOverLimit == AthenaLimitHandling.Refuse
+                    ? $"is refused with {AthenaErrorCodes.LimitTooLarge}"
+                    : $"gets {effective.MaxLimit} rows and `hasNextPage: true`";
+
                 findings.Add(
                     $"The field `{field.Key}` accepts pages of up to {paging.MaxPageSize} rows (MaxPageSize of Hot Chocolate), "
-                    + $"but the gateway returns at most {effective.MaxLimit} rows per query (MaxLimit): a client that asks for more gets "
-                    + $"{effective.MaxLimit} rows and `hasNextPage: true`. Lower MaxPageSize or raise MaxLimit.");
+                    + $"but the gateway returns at most {effective.MaxLimit} rows per query (MaxLimit): a client that asks for more "
+                    + $"{outcome}. Lower MaxPageSize or raise MaxLimit.");
             }
         }
     }
