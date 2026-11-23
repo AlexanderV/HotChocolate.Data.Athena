@@ -171,6 +171,7 @@
 | [PERF-01](PERF-01-throttling-and-retries.md) | Тротлінг і повтори | сервер |
 | [PERF-02](PERF-02-single-flight-and-cache.md) | Об'єднання однакових запитів і кеш шлюзу | сервер |
 | [PERF-03](PERF-03-bounded-queue.md) | Обмежена черга шлюзу | сервер |
+| [PERF-06](PERF-06-cache-memory-bounds.md) | Кеш шлюзу: межа пам'яті й витіснення | сервер |
 
 ### Спостережуваність і аудит
 

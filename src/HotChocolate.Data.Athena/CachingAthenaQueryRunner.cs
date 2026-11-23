@@ -4,16 +4,54 @@ namespace HotChocolate.Data.Athena;
 
 /// <summary>
 /// Runs identical statements that arrive at the same time only once and, when
-/// <see cref="AthenaOptions.CacheDuration"/> is set, keeps the results in memory.
+/// <see cref="AthenaOptions.CacheDuration"/> is set, keeps the results in memory: at most
+/// <see cref="AthenaOptions.CacheMaxEntries"/> results and <see cref="AthenaOptions.CacheMaxBytes"/> of values,
+/// the one used longest ago is evicted first, an expired one is removed.
 /// </summary>
-public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<AthenaOptions> options)
+public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<AthenaOptions> options, TimeProvider? time = null)
     : IAthenaQueryRunner, IAthenaStoredResultRunner
 {
+    // Expired results are looked for at most this often: every call would walk the whole cache.
+    private static readonly TimeSpan s_sweepInterval = TimeSpan.FromSeconds(1);
+
     private readonly AthenaOptions _options = options.Value;
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly object _sync = new();
     private readonly Dictionary<Key, Flight> _flights = [];
-    private readonly Dictionary<Key, (AthenaResultSet Result, DateTime Stored)> _cache = [];
-    private readonly Queue<Key> _cacheOrder = new();
+    private readonly Dictionary<Key, LinkedListNode<Entry>> _cache = [];
+
+    // The results used most recently first.
+    private readonly LinkedList<Entry> _recent = new();
+    private long _cachedBytes;
+
+    // A reader may accept an older result than the one that stored it: a result is useless only once it is older
+    // than the longest duration a result was stored for.
+    private TimeSpan _longestDuration;
+    private DateTime _lastSweep;
+
+    /// <summary>The number of results in the cache.</summary>
+    internal int CachedCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _cache.Count;
+            }
+        }
+    }
+
+    /// <summary>The memory the values of the cached results take, see <see cref="AthenaOptions.CacheMaxBytes"/>.</summary>
+    internal long CachedBytes
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _cachedBytes;
+            }
+        }
+    }
 
     public async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
     {
@@ -35,10 +73,17 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
 
         lock (_sync)
         {
+            var now = Now;
+
+            Sweep(now);
+
             // A result is as fresh as the caller that reads it asks for, whoever stored it.
-            if (duration > TimeSpan.Zero && _cache.TryGetValue(key, out var cached) && cached.Stored + duration > DateTime.UtcNow)
+            if (duration > TimeSpan.Zero && _cache.TryGetValue(key, out var cached) && cached.Value.Stored + duration > now)
             {
-                return cached.Result with { FromCache = true };
+                _recent.Remove(cached);
+                _recent.AddFirst(cached);
+
+                return cached.Value.Result with { FromCache = true };
             }
 
             if (!_flights.TryGetValue(key, out flight!))
@@ -46,7 +91,7 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
                 // The flight is registered before it starts: it removes itself when it is done.
                 flight = new Flight();
                 _flights.Add(key, flight);
-                flight.Task = RunAsync(key, statement, flight, duration > TimeSpan.Zero);
+                flight.Task = RunAsync(key, statement, flight, duration);
             }
 
             flight.Waiters++;
@@ -89,7 +134,7 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         => inner as IAthenaStoredResultRunner
             ?? throw new NotSupportedException($"{inner.GetType().Name} cannot read stored results: it does not implement {nameof(IAthenaStoredResultRunner)}.");
 
-    private async Task<AthenaResultSet> RunAsync(Key key, AthenaStatement statement, Flight flight, bool store)
+    private async Task<AthenaResultSet> RunAsync(Key key, AthenaStatement statement, Flight flight, TimeSpan? duration)
     {
         // Leaves the lock of the caller before the query starts.
         await Task.Yield();
@@ -98,9 +143,9 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         {
             var result = await inner.ExecuteAsync(statement, flight.Cancellation.Token);
 
-            if (store)
+            if (duration is { } keep && keep > TimeSpan.Zero)
             {
-                Store(key, result, DateTime.UtcNow);
+                Store(key, result, keep);
             }
 
             return result;
@@ -124,23 +169,76 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
         }
     }
 
-    private void Store(Key key, AthenaResultSet result, DateTime stored)
+    private void Store(Key key, AthenaResultSet result, TimeSpan duration)
     {
+        var size = AthenaResultSize.Of(result);
+
         lock (_sync)
         {
-            if (!_cache.ContainsKey(key))
+            var now = Now;
+
+            if (duration > _longestDuration)
             {
-                _cacheOrder.Enqueue(key);
+                _longestDuration = duration;
             }
 
-            _cache[key] = (result, stored);
-
-            while (_cache.Count > Math.Max(1, _options.CacheMaxEntries))
+            if (_cache.TryGetValue(key, out var replaced))
             {
-                _cache.Remove(_cacheOrder.Dequeue());
+                Remove(replaced);
+            }
+
+            // A result that alone takes more than the cache may hold would only push the others out.
+            if (size > _options.CacheMaxBytes)
+            {
+                return;
+            }
+
+            _cache[key] = _recent.AddFirst(new Entry(key, result, now, size));
+            _cachedBytes += size;
+
+            Sweep(now);
+
+            while (_cache.Count > Math.Max(1, _options.CacheMaxEntries) || _cachedBytes > _options.CacheMaxBytes)
+            {
+                Remove(_recent.Last!);
             }
         }
     }
+
+    private DateTime Now => _time.GetUtcNow().UtcDateTime;
+
+    // Called under the lock.
+    private void Sweep(DateTime now)
+    {
+        if (now - _lastSweep < s_sweepInterval)
+        {
+            return;
+        }
+
+        _lastSweep = now;
+
+        for (var node = _recent.Last; node is not null;)
+        {
+            var previous = node.Previous;
+
+            if (node.Value.Stored + _longestDuration <= now)
+            {
+                Remove(node);
+            }
+
+            node = previous;
+        }
+    }
+
+    // Called under the lock.
+    private void Remove(LinkedListNode<Entry> node)
+    {
+        _recent.Remove(node);
+        _cache.Remove(node.Value.Key);
+        _cachedBytes -= node.Value.Size;
+    }
+
+    private sealed record Entry(Key Key, AthenaResultSet Result, DateTime Stored, long Size);
 
     private sealed record Key(
         string? Principal,

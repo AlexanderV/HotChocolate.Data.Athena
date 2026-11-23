@@ -145,7 +145,7 @@ public class ResultSizeTests
         => (await executor.ExecuteAsync(query)).ToJson();
 
     // Two pages of results: the header row and two rows of 2 kB, then one more row.
-    private static IAmazonAthena Athena(long scanned)
+    internal static IAmazonAthena Athena(long scanned)
     {
         var athena = Substitute.For<IAmazonAthena>();
 

@@ -329,7 +329,7 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [PERF-01](features/PERF-01-throttling-and-retries.md) тротлінг і повтори | не потрібно | `MaxRetries`, `RetryDelay`, `MaxConcurrentQueries` — глобально | політика ззовні (PERF-15); паралелізм на користувача (TEN-06) |
-| [PERF-02](features/PERF-02-single-flight-and-cache.md) single-flight і кеш | нічого | `CacheDuration`, `CacheMaxEntries` — глобально | `maxAge` клієнта і строк кешу на поле (PERF-09); вимикач single-flight (DX-09) |
+| [PERF-02](features/PERF-02-single-flight-and-cache.md) single-flight і кеш | нічого | `CacheDuration`, `CacheMaxEntries`, `CacheMaxBytes` ([PERF-06](features/PERF-06-cache-memory-bounds.md)) — глобально | `maxAge` клієнта і строк кешу на поле (PERF-09); вимикач single-flight (DX-09) |
 | [PERF-03](features/PERF-03-bounded-queue.md) черга | нічого | `MaxQueuedQueries` (типово 100), `QueueTimeout` (типово 30 с) — глобально; `null` знімає межу | класи пріоритету, які клієнт обирає в межах сервера (PERF-14) |
 
 ### Спостережуваність і аудит
@@ -405,7 +405,7 @@
 | Безпека, орендарі | SEC-12, SEC-13, SEC-16, TEN-03 – TEN-06 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
-| Стійкість, спостережуваність, DX | PERF-04 – PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-01 – DX-08 |
+| Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-01 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
 
 ## Свідомо лише сервер

@@ -94,7 +94,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         }
 
         // Reading a stored result scans nothing.
-        if (_options.MaxResultBytes is { } maxBytes && rows.Sum(Size) > maxBytes)
+        if (_options.MaxResultBytes is { } maxBytes && rows.Sum(AthenaResultSize.Of) > maxBytes)
         {
             throw ResultTooLarge(queryExecutionId, 0, maxBytes);
         }
@@ -538,7 +538,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
                 var values = (row.Data ?? []).Select(d => d.VarCharValue).ToArray();
 
                 rows.Add(values);
-                bytes += Size(values);
+                bytes += AthenaResultSize.Of(values);
             }
 
             // The pages after this one are not read: they would only take more memory.
@@ -561,9 +561,6 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
         return new AthenaResultSet(columns, rows, statistics);
     }
-
-    // What the values take in memory as .NET strings.
-    private static long Size(IEnumerable<string?> values) => values.Sum(value => (long)(value?.Length ?? 0) * sizeof(char));
 
     private GraphQLException ResultTooLarge(AthenaQueryStatistics statistics, long maxBytes)
         => ResultTooLarge(statistics.QueryExecutionId, statistics.ReusedPreviousResult ? 0 : statistics.DataScannedInBytes, maxBytes);

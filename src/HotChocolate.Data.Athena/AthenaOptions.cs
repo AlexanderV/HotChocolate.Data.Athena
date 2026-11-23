@@ -174,9 +174,16 @@ public sealed class AthenaOptions
     public TimeSpan? CacheDuration { get; set; }
 
     /// <summary>
-    /// The number of results the gateway cache holds, the oldest are evicted.
+    /// The number of results the gateway cache holds; the one used longest ago is evicted first.
     /// </summary>
     public int CacheMaxEntries { get; set; } = 1000;
+
+    /// <summary>
+    /// The memory the values of the results in the gateway cache may take, counted like
+    /// <see cref="MaxResultBytes"/>; the result used longest ago is evicted first, a bigger result is not stored.
+    /// <c>null</c> lifts the limit.
+    /// </summary>
+    public long? CacheMaxBytes { get; set; } = 256 * 1024 * 1024;
 
     /// <summary>
     /// The bytes all Athena queries of one GraphQL request may scan. Once reached, further queries are refused,

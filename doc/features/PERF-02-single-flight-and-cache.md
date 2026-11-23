@@ -19,7 +19,8 @@
 builder.Services.AddAthenaGateway(o =>
 {
     o.CacheDuration = TimeSpan.FromSeconds(30);   // за замовчуванням вимкнено
-    o.CacheMaxEntries = 1000;                     // найстаріші записи витісняються
+    o.CacheMaxEntries = 1000;                     // запис, який найдовше не читали, витісняється
+    o.CacheMaxBytes = 256 * 1024 * 1024;          // межа пам'яті — PERF-06
 });
 ```
 
@@ -31,6 +32,7 @@ builder.Services.AddAthenaGateway(o =>
 
 - [API-02](API-02-idempotent-start-and-result-reuse.md) — Ідемпотентний старт і повторне використання результатів
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
+- [PERF-06](PERF-06-cache-memory-bounds.md) — Кеш шлюзу: межа пам'яті й витіснення
 
 ---
 

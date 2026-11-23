@@ -29,7 +29,8 @@ public static class AthenaServiceCollectionExtensions
         services.TryAddSingleton<AthenaQueryRunner>();
         services.TryAddSingleton<IAthenaQueryRunner>(sp => new CachingAthenaQueryRunner(
             sp.GetRequiredService<AthenaQueryRunner>(),
-            sp.GetRequiredService<IOptions<AthenaOptions>>()));
+            sp.GetRequiredService<IOptions<AthenaOptions>>(),
+            sp.GetService<TimeProvider>()));
         services.TryAddSingleton<AthenaWorkGroupChecker>();
         services.TryAddSingleton<AthenaTableChecker>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, AthenaStartupCheck>());
