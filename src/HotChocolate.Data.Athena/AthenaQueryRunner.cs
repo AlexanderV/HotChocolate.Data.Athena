@@ -18,6 +18,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
     private readonly AthenaOptions _options;
     private readonly ILogger _logger;
     private readonly AthenaQueryScheduler _scheduler;
+    private readonly AthenaStatusPoller? _poller;
     private readonly ConcurrentDictionary<string, IAmazonAthena> _running = new();
 
     public AthenaQueryRunner(
@@ -30,6 +31,18 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         _clients = new AthenaClientPool(athenaClient, clientFactory, _options);
         _logger = logger ?? NullLogger<AthenaQueryRunner>.Instance;
         _scheduler = new AthenaQueryScheduler(_options);
+
+        if (_options.BatchStatusPolling)
+        {
+            // The call belongs to many queries: it is not cancelled with any one of them.
+            _poller = new AthenaStatusPoller(
+                _options.StatusPollBatchWindow,
+                (client, ids) => InvokeAsync(
+                    () => client.BatchGetQueryExecutionAsync(
+                        new BatchGetQueryExecutionRequest { QueryExecutionIds = ids },
+                        CancellationToken.None),
+                    CancellationToken.None));
+        }
     }
 
     public Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
@@ -411,14 +424,16 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
         while (true)
         {
-            var response = await InvokeAsync(
-                () => client.GetQueryExecutionAsync(request, cancellationToken),
-                cancellationToken);
-            var status = response.QueryExecution.Status;
+            // No word from the batch call this time: the query counts as still running.
+            var execution = _poller is null
+                ? (await InvokeAsync(() => client.GetQueryExecutionAsync(request, cancellationToken), cancellationToken)).QueryExecution
+                : await _poller.GetAsync(client, queryExecutionId, cancellationToken)
+                    ?? new QueryExecution { Status = new QueryExecutionStatus { State = QueryExecutionState.RUNNING } };
+            var status = execution.Status;
 
             if (status.State == QueryExecutionState.SUCCEEDED)
             {
-                return response.QueryExecution;
+                return execution;
             }
 
             if (status.State == QueryExecutionState.FAILED || status.State == QueryExecutionState.CANCELLED)
@@ -432,7 +447,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
             }
 
             // The query is still running: stopping it now saves what it has not scanned yet.
-            if (maxScannedBytes is { } budget && response.QueryExecution.Statistics?.DataScannedInBytes is { } scanned && scanned > budget)
+            if (maxScannedBytes is { } budget && execution.Statistics?.DataScannedInBytes is { } scanned && scanned > budget)
             {
                 await StopAsync(client, queryExecutionId);
 

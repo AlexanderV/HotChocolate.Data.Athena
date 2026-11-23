@@ -52,6 +52,7 @@
 | [API-08](API-08-query-length-limit.md) | Межа довжини SQL і розбиття великих списків | сервер |
 | [API-20](API-20-settings-layers.md) | Шари серверних налаштувань: глобально, сутність, поле | сервер |
 | [API-14](API-14-workgroup-per-query.md) | Workgroup, каталог і база на рівні запиту | сервер |
+| [API-09](API-09-batch-status-polling.md) | Спільне опитування стану запитів (`BatchGetQueryExecution`) | сервер |
 
 ### Вартість і партиції
 

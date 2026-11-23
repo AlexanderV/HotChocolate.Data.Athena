@@ -29,11 +29,13 @@ builder.Services.AddAthenaGateway(o =>
 - `QueryTimeout` стосується одного запуску; дедлайн на весь шлях запиту з чергою й перезапусками — `TotalTimeout` і `.WithTimeout(…)` на полі, [BUG-12](BUG-12-total-timeout.md).
 - Якщо клієнт скасував GraphQL-запит, запит Athena теж зупиняється і не сканує дані далі.
 - Запит, який Athena завершила з помилкою, дає `ATHENA_QUERY_FAILED` (або `ATHENA_SERVICE_ERROR`, `ATHENA_QUERY_CANCELLED`) з ідентифікатором виконання; текст Athena клієнтові типово не показується — [SEC-14](SEC-14-client-error-policy.md).
+- Під навантаженням стан запитів, що чекають, можна питати одним викликом — [API-09](API-09-batch-status-polling.md).
 - Повтори при тротлінгу — [PERF-01](PERF-01-throttling-and-retries.md), черга шлюзу — [PERF-03](PERF-03-bounded-queue.md), зупинка при зупинці хоста — [API-05](API-05-stop-queries-on-shutdown.md).
 
 ## Пов'язані пункти
 
 - [API-05](API-05-stop-queries-on-shutdown.md) — Зупинка запитів при зупинці хоста
+- [API-09](API-09-batch-status-polling.md) — Спільне опитування стану запитів
 - [BUG-12](BUG-12-total-timeout.md) — Загальний дедлайн запиту
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
 - [PERF-03](PERF-03-bounded-queue.md) — Обмежена черга шлюзу

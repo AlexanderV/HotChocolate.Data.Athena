@@ -207,6 +207,7 @@
 | [API-07](features/API-07-table-check-at-startup.md) звірка сутностей із таблицями | не потрібно: стосується розгортання, а не запиту | `AddAthenaTableCheck<T>` реєструє пару; `TableCheck`: режим `Off` / `Warn` / `Fail`, порівняння типів | поля всередині `struct`; `AddAthenaEntity<T>` ([HC-02](features/HC-02-schema-without-code.md)) реєструє пару сам |
 | [API-20](features/API-20-settings-layers.md) шари налаштувань | не потрібно: клієнт звужує окремі значення аргументами й директивою ([GQL-25](features/GQL-25-request-directive.md)) | `AthenaSettings`: глобально → сутність → поле → код резолвера; атрибут, код, конфігурація | шар користувача (TEN-04); налаштування всього запиту на операцію (COST-18) |
 | [API-08](features/API-08-query-length-limit.md) межа довжини SQL | не потрібно: клієнт дістає `ATHENA_QUERY_TOO_LARGE` і звужує фільтр | `MaxQueryLength` — глобально, на сутність і поле; серверний `WhereIn` розбивається сам | — |
+| [API-09](features/API-09-batch-status-polling.md) спільне опитування стану | не потрібно: відповідь клієнтові не змінюється | `BatchStatusPolling` (типово вимкнено), `StatusPollBatchWindow` — лише глобально | — |
 | [API-14](features/API-14-workgroup-per-query.md) workgroup, каталог, база | свідомо ні | глобально, `.WithWorkGroup()` на поле; workgroup — також шарами сутності й поля | на користувача (TEN-04) |
 
 ### Вартість і партиції
@@ -408,7 +409,7 @@
 | Область | Пункти |
 | --- | --- |
 | Рівні серверного керування | SRC-29, FLT-23, DX-09, TEN-04, COST-18 |
-| API Athena | API-09, API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
+| API Athena | API-11, API-13, API-15, API-17 – API-19, API-21 – API-25, API-28 – API-33 |
 | Вартість | COST-15, COST-19, COST-21 |
 | Безпека, орендарі | SEC-13, SEC-16, TEN-03 – TEN-05 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |

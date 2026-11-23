@@ -64,6 +64,7 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         check.Wait(nameof(options.QueueTimeout), options.QueueTimeout);
         check.NotNegative(nameof(options.RetryDelay), options.RetryDelay);
         check.NotNegative(nameof(options.RelationBatchWindow), options.RelationBatchWindow);
+        check.NotNegative(nameof(options.StatusPollBatchWindow), options.StatusPollBatchWindow);
         check.NotNegative(nameof(options.CacheDuration), options.CacheDuration);
         check.Wait(nameof(options.AuditTimeout), options.AuditTimeout);
         check.Positive(nameof(options.StoredResultLifetime), options.StoredResultLifetime);

@@ -225,7 +225,7 @@
 
 #### API Athena і життєвий цикл запиту
 
-- [ ] **API-09** `BatchGetQueryExecution`: один виклик опитує до 50 запитів замість окремого `GetQueryExecution` на кожний — менше тротлінгу API під навантаженням.
+- [x] **API-09** `BatchGetQueryExecution`: один виклик опитує до 50 запитів замість окремого `GetQueryExecution` на кожний — менше тротлінгу API під навантаженням. `AthenaOptions.BatchStatusPolling` (типово вимкнено: потрібен дозвіл `athena:BatchGetQueryExecution`) і `StatusPollBatchWindow` (50 мс): запити, що чекають у вікні, їдуть одним викликом, до 50 в кожному, окремо для кожного клієнта принципала; `UnprocessedQueryExecutionIds` з `INTERNAL_FAILURE` означає «питати знову». Лише сервер, рівня GraphQL і шарів налаштувань немає; на живій Athena не перевірено — [опис](features/API-09-batch-status-polling.md)
 - [ ] **API-10** Тривалі запити: старт, опитування стану й скасування за ідентифікатором
 - [ ] **API-11** Потокове читання сторінок результату (`IAsyncEnumerable`) без буферизації всього результату в пам'яті
 - [ ] **API-12** `@stream` для списків поверх потокового читання (API-11)

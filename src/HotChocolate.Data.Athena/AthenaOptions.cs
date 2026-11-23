@@ -420,6 +420,19 @@ public sealed class AthenaOptions
     public TimeSpan MaxPollInterval { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>
+    /// Asks for the state of the waiting queries with one <c>BatchGetQueryExecution</c> call (up to 50 queries)
+    /// instead of one <c>GetQueryExecution</c> call each, which spares the API quota under load. Off by default:
+    /// the role of the gateway needs the <c>athena:BatchGetQueryExecution</c> permission, and a lone query
+    /// waits <see cref="StatusPollBatchWindow"/> longer for its answer. Queries of one principal client share a call.
+    /// </summary>
+    public bool BatchStatusPolling { get; set; }
+
+    /// <summary>
+    /// How long the first poll waits for others before the call is made (<see cref="BatchStatusPolling"/>).
+    /// </summary>
+    public TimeSpan StatusPollBatchWindow { get; set; } = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>
     /// The time a query may run before it is stopped.
     /// </summary>
     public TimeSpan QueryTimeout { get; set; } = TimeSpan.FromMinutes(2);
