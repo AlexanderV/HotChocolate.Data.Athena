@@ -30,6 +30,9 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.SkipOverLimit"/>
     public AthenaLimitHandling? SkipOverLimit { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.NegationMatchesNull"/>
+    public bool? NegationMatchesNull { get; set; }
+
     /// <inheritdoc cref="AthenaOptions.Arguments"/>
     public AthenaArgumentPolicy Arguments { get; set; } = new();
 
@@ -127,6 +130,7 @@ public sealed class AthenaSettings
         options.MaxOffset = Limit(MaxOffset, options.MaxOffset);
         options.TakeOverLimit = TakeOverLimit ?? options.TakeOverLimit;
         options.SkipOverLimit = SkipOverLimit ?? options.SkipOverLimit;
+        options.NegationMatchesNull = NegationMatchesNull ?? options.NegationMatchesNull;
         options.Arguments.Merge(Arguments);
         options.DefaultOrder = DefaultOrder ?? options.DefaultOrder;
         options.ForcedOrder = ForcedOrder ?? options.ForcedOrder;
@@ -282,6 +286,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.SkipOverLimit ?? default;
         set => Settings.SkipOverLimit = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.NegationMatchesNull"/>
+    public bool NegationMatchesNull
+    {
+        get => Settings.NegationMatchesNull ?? default;
+        set => Settings.NegationMatchesNull = value;
     }
 
     /// <inheritdoc cref="AthenaArgumentPolicy.AllowSkip"/>

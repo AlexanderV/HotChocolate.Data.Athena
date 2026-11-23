@@ -17,12 +17,13 @@ public static class AthenaRequestExecutorBuilderExtensions
     /// <summary>
     /// Adds filtering with the default operations of Hot Chocolate plus the string operations of
     /// <see cref="AthenaFilterOperations"/>: <c>matches</c>, <c>ieq</c>, <c>icontains</c>,
-    /// <c>istartsWith</c>, <c>iendsWith</c>, and <c>isNan</c>, <c>isFinite</c> for floating point fields.
+    /// <c>istartsWith</c>, <c>iendsWith</c>, <c>isNan</c> and <c>isFinite</c> for floating point fields,
+    /// and <c>neqOrNull</c>, <c>ninOrNull</c> beside every <c>neq</c> and <c>nin</c>.
     /// </summary>
     public static IRequestExecutorBuilder AddAthenaFiltering(
         this IRequestExecutorBuilder builder,
         Action<IFilterConventionDescriptor>? configure = null)
-        => builder.AddAthenaTypes().AddFiltering(convention =>
+        => builder.AddAthenaTypes().TryAddTypeInterceptor<AthenaNullSafeOperations>().AddFiltering(convention =>
         {
             convention.AddDefaults();
 

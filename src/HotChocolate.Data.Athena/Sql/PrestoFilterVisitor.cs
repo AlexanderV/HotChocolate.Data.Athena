@@ -20,11 +20,14 @@ public class PrestoFilterVisitor
         MaxPatternLength = null
     };
 
-    // What one filter has used up of its limits.
-    private sealed class Budget(AthenaFilterLimits limits)
+    // What one filter has used up of its limits, and how its negations treat NULL.
+    private sealed class Budget(AthenaFilterLimits limits, bool negationMatchesNull = false)
     {
         private int _predicates;
         private int _depth;
+
+        // `neq` and `nin` behave like `neqOrNull` and `ninOrNull`.
+        public bool NegationMatchesNull { get; } = negationMatchesNull;
 
         public void Enter()
         {
@@ -72,7 +75,8 @@ public class PrestoFilterVisitor
         // operator may do anything with its text.
         private static bool IsPattern(int id)
             => id is not (DefaultFilterOperations.Equals or DefaultFilterOperations.NotEquals
-                or DefaultFilterOperations.In or DefaultFilterOperations.NotIn or AthenaFilterOperations.IEquals);
+                or DefaultFilterOperations.In or DefaultFilterOperations.NotIn or AthenaFilterOperations.IEquals
+                or AthenaFilterOperations.NotEqualsOrNull or AthenaFilterOperations.NotInOrNull);
     }
 
     /// <summary>
@@ -85,7 +89,7 @@ public class PrestoFilterVisitor
             filter,
             map,
             new Restrictions(context.RestrictedColumns, context.EqualityColumns, context.RangeBounds, context.EqualityValueCounts),
-            new Budget(context.Limits ?? s_unlimited),
+            new Budget(context.Limits ?? s_unlimited, context.NegationMatchesNull),
             columnUsed: column =>
             {
                 context.ColumnUsed?.Invoke(column);
@@ -152,7 +156,12 @@ public class PrestoFilterVisitor
                 // does the engine prune partitions.
                 var stored = prefix is null && column.Encoding is { } encoding ? CompareStored(encoding, adapted) : null;
 
-                predicates.Add(stored ?? VisitOperation(Operand(expression, operation, column.IsFixedLength), adapted));
+                if (stored is not null && IsNullSafe(operation, budget) && MatchesNull(operation))
+                {
+                    stored = OrNull(expression, stored);
+                }
+
+                predicates.Add(stored ?? Translate(Operand(expression, operation, column.IsFixedLength), adapted, budget));
 
                 // A masked value is computed from the column: comparing it prunes nothing.
                 if (prefix is null && !column.IsMasked && (column.Encoding is null || stored is not null) && IsNarrowing(operation))
@@ -229,7 +238,7 @@ public class PrestoFilterVisitor
                 .Select(o =>
                 {
                     budget.Add(o);
-                    return VisitOperation(Operand(argument, o, fixedLength), Adapt(o, elementType));
+                    return Translate(Operand(argument, o, fixedLength), Adapt(o, elementType), budget);
                 })
                 .ToList()
             : VisitObject(element, AthenaEntityMap.For(elementType), null, budget, argument, depth + 1);
@@ -322,9 +331,10 @@ public class PrestoFilterVisitor
         return operation.Field.Id switch
         {
             DefaultFilterOperations.Equals => encoding.Compare("=", value),
-            DefaultFilterOperations.NotEquals => encoding.Compare("=", value) is { } equal ? $"NOT {Group(equal)}" : null,
+            DefaultFilterOperations.NotEquals or AthenaFilterOperations.NotEqualsOrNull
+                => encoding.Compare("=", value) is { } equal ? $"NOT {Group(equal)}" : null,
             DefaultFilterOperations.In => value is IEnumerable items ? encoding.In([.. items.Cast<object?>()]) : null,
-            DefaultFilterOperations.NotIn
+            DefaultFilterOperations.NotIn or AthenaFilterOperations.NotInOrNull
                 => value is IEnumerable items && encoding.In([.. items.Cast<object?>()]) is { } any ? $"NOT {Group(any)}" : null,
             DefaultFilterOperations.GreaterThan => encoding.Compare(">", value),
             DefaultFilterOperations.GreaterThanOrEquals => encoding.Compare(">=", value),
@@ -436,6 +446,37 @@ public class PrestoFilterVisitor
         return operands.Count == 0 ? null : $"({string.Join(combinator, operands)})";
     }
 
+    // `neq` and `nin` are null-safe when the server says so; a visitor of its own still sees them as they are.
+    private string Translate(string column, IFilterOperationInfo operation, Budget budget)
+    {
+        var predicate = VisitOperation(column, operation);
+
+        // Nothing is in an empty list: every row is already there.
+        return operation.Field.Id is DefaultFilterOperations.NotEquals or DefaultFilterOperations.NotIn
+            && budget.NegationMatchesNull
+            && MatchesNull(operation)
+            && predicate != "true"
+                ? OrNull(column, predicate)
+                : predicate;
+    }
+
+    // `NOT IN` and `<>` are never true for NULL: a null-safe negation adds the rows without a value.
+    private static bool IsNullSafe(IFilterOperationInfo operation, Budget budget)
+        => operation.Field.Id is AthenaFilterOperations.NotEqualsOrNull or AthenaFilterOperations.NotInOrNull
+            || (budget.NegationMatchesNull && operation.Field.Id is DefaultFilterOperations.NotEquals or DefaultFilterOperations.NotIn);
+
+    // A negation of null, or of a list with null, asks for the rows with a value: they are not added.
+    private static bool MatchesNull(IFilterOperationInfo operation)
+        => (operation.Value as IFilterValue)?.Value switch
+        {
+            null => false,
+            string => true,
+            IEnumerable items => items.Cast<object?>().All(item => item is not null),
+            _ => true
+        };
+
+    private static string OrNull(string column, string predicate) => $"({column} IS NULL OR {predicate})";
+
     protected virtual string VisitOperation(string column, IFilterOperationInfo operation)
     {
         var value = (operation.Value as IFilterValue)?.Value;
@@ -446,6 +487,8 @@ public class PrestoFilterVisitor
                 return value is null ? $"{column} IS NULL" : $"{column} = {Format(value)}";
             case DefaultFilterOperations.NotEquals:
                 return value is null ? $"{column} IS NOT NULL" : $"{column} <> {Format(value)}";
+            case AthenaFilterOperations.NotEqualsOrNull:
+                return value is null ? $"{column} IS NOT NULL" : OrNull(column, $"{column} <> {Format(value)}");
 
             case DefaultFilterOperations.GreaterThan:
                 return $"{column} > {Format(NotNull(value, operation))}";
@@ -468,6 +511,11 @@ public class PrestoFilterVisitor
                 return In(column, value, operation, negate: false);
             case DefaultFilterOperations.NotIn:
                 return In(column, value, operation, negate: true);
+            case AthenaFilterOperations.NotInOrNull:
+                var notIn = In(column, value, operation, negate: true);
+
+                // Nothing is in an empty list: every row is already there.
+                return notIn != "true" && MatchesNull(operation) ? OrNull(column, notIn) : notIn;
 
             case DefaultFilterOperations.Contains:
                 return Like(column, value, operation, anyPrefix: true, anySuffix: true, negate: false);

@@ -39,6 +39,9 @@ public class PrestoSqlContext
     /// <summary>The size the filter may have, not limited when <c>null</c>.</summary>
     public AthenaFilterLimits? Limits { get; init; }
 
+    /// <summary><c>neq</c> and <c>nin</c> also match the rows without a value, see <see cref="AthenaOptions.NegationMatchesNull"/>.</summary>
+    public bool NegationMatchesNull { get; init; }
+
     public bool IsEmpty => _queryBuilder.Length == 0;
 
     public PrestoSqlContext Append(string text)

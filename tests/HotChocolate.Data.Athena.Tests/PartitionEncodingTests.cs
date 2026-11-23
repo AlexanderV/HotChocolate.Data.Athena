@@ -31,6 +31,23 @@ public class PartitionEncodingTests
         Assert.Contains("\"dt\": \"2024-01-15\"", json);
     }
 
+    // FLT-07: the stored form is compared, and a row without a date is there too.
+    [Theory]
+    [InlineData("""dt: { neq: "2024-01-15" }""", """ (({0}) IS NULL OR NOT ("dt" = '2024/01/15'))""")]
+    [InlineData("""dt: { nin: ["2024-01-15", "2024-01-16"] }""", """ (({0}) IS NULL OR NOT ("dt" = '2024/01/15' OR "dt" = '2024/01/16'))""")]
+    [InlineData("""dt: { neq: null }""", """ ({0}) IS NOT NULL""")]
+    public async Task A_null_safe_negation_of_a_formatted_partition_is_compared_as_text(string where, string predicate)
+    {
+        var json = await ExecuteAsync($"{{ formatted(where: {{ {where} }}) {{ id }} }}", o =>
+        {
+            o.RequirePartitionFilter = false;
+            o.NegationMatchesNull = true;
+        });
+
+        Assert.DoesNotContain("errors", json);
+        Assert.Equal($"""SELECT "id" FROM "formatted" WHERE{string.Format(predicate, Dt)} LIMIT 100""", _runner.Sql);
+    }
+
     [Fact]
     public async Task A_formatted_partition_is_sorted_and_paged_as_a_date()
     {

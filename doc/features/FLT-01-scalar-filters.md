@@ -43,7 +43,7 @@ SELECT "id" FROM "zoo_db"."analytics_logs" WHERE "age" > 3 AND ("species" = 'lio
 
 - Кілька полів в одному об'єкті `where` об'єднуються через `AND`.
 - `null` у списку `in` / `nin` означає «значення відсутнє» і стає `IS NULL` / `IS NOT NULL` — [BUG-01](BUG-01-null-in-lists.md).
-- `neq`, `nin` та інші заперечення не повертають рядків з порожнім значенням — так працює SQL.
+- `neq`, `nin` та інші заперечення не повертають рядків з порожнім значенням — так працює SQL. Рядки без значення дають `neqOrNull` / `ninOrNull`, а сервер може так налаштувати й `neq` / `nin` — [FLT-07](FLT-07-null-safe-negation.md).
 - Якщо весь `where` передано однією змінною, запит може відхилити аналіз вартості Hot Chocolate.
 - Розмір фільтра обмежено: кількість умов, вкладеність, довжина списку `in` і шаблону — [SEC-05](SEC-05-filter-complexity-limits.md).
 - Масиви і вкладені структури — [FLT-02](FLT-02-array-and-nested-filters.md), regex і порівняння без урахування регістру — [FLT-03](FLT-03-string-operators.md).

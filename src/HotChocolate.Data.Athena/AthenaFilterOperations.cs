@@ -30,4 +30,13 @@ public static class AthenaFilterOperations
 
     /// <summary><c>is_finite(column)</c>: neither NaN nor ±Infinity.</summary>
     public const int IsFinite = 1007;
+
+    /// <summary><c>neq</c> that also matches the rows without a value: <c>(column IS NULL OR column &lt;&gt; value)</c>.</summary>
+    public const int NotEqualsOrNull = 1008;
+
+    /// <summary>
+    /// <c>nin</c> that also matches the rows without a value, unless the list has <c>null</c>:
+    /// <c>(column IS NULL OR column NOT IN (...))</c>.
+    /// </summary>
+    public const int NotInOrNull = 1009;
 }

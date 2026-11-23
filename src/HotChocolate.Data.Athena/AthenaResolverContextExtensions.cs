@@ -376,7 +376,8 @@ public static class AthenaResolverContextExtensions
         {
             ColumnUsed = column => guard.Demand(column, AthenaColumnUsage.Filter),
             ColumnMapper = guard.Mask,
-            Limits = AthenaFilterLimits.For(context, options)
+            Limits = AthenaFilterLimits.For(context, options),
+            NegationMatchesNull = options.NegationMatchesNull
         };
         var visitor = context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default;
         visitor.Visit(filter, map, sql);

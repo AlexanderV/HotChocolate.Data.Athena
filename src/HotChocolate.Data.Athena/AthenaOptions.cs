@@ -116,6 +116,14 @@ public sealed class AthenaOptions
     public AthenaLimitHandling SkipOverLimit { get; set; } = AthenaLimitHandling.Refuse;
 
     /// <summary>
+    /// The filter operators <c>neq</c> and <c>nin</c> also match the rows where the column has no value, like
+    /// <c>neqOrNull</c> and <c>ninOrNull</c> do. By default they follow SQL: <c>&lt;&gt;</c> and <c>NOT IN</c> are never
+    /// true for <c>NULL</c>. <c>neq: null</c> and a list with <c>null</c> still exclude the rows without a value.
+    /// The filter is translated when the query is created, so <c>.WithSettings(...)</c> does not change it.
+    /// </summary>
+    public bool NegationMatchesNull { get; set; }
+
+    /// <summary>
     /// What the client may do with the arguments of <c>[UseAthenaArguments]</c>: which of them it may send, the
     /// default of those it leaves out and how far back or how small a sample it may ask for. Everything is allowed
     /// by default. <c>[AthenaSettings]</c> and the settings of an entity or of a field replace single values.
