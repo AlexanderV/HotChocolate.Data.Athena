@@ -465,6 +465,132 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     }
 
     /// <summary>
+    /// Runs the query and returns its rows as they are read from the result Athena keeps, page by page, without
+    /// holding the whole result in memory: a page is read when the consumer asks for the row after the last of the
+    /// one before. <see cref="ToAsyncEnumerable"/> reads the result whole first.
+    /// </summary>
+    /// <remarks>
+    /// The checks, the row limit and the scan budget are those of <see cref="ToListAsync"/> and apply before the first
+    /// row; <see cref="AthenaOptions.MaxResultBytes"/> does not, because nothing is kept; the timeouts of
+    /// the gateway end when the query has finished, the consumer sets the pace after that and cancels with the token.
+    /// With <see cref="RequireComplete"/> a result cut off by the limit is reported when the consumer has
+    /// read the rows up to it: the enumeration then ends with <see cref="AthenaErrorCodes.ResultTruncated"/>.
+    /// </remarks>
+    public async IAsyncEnumerable<T> StreamAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var (statement, queryExecutionId, limit, reader) = await RecordingRefusals(() => BeginStreamAsync(cancellationToken));
+
+        var audited = _scope is { IsAudited: true } && _options.AuditDetail != AthenaAuditDetail.Off;
+        var started = audited ? _scope!.Time.GetUtcNow() : default;
+        var tick = audited ? _scope!.Time.GetTimestamp() : 0;
+        IReadOnlyList<string> columns = [];
+        string? token = null;
+        var read = 0;
+        var completed = false;
+        Exception? failure = null;
+
+        try
+        {
+            while (true)
+            {
+                AthenaResultPage page;
+
+                try
+                {
+                    page = await reader.ReadAsync(queryExecutionId, token, AthenaResultPage.MaxRows, statement.Principal, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                    throw;
+                }
+
+                // A page may come without the names of the columns: those of the first one stay.
+                columns = page.Result.Columns.Count > 0 ? page.Result.Columns : columns;
+                var rows = page.Result.Rows;
+
+                // One row beyond the limit proves that the result was cut off.
+                if (_query.RequireComplete && read + rows.Count > limit.GetValueOrDefault())
+                {
+                    rows = [.. rows.Take(limit!.Value - read)];
+                    failure = Truncated(limit.Value);
+                }
+
+                foreach (var item in AthenaRowMapper.Map<T>(new AthenaResultSet(columns, rows), _options))
+                {
+                    read++;
+                    yield return item;
+                }
+
+                if (failure is not null)
+                {
+                    throw failure;
+                }
+
+                if (page.NextToken is null)
+                {
+                    completed = true;
+                    yield break;
+                }
+
+                token = page.NextToken;
+            }
+        }
+        finally
+        {
+            if (audited)
+            {
+                // The consumer that stops reading is not an error of the query.
+                var entry = failure is not null
+                    ? FailedEntry(statement, failure, handedOver: true, started, tick)
+                    : CreateEntry(statement, started, tick) with { Outcome = completed ? AthenaAuditOutcome.Succeeded : AthenaAuditOutcome.Cancelled };
+
+                if (failure is not null)
+                {
+                    _scope!.MarkRecorded(failure);
+                }
+
+                await _scope!.WriteAuditAsync(
+                    entry with { Kind = AthenaAuditKind.ResultPage, QueryExecutionId = queryExecutionId, Rows = read, Columns = columns },
+                    mayFail: failure is null);
+            }
+        }
+    }
+
+    private async Task<(AthenaStatement Statement, string QueryExecutionId, int? Limit, IAthenaStoredResultRunner Reader)> BeginStreamAsync(
+        CancellationToken cancellationToken)
+    {
+        if (_runner is not IAthenaStoredResultRunner reader)
+        {
+            throw new NotSupportedException(
+                $"{_runner.GetType().Name} cannot read stored results: it does not implement {nameof(IAthenaStoredResultRunner)}.");
+        }
+
+        var query = BoundOffset(InPageOrder(Limit(PageSize(_query.Take, "take")), paged: _query.Skip is not null));
+        var limit = _query.RequireComplete ? query.Take : null;
+
+        EnsurePartitionFilter();
+        EnsureDistinct(query);
+
+        // One row beyond the limit proves that the result would have been cut off.
+        var statement = Prepare((limit is { } take ? query with { Take = take + 1 } : query).ToSql());
+
+        var result = await GuardAsync(
+            statement,
+            async guarded => new AthenaResultSet([], [], await reader.StartAsync(guarded, cancellationToken)),
+            cancellationToken,
+            rowsKnown: false);
+
+        return (statement, result.Statistics!.QueryExecutionId, limit, reader);
+    }
+
+    private static GraphQLException Truncated(int limit)
+        => new(ErrorBuilder.New()
+            .SetMessage($"The query returns more than {limit} rows, the result would be incomplete.")
+            .SetCode(AthenaErrorCodes.ResultTruncated)
+            .Build());
+
+    /// <summary>
     /// Starts the query in Athena and returns at once with a handle for <see cref="IAthenaJobs"/>, which asks about
     /// the query, stops it and reads its rows later, perhaps from another request. All the checks of an ordinary
     /// read apply; the rows are limited as <c>ToListAsync</c> limits them. Needs

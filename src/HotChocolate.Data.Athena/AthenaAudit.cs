@@ -62,7 +62,7 @@ public enum AthenaAuditKind
     Statement = 0,
 
     /// <summary>
-    /// A call that read rows of a result Athena keeps (<c>ToStoredResultConnectionAsync</c>): the rows a client
+    /// A call that read rows of a result Athena keeps (<c>ToStoredResultConnectionAsync</c>, <c>StreamAsync</c>): the rows a client
     /// gets page by page. The statement that made the result has an entry of its own, once.
     /// </summary>
     ResultPage = 1

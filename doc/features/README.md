@@ -54,6 +54,7 @@
 | [API-14](API-14-workgroup-per-query.md) | Workgroup, каталог і база на рівні запиту | сервер |
 | [API-09](API-09-batch-status-polling.md) | Спільне опитування стану запитів (`BatchGetQueryExecution`) | сервер |
 | [API-10](API-10-long-running-queries.md) | Тривалі запити: старт, стан і скасування за ідентифікатором | сервер |
+| [API-11](API-11-streaming-results.md) | Потокове читання результату (`StreamAsync`) | сервер |
 
 ### Вартість і партиції
 
