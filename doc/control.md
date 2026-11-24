@@ -240,6 +240,7 @@
 | [COST-14](features/COST-14-capped-total-count.md) `totalCount` з межею | клієнт просить `totalCount` як раніше й читає `totalCountCapped` («понад N») | `MaxTotalCount` (типово порожня) — глобально, на сутність і поле; `Unlimited` знімає межу | межа на принципала (TEN-04); межа в директиві `@athena` |
 | [COST-15](features/COST-15-count-with-page.md) сторінка й `totalCount` одним запитом | не потрібно: відповідь та сама | `TotalCountWithPage` (типово вимкнено) — глобально, на сутність і поле | вибір за оцінкою розміру вибірки; сторінки `Connection` |
 | [COST-16](features/COST-16-result-size-limit.md) межа розміру результату | нічого: розмір відповіді клієнт визначає вибором полів і рядків | `MaxResultBytes` — глобально (типово 100 МіБ, `null` — без межі), на сутність і поле (атрибут, код, конфігурація; `long.MaxValue` знімає) | межа сторінок збереженого результату лише глобальна; на користувача (TEN-04) |
+| [COST-17](features/COST-17-cost-estimate.md) оцінка вартості й джерело результату | клієнт читає `extensions.athena.cost` і `queryDetails` | `PricePerTerabyte`, `PriceCurrency`, `MinBilledBytesPerQuery`, `IncludeStatisticsInExtensions` — глобально | показ клієнтові за роллю; ціна на принципала (TEN-04) |
 | [COST-22](features/COST-22-limit-overflow-policy.md) `take` і `skip` понад межу | `@athena(strict: true)` — відмова замість зменшення для всієї операції; лише звужує ([GQL-25](features/GQL-25-request-directive.md)) | `TakeOverLimit` (типово зменшити), `SkipOverLimit` (типово відмовити) — глобально, на сутність і поле (атрибут, `.WithSettings()`, конфігурація); аргумент `strict` вимикається в `AthenaDirectiveOptions`; `IAthenaRequestLimitsProvider` робить запит суворим сам | на користувача (TEN-04) |
 | [COST-23](features/COST-23-default-cost-limits.md) типові межі вартості | нічого | типові значення чотирьох меж в `AthenaOptions`; зняти межу — `null` у коді | |
 | [COST-04](features/COST-04-scan-budget.md) бюджет сканування | нічого | `MaxScannedBytesPerRequest` — глобально (типово 10 ГБ, `null` — без межі) | клієнт звужує через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)); на операцію (COST-18), на користувача (TEN-04) |
@@ -409,7 +410,7 @@
 | SRC-17 | аргумент `asOf` у директиві операції `@athena` ([GQL-25](features/GQL-25-request-directive.md)) | межі з налаштувань; клієнт лише звужує; сервер може заповнити ті самі значення сам, наприклад із заголовка |
 | GQL-26, HC-16 | `fullScan: true`; opt-in для дорогих полів | сервер вмикає на полі |
 | PERF-14 | клас пріоритету в директиві операції | сервер задає класи й хто який може обрати |
-| GQL-14, OBS-12, COST-17 | клієнт просить SQL, план, статистику, вартість | сервер вирішує для кожного запиту (роль, середовище) |
+| GQL-14, OBS-12 | клієнт просить SQL, план, статистику, вартість | сервер вирішує для кожного запиту (роль, середовище) |
 | API-12, GQL-11 | `@stream`, `@defer` | сервер вмикає на полі |
 | GQL-17, GQL-20 | підписка на стан запиту й на зміни | сервер вмикає, обмежує кількість і строк |
 | API-27, COST-20, SRC-16, GQL-18, API-26 | клієнт читає як звичайні поля: історія запитів, named queries, партиції, приблизна кількість, метадані Iceberg, каталог, експорт | сервер вмикає поле й авторизує |

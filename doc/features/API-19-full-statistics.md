@@ -40,6 +40,7 @@ statistics.DpuCount;               // int?
 - [OBS-01](OBS-01-statistics-and-logging.md) — Статистика запиту й журналювання
 - [API-10](API-10-long-running-queries.md) — Тривалі запити
 - [API-16](API-16-query-history.md) — Історія запитів і статистика етапів
+- [COST-17](COST-17-cost-estimate.md) — Оцінка вартості в грошах
 
 ---
 

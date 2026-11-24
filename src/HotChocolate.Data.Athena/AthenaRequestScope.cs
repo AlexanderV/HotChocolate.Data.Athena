@@ -30,6 +30,8 @@ public sealed class AthenaRequestScope(
     private long _queryPlanningTimeMs;
     private long _serviceProcessingTimeMs;
     private readonly SortedSet<string> _engineVersions = new(StringComparer.Ordinal);
+    private readonly List<Dictionary<string, object?>> _details = [];
+    private long _billedBytes;
     private int _started;
 
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
@@ -478,11 +480,12 @@ public sealed class AthenaRequestScope(
         }
     }
 
-    public void Record(AthenaResultSet result)
+    public void Record(AthenaResultSet result, string? path = null)
     {
         lock (_sync)
         {
             Queries++;
+            _details.Add(CreateDetail(result, path));
 
             // A cached result did not touch Athena, a reused one did not scan anything.
             if (result is { FromCache: false, Statistics: { } statistics })
@@ -501,6 +504,39 @@ public sealed class AthenaRequestScope(
         }
     }
 
+    // Where a result came from and what it cost: a result of the cache and one that Athena reused scanned nothing.
+    private Dictionary<string, object?> CreateDetail(AthenaResultSet result, string? path)
+    {
+        var statistics = result.Statistics;
+        var source = result.FromCache ? "cache" : statistics is { ReusedPreviousResult: true } ? "reused" : "athena";
+        var scanned = source == "athena" ? statistics?.DataScannedInBytes ?? 0 : 0;
+        var detail = new Dictionary<string, object?> { ["path"] = path, ["source"] = source };
+
+        if (source != "cache" && statistics is not null)
+        {
+            detail["queryExecutionId"] = statistics.QueryExecutionId;
+        }
+
+        detail["scannedBytes"] = scanned;
+
+        if (result.CachedAt is { } cachedAt)
+        {
+            detail["ageSeconds"] = (long)Math.Max(0, (_time.GetUtcNow() - cachedAt).TotalSeconds);
+        }
+
+        if (_options.PricePerTerabyte is { } price)
+        {
+            // Only a query that ran in Athena is billed, and the least it is billed for is the minimum.
+            var billed = source == "athena" ? AthenaCost.BilledBytes(scanned, _options.MinBilledBytesPerQuery) : 0;
+
+            _billedBytes += billed;
+            detail["billedBytes"] = billed;
+            detail["cost"] = AthenaCost.Price(billed, price);
+        }
+
+        return detail;
+    }
+
     /// <summary>
     /// The statistics in the form they have in the <c>extensions</c> of the response.
     /// </summary>
@@ -516,8 +552,19 @@ public sealed class AthenaRequestScope(
                 ["queryPlanningTimeMs"] = _queryPlanningTimeMs,
                 ["serviceProcessingTimeMs"] = _serviceProcessingTimeMs,
                 ["engineVersions"] = new List<string>(_engineVersions),
-                ["queryExecutionIds"] = new List<string>(_queryExecutionIds)
+                ["queryExecutionIds"] = new List<string>(_queryExecutionIds),
+                ["queryDetails"] = _details.Select(d => new Dictionary<string, object?>(d)).ToList()
             };
+
+            if (_options.PricePerTerabyte is { } price)
+            {
+                extension["cost"] = new Dictionary<string, object?>
+                {
+                    ["currency"] = _options.PriceCurrency,
+                    ["billedBytes"] = _billedBytes,
+                    ["estimated"] = AthenaCost.Price(_billedBytes, price)
+                };
+            }
 
             if (_quotaUsage.Count > 0)
             {

@@ -114,6 +114,9 @@ public sealed record AthenaResultSet(
     /// <summary>The result was served from the memory of the gateway, Athena was not called.</summary>
     public bool FromCache { get; init; }
 
+    /// <summary>When the gateway stored the result it serves from its memory (<see cref="FromCache"/>).</summary>
+    public DateTimeOffset? CachedAt { get; init; }
+
     /// <summary>
     /// The type Athena gave each column, in the order of <see cref="Columns"/>; <c>null</c> when the rows did not
     /// come from <c>GetQueryResults</c> (the CSV file of <see cref="AthenaResultReader.S3"/> has no types).

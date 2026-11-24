@@ -25,6 +25,8 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
 
         check.NotNegative(nameof(options.MaxOffset), options.MaxOffset);
         check.Positive(nameof(options.MaxTotalCount), options.MaxTotalCount);
+        check.NotNegative(nameof(options.PricePerTerabyte), options.PricePerTerabyte);
+        check.NotNegative(nameof(options.MinBilledBytesPerQuery), options.MinBilledBytesPerQuery);
         check.Positive(nameof(options.StoredResultMaxRows), options.StoredResultMaxRows);
         check.Positive(nameof(options.MaxQueryLength), options.MaxQueryLength);
 
@@ -169,6 +171,14 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         }
 
         public void NotNegative(string at, long? value)
+        {
+            if (value < 0)
+            {
+                Fail($"{at} ({value}) must not be negative.");
+            }
+        }
+
+        public void NotNegative(string at, decimal? value)
         {
             if (value < 0)
             {

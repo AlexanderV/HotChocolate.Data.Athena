@@ -1710,7 +1710,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             throw;
         }
 
-        _scope.Record(result);
+        _scope.Record(result, _origin?.Path);
 
         // A cached result did not touch Athena, a reused one did not scan anything.
         if (result is { FromCache: false, Statistics: { ReusedPreviousResult: false } statistics })

@@ -404,6 +404,24 @@ public sealed class AthenaOptions
     public int? MaxTotalCount { get; set; }
 
     /// <summary>
+    /// The price of a terabyte scanned, in <see cref="PriceCurrency"/>: with it the <c>extensions</c> of the response
+    /// (<see cref="IncludeStatisticsInExtensions"/>) say what the request cost, in total and for every field.
+    /// <c>null</c>, the default, shows no money: the price depends on the region and the agreement of the account, so
+    /// the gateway has none of its own. The estimate counts the bytes scanned, rounded up to a megabyte, with
+    /// <see cref="MinBilledBytesPerQuery"/>; it is not the bill.
+    /// </summary>
+    public decimal? PricePerTerabyte { get; set; }
+
+    /// <summary>The currency of <see cref="PricePerTerabyte"/>, for the response only.</summary>
+    public string PriceCurrency { get; set; } = "USD";
+
+    /// <summary>
+    /// The least a query that ran in Athena is billed for, 10 MB: a query that scans less is billed for this many bytes.
+    /// A result that Athena reused and one from the memory of the gateway cost nothing. 0 lifts it.
+    /// </summary>
+    public long MinBilledBytesPerQuery { get; set; } = 10 * 1_048_576;
+
+    /// <summary>
     /// Reads the page of an offset-paged field (<c>items</c>) and its <c>totalCount</c> in one statement, with
     /// <c>count(*) OVER ()</c> among the selected values, instead of starting a second statement for the count.
     /// One start instead of two, but the window reads every row the filter leaves, with all the selected columns,

@@ -83,7 +83,7 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
                 _recent.Remove(cached);
                 _recent.AddFirst(cached);
 
-                return cached.Value.Result with { FromCache = true };
+                return cached.Value.Result with { FromCache = true, CachedAt = new DateTimeOffset(DateTime.SpecifyKind(cached.Value.Stored, DateTimeKind.Utc)) };
             }
 
             if (!_flights.TryGetValue(key, out flight!))

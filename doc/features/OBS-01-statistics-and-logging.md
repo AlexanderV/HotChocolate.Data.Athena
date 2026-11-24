@@ -30,6 +30,7 @@
 
 - [API-19](API-19-full-statistics.md) — Повна статистика запиту
 - [API-16](API-16-query-history.md) — Історія запитів і статистика етапів
+- [COST-17](COST-17-cost-estimate.md) — Оцінка вартості в грошах
 
 ---
 
