@@ -79,6 +79,12 @@ public sealed partial record AthenaQueryDefinition
 
     public AthenaGroupingMode GroupingMode { get; init; }
 
+    /// <summary>
+    /// The sets of keys the rows are grouped by at once, e.g. <c>(a, b), (a), ()</c>; each key is one of <see cref="GroupBy"/>.
+    /// Instead of <see cref="GroupingMode"/>.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<string>>? GroupingSets { get; init; }
+
     /// <summary>The predicates of the <c>HAVING</c> clause, combined with <c>AND</c>.</summary>
     public IReadOnlyList<string> Having { get; init; } = [];
 
@@ -597,7 +603,7 @@ public sealed partial record AthenaQueryDefinition
     /// bucket, a computed or a masked column - is computed in a derived table and grouped by its name there.
     /// </summary>
     private (string Sql, string Alias)[] GetDerivedKeys()
-        => GroupingMode == AthenaGroupingMode.Default
+        => GroupingMode == AthenaGroupingMode.Default && GroupingSets is null
             ? []
             : GroupBy
                 .Where(key => !ColumnReference().IsMatch(key))
@@ -672,12 +678,21 @@ public sealed partial record AthenaQueryDefinition
         {
             var keys = string.Join(", ", GroupBy.Select(key => UseDerivedKey(key, derived)));
 
-            sql.Append(GroupingMode switch
+            if (GroupingSets is { } sets)
             {
-                AthenaGroupingMode.Rollup => $" GROUP BY ROLLUP ({keys})",
-                AthenaGroupingMode.Cube => $" GROUP BY CUBE ({keys})",
-                _ => $" GROUP BY {keys}"
-            });
+                var items = sets.Select(set => $"({string.Join(", ", set.Select(key => UseDerivedKey(key, derived)))})");
+
+                sql.Append($" GROUP BY GROUPING SETS ({string.Join(", ", items)})");
+            }
+            else
+            {
+                sql.Append(GroupingMode switch
+                {
+                    AthenaGroupingMode.Rollup => $" GROUP BY ROLLUP ({keys})",
+                    AthenaGroupingMode.Cube => $" GROUP BY CUBE ({keys})",
+                    _ => $" GROUP BY {keys}"
+                });
+            }
         }
 
         if (Having.Count > 0)

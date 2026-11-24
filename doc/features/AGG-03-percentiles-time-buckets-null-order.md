@@ -83,6 +83,7 @@ ORDER BY date_trunc('day', "created" AT TIME ZONE 'Europe/Kyiv') DESC NULLS LAST
 - [BUG-33](BUG-33-percentile-of-decimal.md) — Перцентиль колонки `decimal`
 - [SEC-04](SEC-04-column-authorization.md) — Авторизація колонок
 - [SEC-10](SEC-10-column-masking.md) — Маскування колонок
+- [AGG-12](AGG-12-grouping-sets.md) — `GROUPING SETS` з довільними наборами ключів
 
 ---
 

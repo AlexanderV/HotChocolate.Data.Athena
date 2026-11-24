@@ -62,6 +62,7 @@ context.AthenaAggregate<Order, TagCount>("orders", g => g
 - [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
 - [AGG-10](AGG-10-latest-row-per-key.md) — Останній рядок на ключ
 - [FLT-02](FLT-02-array-and-nested-filters.md) — Фільтри за масивами й вкладеними структурами
+- [AGG-12](AGG-12-grouping-sets.md) — `GROUPING SETS` з довільними наборами ключів
 
 ---
 

@@ -16,6 +16,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     private readonly List<string> _having = [];
     private AthenaGroupingMode _groupingMode;
     private bool _latest;
+    private AthenaColumn[][]? _sets;
     private AthenaUnnest? _unnest;
 
     internal List<AthenaAggregateItem> Items { get; } = [];
@@ -257,6 +258,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     /// <summary>Adds subtotals for every prefix of the keys: <c>GROUP BY ROLLUP (...)</c>.</summary>
     public AthenaAggregateBuilder<TSource, TResult> Rollup()
     {
+        RequireNoSets();
         _groupingMode = AthenaGroupingMode.Rollup;
         return this;
     }
@@ -264,8 +266,43 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     /// <summary>Adds subtotals for every combination of the keys: <c>GROUP BY CUBE (...)</c>.</summary>
     public AthenaAggregateBuilder<TSource, TResult> Cube()
     {
+        RequireNoSets();
         _groupingMode = AthenaGroupingMode.Cube;
         return this;
+    }
+
+    /// <summary>
+    /// Groups by the sets of keys that are named, all in one pass: <c>GROUP BY GROUPING SETS ((zone, species), (zone), ())</c>.
+    /// Each set lists keys declared with <c>Key</c>; an empty set is the total. A key that a row is not grouped by in a
+    /// set is <c>NULL</c> there. Every key has to be in at least one set, and equal sets count once.
+    /// </summary>
+    /// <example><code>g.Key(...).Key(...).GroupingSets([[s => s.Zone, s => s.Species], [s => s.Zone], []])</code></example>
+    /// <exception cref="InvalidOperationException">Subtotals are set with <see cref="Rollup"/> or <see cref="Cube"/>, or the sets are set already.</exception>
+    /// <exception cref="ArgumentException">There are no sets.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> GroupingSets(Expression<Func<TResult, object?>>[][] sets)
+    {
+        ArgumentNullException.ThrowIfNull(sets);
+
+        if (sets.Length == 0)
+        {
+            throw new ArgumentException("There has to be at least one set; an empty set is the total.", nameof(sets));
+        }
+
+        if (_groupingMode != AthenaGroupingMode.Default || _sets is not null)
+        {
+            throw new InvalidOperationException("The subtotals are set already: use `Rollup`, `Cube` or `GroupingSets`, not several.");
+        }
+
+        _sets = [.. sets.Select(set => set.Select(key => _resultMap.GetColumn(key)).Distinct().ToArray())];
+        return this;
+    }
+
+    private void RequireNoSets()
+    {
+        if (_sets is not null)
+        {
+            throw new InvalidOperationException("The subtotals are set already: use `Rollup`, `Cube` or `GroupingSets`, not several.");
+        }
     }
 
     /// <summary>
@@ -502,8 +539,39 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         {
             Having = [.. _having],
             GroupingMode = _groupingMode,
+            GroupingSets = GetSets(),
             Unnest = _unnest
         };
+
+    // The keys of each set as the select items write them.
+    private IReadOnlyList<IReadOnlyList<string>>? GetSets()
+    {
+        if (_sets is null)
+        {
+            return null;
+        }
+
+        var keys = Items.Where(i => i.IsKey).ToArray();
+        var named = _sets.SelectMany(set => set).Distinct().ToArray();
+
+        foreach (var column in named)
+        {
+            if (keys.All(k => k.Target != column))
+            {
+                throw new InvalidOperationException($"`{column.Property.Name}` in `GroupingSets` is not a key declared with `Key`.");
+            }
+        }
+
+        foreach (var key in keys.Where(k => !named.Contains(k.Target)))
+        {
+            throw new InvalidOperationException($"The key `{key.Target.Property.Name}` is in none of the sets of `GroupingSets`.");
+        }
+
+        return _sets
+            .Select(set => (IReadOnlyList<string>)set.Select(column => keys.First(k => k.Target == column).Sql).ToArray())
+            .DistinctBy(set => string.Join('\0', set.Order(StringComparer.Ordinal)))
+            .ToArray();
+    }
 
     private AthenaAggregateBuilder<TSource, TResult> Add(LambdaExpression target, string sql, bool isKey = false, bool isWindow = false)
     {

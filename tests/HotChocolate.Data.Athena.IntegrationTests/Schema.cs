@@ -350,6 +350,21 @@ public class Query
             .KeyOfElements(r => r.Tag, o => o.Tags, keepEmpty: true)
             .Count(r => r.Count));
 
+    // AGG-12
+    public IExecutable<LedgerSets> GetLedgerSets(IResolverContext context)
+        => context.AthenaAggregate<Ledger, LedgerSets>("memory.default.ledger", g => g
+            .Key(r => r.Account, l => l.Account)
+            .Key(r => r.Kind, l => l.Kind)
+            .Count(r => r.Count)
+            .GroupingSets([[r => r.Account, r => r.Kind], [r => r.Account], []]));
+
+    public IExecutable<LedgerUpperSets> GetLedgerUpperSets(IResolverContext context)
+        => context.AthenaAggregate<Ledger, LedgerUpperSets>("memory.default.ledger", g => g
+            .Key(r => r.AccountUpper, l => l.AccountUpper)
+            .Key(r => r.Kind, l => l.Kind)
+            .Count(r => r.Count)
+            .GroupingSets([[r => r.AccountUpper], [r => r.Kind]]));
+
     [UseAthenaAggregation<Ledger>]
     public Task<IReadOnlyList<AthenaAggregateRow>> GetLedgerAggregate(IResolverContext context, CancellationToken ct)
         => context.AthenaAggregation<Ledger>("memory.default.ledger").ExecuteAsync(ct);
@@ -461,6 +476,24 @@ public class ChangeStats
 public class TagCount
 {
     public string? Tag { get; set; }
+
+    public long Count { get; set; }
+}
+
+public class LedgerSets
+{
+    public string? Account { get; set; }
+
+    public string? Kind { get; set; }
+
+    public long Count { get; set; }
+}
+
+public class LedgerUpperSets
+{
+    public string? AccountUpper { get; set; }
+
+    public string? Kind { get; set; }
 
     public long Count { get; set; }
 }

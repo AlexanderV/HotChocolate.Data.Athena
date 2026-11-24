@@ -140,9 +140,30 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         var groupBy = Argument<IReadOnlyList<string>?>(context, "groupBy");
         var buckets = Argument<IReadOnlyList<AthenaTimeBucket>?>(context, "timeBuckets");
         var element = Argument<string?>(context, "groupByElement");
+        var sets = Argument<IReadOnlyList<IReadOnlyList<string>>?>(context, "groupingSets");
+        var mode = Argument<AthenaGroupingMode?>(context, "grouping") ?? AthenaGroupingMode.Default;
+
+        if (sets is not null)
+        {
+            if (mode != AthenaGroupingMode.Default)
+            {
+                throw new GraphQLException("`groupingSets` and `grouping` both set subtotals: use one of them.");
+            }
+
+            if (element is not null)
+            {
+                throw new GraphQLException("`groupingSets` cannot be combined with `groupByElement`.");
+            }
+
+            if (model.MaxGroupingSets > 0 && sets.Count > model.MaxGroupingSets)
+            {
+                throw new GraphQLException($"`groupingSets` has {sets.Count} sets, `{context.Selection.Field.Name}` allows {model.MaxGroupingSets}.");
+            }
+        }
 
         // An empty `groupBy` asks for the totals, only a request that names no keys at all gets the default ones.
-        var plain = (groupBy is null && buckets is null && element is null ? model.DefaultKeys.Select(c => c.Property.Name) : groupBy ?? [])
+        var plain = (groupBy is null && buckets is null && element is null && sets is null ? model.DefaultKeys.Select(c => c.Property.Name) : groupBy ?? [])
+            .Concat((sets ?? []).SelectMany(set => set).Where(name => buckets?.Any(b => b.Field == name) != true))
             .Select(name => byProperty[name])
             .Distinct()
             .ToArray();
@@ -217,6 +238,8 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             items.Add($"count(*) AS {Quote("count")}");
         }
 
+        var groupingSets = sets is null ? null : GetSets(sets, keys, byProperty);
+
         var having = (Argument<IReadOnlyList<AthenaAggregateCondition>?>(context, "having") ?? [])
             .SelectMany(condition => GetConditions(condition, byProperty, guard))
             .ToArray();
@@ -235,7 +258,8 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         {
             Columns = items.Distinct().ToArray(),
             GroupBy = keys.Select(k => k.Sql).ToArray(),
-            GroupingMode = Argument<AthenaGroupingMode?>(context, "grouping") ?? AthenaGroupingMode.Default,
+            GroupingMode = mode,
+            GroupingSets = groupingSets,
             Having = having,
             OrderByExpressions = orderBy,
             Unnest = elementColumn is null ? null : new AthenaUnnest(elementColumn.Sql, false),
@@ -243,6 +267,29 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             Skip = context.ArgumentValue<int?>("skip"),
             Take = context.ArgumentValue<int?>("take")
         };
+    }
+
+    // The key of every name in every set: the bucket of a column that has one, the column otherwise.
+    private static IReadOnlyList<IReadOnlyList<string>> GetSets(
+        IReadOnlyList<IReadOnlyList<string>> sets,
+        Key[] keys,
+        Dictionary<string, AthenaColumn> byProperty)
+    {
+        var result = sets
+            .Select(set => (IReadOnlyList<string>)set
+                .Select(name => keys.First(k => k.Column == byProperty[name]).Sql)
+                .Distinct()
+                .ToArray())
+            .DistinctBy(set => string.Join('\0', set.Order(StringComparer.Ordinal)))
+            .ToArray();
+
+        foreach (var key in keys.Where(k => result.All(set => !set.Contains(k.Sql))))
+        {
+            throw new GraphQLException(
+                $"`{AthenaAggregateSchema.EnumName(key.Column)}` is a key of the groups but is in none of the `groupingSets`.");
+        }
+
+        return result;
     }
 
     // An argument the server took away from the field is not there to be read.

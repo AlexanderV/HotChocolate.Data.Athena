@@ -39,7 +39,7 @@
 | `NULLS FIRST / LAST` | так | FLT-03 |
 | `DISTINCT` | так | GQL-06 |
 | Агрегати `count / sum / avg / min / max`, `GROUP BY` | так | AGG-01 |
-| `HAVING`, `GROUPING SETS / CUBE / ROLLUP`, `approx_distinct`, `approx_percentile` | так, як розширення агрегацій | AGG-04 |
+| `HAVING`, `GROUPING SETS / CUBE / ROLLUP`, `approx_distinct`, `approx_percentile` | так, як розширення агрегацій | AGG-04, AGG-12 |
 | Віконні функції | частково: через обчислювані колонки | AGG-04, SRC-07 |
 | `JOIN` | частково: зв'язки через пакетні запити `IN (...)`, без SQL-join | SRC-01 |
 | Підзапити, `WITH`, операції над множинами | ні як загальна можливість; граматика їх приймає для власних оптимізаторів | — |

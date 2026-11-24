@@ -89,6 +89,13 @@ public sealed class UseAthenaAggregationAttribute<T> : ObjectFieldDescriptorAttr
         set => _settings.DefaultTimeZone = value;
     }
 
+    /// <inheritdoc cref="AthenaAggregationSettings.MaxGroupingSets"/>
+    public int MaxGroupingSets
+    {
+        get => _settings.MaxGroupingSets;
+        set => _settings.MaxGroupingSets = value;
+    }
+
     /// <inheritdoc cref="AthenaAggregationSettings.MaxCollected"/>
     public int MaxCollected
     {
@@ -183,6 +190,15 @@ internal static class AthenaAggregationField
         if (model.HasGrouping)
         {
             descriptor.Argument("grouping", a => a.Extend().Configuration.Type = use.Nullable(types.GroupingEnum(model)));
+        }
+
+        if (model.HasSets)
+        {
+            descriptor.Argument("groupingSets", a =>
+            {
+                a.Description("Groups by several sets of keys at once, e.g. [[ZONE, SPECIES], [ZONE], []]. An empty set is the total. A key a set does not have is null in its groups.");
+                a.Extend().Configuration.Type = use.NestedList(types.KeyEnum(model));
+            });
         }
 
         descriptor
@@ -549,6 +565,9 @@ internal sealed class AthenaTypeUse(IList<TypeDependency> dependencies)
     public TypeReference NonNull(AthenaTypeRef type) => Use(type, NonNullNode(type));
 
     public TypeReference List(AthenaTypeRef type) => Use(type, new ListTypeNode(NonNullNode(type)));
+
+    public TypeReference NestedList(AthenaTypeRef type)
+        => Use(type, new ListTypeNode(new NonNullTypeNode(new ListTypeNode(NonNullNode(type)))));
 
     public TypeReference NonNullList(AthenaTypeRef type) => Use(type, new NonNullTypeNode(new ListTypeNode(NonNullNode(type))));
 

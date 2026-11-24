@@ -37,6 +37,7 @@ FROM "logs" GROUP BY ROLLUP ("zone", "species") HAVING count(*) > 5
 - Ті самі функції з боку клієнта: `approxDistinct` — [AGG-02](AGG-02-client-shaped-aggregations.md), `approxPercentile` — [AGG-03](AGG-03-percentiles-time-buckets-null-order.md).
 - [AGG-05](AGG-05-window-functions.md) — Віконні функції над групами агрегації
 - [AGG-06](AGG-06-conditional-aggregates.md) — Умовні агрегати
+- [AGG-12](AGG-12-grouping-sets.md) — `GROUPING SETS` з довільними наборами ключів
 
 ---
 

@@ -40,6 +40,7 @@ GROUP BY CUBE ("athena_g1") ORDER BY "athena_g1" ASC LIMIT 100
 - [AGG-04](AGG-04-having-approximate-rollup.md) — `HAVING`, наближені агрегати, `ROLLUP`
 - [AGG-05](AGG-05-window-functions.md) — Віконні функції над групами агрегації
 - [AGG-09](AGG-09-computed-aggregate-fields.md) — Вирази над агрегатами
+- [AGG-12](AGG-12-grouping-sets.md) — `GROUPING SETS` з довільними наборами ключів
 
 ---
 

@@ -35,7 +35,8 @@ public Task<IReadOnlyList<AthenaAggregateRow>> GetSalesAggregate(IResolverContex
 | `Functions` | функції, які клієнт може рахувати, а також називати в `having` та `order` | усі |
 | `GroupByFields` | властивості, за якими можна групувати (`groupBy`, `timeBuckets`, `order.key`); назва масиву дозволяє групувати за його елементами (`groupByElement`, [AGG-11](AGG-11-group-by-array-elements.md)) | усі скалярні колонки й усі масиви простих значень |
 | `AggregateFields` | властивості, до яких можна застосувати функцію | усі скалярні колонки |
-| `Groupings` | проміжні підсумки: `Rollup`, `Cube`, обидва або `None` | обидва |
+| `Groupings` | проміжні підсумки: `Rollup`, `Cube`, `Sets` ([AGG-12](AGG-12-grouping-sets.md)), будь-яка їх комбінація або `None` | усі три |
+| `MaxGroupingSets` | найбільше наборів у `groupingSets` | 32 |
 | `MaxGroupKeys` | найбільша кількість ключів, `groupBy` і `timeBuckets` разом | без межі |
 | `MaxCollected` | найбільше значень, які `arrayAgg` повертає для групи, і типовий `limit` ([AGG-08](AGG-08-collecting-aggregates.md)) | 100 |
 | `DefaultGroupBy` | ключі запиту, який не назвав жодного | підсумки без групування |

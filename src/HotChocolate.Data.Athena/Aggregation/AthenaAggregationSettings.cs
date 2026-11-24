@@ -32,7 +32,8 @@ public enum AthenaGroupings
     None = 0,
     Rollup = 1,
     Cube = 2,
-    All = 3
+    Sets = 4,
+    All = 7
 }
 
 /// <summary>The lengths of a time bucket a client may use, see <see cref="AthenaAggregationSettings.TimeUnits"/>.</summary>
@@ -94,6 +95,9 @@ public sealed class AthenaAggregationSettings
 
     /// <summary>The time zone of a bucket the client gave none for.</summary>
     public string? DefaultTimeZone { get; set; }
+
+    /// <summary>The most sets <c>groupingSets</c> may have; not limited when 0.</summary>
+    public int MaxGroupingSets { get; set; } = 32;
 
     /// <summary>The most values <c>arrayAgg</c> returns for a group: its default and the biggest <c>limit</c> a client may ask for.</summary>
     public int MaxCollected { get; set; } = 100;
@@ -171,6 +175,11 @@ internal sealed class AthenaAggregationModel
         TimeZones = settings.TimeZones;
         DefaultTimeZone = settings.DefaultTimeZone;
 
+        HasSets = KeyColumns.Length > 0 && settings.Groupings.HasFlag(AthenaGroupings.Sets);
+        MaxGroupingSets = settings.MaxGroupingSets >= 0
+            ? settings.MaxGroupingSets
+            : throw new ArgumentException($"`{nameof(settings.MaxGroupingSets)}` must not be negative.");
+
         MaxCollected = settings.MaxCollected > 0
             ? settings.MaxCollected
             : throw new ArgumentException($"`{nameof(settings.MaxCollected)}` has to be positive.");
@@ -218,6 +227,11 @@ internal sealed class AthenaAggregationModel
 
     public int MaxCollected { get; }
 
+    /// <summary>The argument <c>groupingSets</c> is there.</summary>
+    public bool HasSets { get; }
+
+    public int MaxGroupingSets { get; }
+
     /// <summary>The functions that have a field of their own with the columns they apply to.</summary>
     public IEnumerable<AthenaAggregateFunction> ColumnFunctions
         => Functions.Where(f => f != AthenaAggregateFunction.Count && Columns(f).Any());
@@ -246,6 +260,8 @@ internal sealed class AthenaAggregationModel
             string.Join(",", Functions),
             string.Join(",", TimeUnits),
             string.Join(",", Groupings),
+            HasSets,
+            MaxGroupingSets,
             MaxCollected);
 
     public static AthenaAggregationModel Create(Type entityType, AthenaAggregationSettings settings)
