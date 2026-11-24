@@ -81,6 +81,9 @@ public class Query
     [UseSorting]
     public IExecutable<Gadget> GetGadgets(IResolverContext context) => context.AthenaQuery<Gadget>("memory.default.gadgets");
 
+    [UseSorting]
+    public IExecutable<Basket> GetBaskets(IResolverContext context) => context.AthenaQuery<Basket>("memory.default.baskets");
+
     [UseFiltering]
     [UseSorting]
     public IExecutable<Calendar> GetCalendars(IResolverContext context) => context.AthenaQuery<Calendar>("memory.default.calendars");
@@ -464,6 +467,27 @@ public class Account
     public List<AthenaDecimal>? History { get; set; }
 
     public AthenaDecimal? Units { get; set; }
+}
+
+public class Basket
+{
+    public string Id { get; set; } = string.Empty;
+
+    [UseAthenaArrayArguments]
+    public List<string>? Items { get; set; }
+
+    [UseAthenaArrayArguments]
+    public List<long>? Quantities { get; set; }
+
+    [UseAthenaArrayArguments]
+    public List<BasketLine>? Lines { get; set; }
+}
+
+public class BasketLine
+{
+    public string? Sku { get; set; }
+
+    public long Qty { get; set; }
 }
 
 public class Calendar

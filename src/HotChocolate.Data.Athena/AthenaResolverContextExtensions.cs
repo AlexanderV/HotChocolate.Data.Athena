@@ -44,6 +44,7 @@ public static class AthenaResolverContextExtensions
         var map = AthenaEntityMap.For<T>();
         var guard = CreateGuard(context, typeof(T));
         var columns = GetSelectedColumns(context, map, typeof(T), guard, out var undeclaredField);
+        var selectsAll = columns is null;
 
         if (columns is null)
         {
@@ -73,9 +74,22 @@ public static class AthenaResolverContextExtensions
         }
 
         var options = GetOptions(context, typeof(T));
+
+        // The arrays the client cuts (`tags(take: 2)`) are read through filter and slice.
+        var cuts = selectsAll
+            ? []
+            : AthenaArrays.Read(
+                context,
+                map,
+                GetEntityFields(context.GetSelectedField(), typeof(T), depth: 0),
+                guard,
+                AthenaFilterLimits.For(context, options),
+                options.NegationMatchesNull,
+                context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default);
+
         var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options) with
         {
-            Columns = columns.Select(c => guard.Mask(c).SelectSql).ToArray(),
+            Columns = columns.Select(c => cuts.TryGetValue(c, out var cut) ? cut : guard.Mask(c).SelectSql).ToArray(),
             OrderBy = GetOrderBy(context, map, guard),
             UndeclaredField = undeclaredField,
             MaskedColumns = guard.MaskAll(map).Masked
@@ -335,7 +349,7 @@ public static class AthenaResolverContextExtensions
                 .Build());
 
     // The entity is selected directly or below the wrappers of a paging type: items, nodes, edges { node }.
-    private static IEnumerable<ISelectedField> GetEntityFields(ISelectedField parent, Type entityType, int depth)
+    internal static IEnumerable<ISelectedField> GetEntityFields(ISelectedField parent, Type entityType, int depth)
     {
         if (parent.Type.NamedType() is not ObjectType type)
         {

@@ -341,6 +341,29 @@ public class PrestoFilterVisitor
             .Cast<AthenaJsonFieldAttribute>()
             .FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// The condition on one element of an array that a client put on a field (<c>tags(where: { eq: "a" })</c>):
+    /// the translation of the operations, joined with <c>AND</c>, with the limits of a filter.
+    /// </summary>
+    internal string ElementPredicate(
+        string argument,
+        Type elementType,
+        IReadOnlyList<IFilterOperationInfo> operations,
+        AthenaFilterLimits? limits,
+        bool negationMatchesNull)
+    {
+        var budget = new Budget(limits ?? s_unlimited, negationMatchesNull);
+
+        return string.Join(
+            " AND ",
+            operations.Select(operation =>
+            {
+                budget.Add(operation);
+
+                return Translate(argument, Adapt(operation, elementType), budget);
+            }));
+    }
+
     // contains(map_keys(map), key), or any_match(map_entries(map), x -> x[1] = key AND x[2] = value)
     private string VisitMapOperation(string expression, Type valueType, IFilterOperationInfo operation, int depth, Budget budget)
     {

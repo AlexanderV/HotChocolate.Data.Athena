@@ -60,6 +60,7 @@ public sealed class TrinoFixture : IAsyncLifetime
         await CreateEnvelopesAsync();
         await CreateMomentsAsync();
         await CreateCalendarsAsync();
+        await CreateBasketsAsync();
         await CreateAccountsAsync();
         await CreateLakeAsync();
 
@@ -197,6 +198,22 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('a-1', DECIMAL '123456789012345678901234567890123456.78', ARRAY[DECIMAL '123456789012345678901234567890123456.78', DECIMAL '0.50'], DECIMAL '12345678901234567890123456789012345678'),
             ('a-2', DECIMAL '-0.05', ARRAY[], DECIMAL '7'),
             ('a-3', NULL, NULL, NULL)
+            """);
+    }
+
+    // FLT-10: arrays to cut.
+    private async Task CreateBasketsAsync()
+    {
+        await Runner.ExecuteAsync(
+            "CREATE TABLE memory.default.baskets (id varchar, items array(varchar), quantities array(bigint), lines array(row(sku varchar, qty bigint)))");
+
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.baskets VALUES
+            ('b-1', ARRAY['apple', 'banana', 'cherry', 'avocado'], ARRAY[BIGINT '5', BIGINT '20', BIGINT '3', BIGINT '100'],
+             ARRAY[CAST(ROW('s-1', BIGINT '1') AS ROW(sku varchar, qty bigint)), CAST(ROW('s-2', BIGINT '2') AS ROW(sku varchar, qty bigint)), CAST(ROW('s-3', BIGINT '3') AS ROW(sku varchar, qty bigint))]),
+            ('b-2', ARRAY[], ARRAY[], ARRAY[]),
+            ('b-3', NULL, NULL, NULL)
             """);
     }
 
