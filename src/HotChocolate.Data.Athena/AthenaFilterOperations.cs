@@ -48,4 +48,40 @@ public static class AthenaFilterOperations
 
     /// <summary>A date or time within a span after now: <c>col &gt;= now AND col &lt;= now + span</c>.</summary>
     public const int InNext = 1012;
+
+    /// <summary><c>year(column) IN (...)</c></summary>
+    public const int Year = 1013;
+
+    /// <summary><c>quarter(column) IN (...)</c></summary>
+    public const int Quarter = 1014;
+
+    /// <summary><c>month(column) IN (...)</c></summary>
+    public const int Month = 1015;
+
+    /// <summary><c>day(column) IN (...)</c>: the day of the month.</summary>
+    public const int DayOfMonth = 1016;
+
+    /// <summary><c>day_of_week(column) IN (...)</c>: 1 is Monday, 7 is Sunday.</summary>
+    public const int DayOfWeek = 1017;
+
+    /// <summary><c>hour(column) IN (...)</c></summary>
+    public const int Hour = 1018;
+
+    /// <summary><c>date_trunc('year', column) = date_trunc('year', value)</c></summary>
+    public const int SameYearAs = 1019;
+
+    /// <summary>As <see cref="SameYearAs"/> for the quarter.</summary>
+    public const int SameQuarterAs = 1020;
+
+    /// <summary>As <see cref="SameYearAs"/> for the month.</summary>
+    public const int SameMonthAs = 1021;
+
+    /// <summary>As <see cref="SameYearAs"/> for the week.</summary>
+    public const int SameWeekAs = 1022;
+
+    /// <summary>As <see cref="SameYearAs"/> for the day.</summary>
+    public const int SameDayAs = 1023;
+
+    /// <summary>As <see cref="SameYearAs"/> for the hour.</summary>
+    public const int SameHourAs = 1024;
 }

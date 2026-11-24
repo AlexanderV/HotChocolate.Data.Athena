@@ -176,6 +176,12 @@ public class PrestoFilterVisitor
 
                 budget.Add(operation);
 
+                if (AthenaDateParts.Find(operation.Field.Id) is { } datePart)
+                {
+                    predicates.Add(DatePart(expression, column.Property.PropertyType, datePart, operation));
+                    continue;
+                }
+
                 if (operation.Field.Id is AthenaFilterOperations.InLast or AthenaFilterOperations.InNext)
                 {
                     if (column.Encoding is not null)
@@ -234,6 +240,39 @@ public class PrestoFilterVisitor
         }
 
         return predicates;
+    }
+
+    // year(x) IN (2024), or date_trunc('month', x) = date_trunc('month', value). A part is no narrowing of a partition.
+    private static string DatePart(string expression, Type type, AthenaDateParts.DatePart part, IFilterOperationInfo operation)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+
+        if (part.Id is AthenaFilterOperations.Hour or AthenaFilterOperations.SameHourAs && type == typeof(DateOnly))
+        {
+            throw new GraphQLException($"A date has no hour: `{operation.Field.Name}` needs a moment.");
+        }
+
+        var value = (operation.Value as IFilterValue)?.Value
+            ?? throw new GraphQLException($"The operator `{operation.Field.Name}` does not accept null.");
+
+        if (part.Highest == 0)
+        {
+            var moment = Format(((IFilterValue)Adapt(operation, type).Value!).Value);
+
+            return $"date_trunc('{part.Sql}', {expression}) = date_trunc('{part.Sql}', {moment})";
+        }
+
+        var numbers = (value as IEnumerable ?? throw new GraphQLException($"The operator `{operation.Field.Name}` expects a list.")).Cast<object?>().ToArray();
+
+        foreach (var number in numbers)
+        {
+            if (number is not int n || n < part.Lowest || n > part.Highest)
+            {
+                throw new GraphQLException($"`{operation.Field.Name}` is a number from {part.Lowest} to {part.Highest}.");
+            }
+        }
+
+        return In($"{part.Sql}({expression})", numbers, operation, negate: false);
     }
 
     // The range up to now, or from now, that the engine computes. The span is made of numbers only.
@@ -366,9 +405,10 @@ public class PrestoFilterVisitor
                 {
                     budget.Add(o);
 
-                    return o.Field.Id is AthenaFilterOperations.InLast or AthenaFilterOperations.InNext
-                        ? RelativeRange(argument, elementType, o, null, null)
-                        : Translate(Operand(argument, o, fixedLength), Adapt(o, elementType), budget);
+                    return AthenaDateParts.Find(o.Field.Id) is { } part ? DatePart(argument, elementType, part, o)
+                        : o.Field.Id is AthenaFilterOperations.InLast or AthenaFilterOperations.InNext
+                            ? RelativeRange(argument, elementType, o, null, null)
+                            : Translate(Operand(argument, o, fixedLength), Adapt(o, elementType), budget);
                 })
                 .ToList()
             : VisitObject(element, AthenaEntityMap.For(elementType), null, budget, argument, depth + 1);

@@ -23,7 +23,7 @@ public static class AthenaRequestExecutorBuilderExtensions
     public static IRequestExecutorBuilder AddAthenaFiltering(
         this IRequestExecutorBuilder builder,
         Action<IFilterConventionDescriptor>? configure = null)
-        => builder.AddAthenaTypes().TryAddTypeInterceptor<AthenaNullSafeOperations>().TryAddTypeInterceptor<AthenaJsonFields>().TryAddTypeInterceptor<AthenaRelativeTimeOperations>().AddFiltering(convention =>
+        => builder.AddAthenaTypes().TryAddTypeInterceptor<AthenaNullSafeOperations>().TryAddTypeInterceptor<AthenaJsonFields>().TryAddTypeInterceptor<AthenaRelativeTimeOperations>().TryAddTypeInterceptor<AthenaDatePartOperations>().AddFiltering(convention =>
         {
             convention.AddDefaults();
 
@@ -50,6 +50,11 @@ public static class AthenaRequestExecutorBuilderExtensions
             convention.Operation(AthenaFilterOperations.HasKey).Name("hasKey");
             convention.Operation(AthenaFilterOperations.InLast).Name(AthenaRelativeTimeOperations.InLast);
             convention.Operation(AthenaFilterOperations.InNext).Name(AthenaRelativeTimeOperations.InNext);
+
+            foreach (var part in AthenaDateParts.Parts.Concat(AthenaDateParts.Periods))
+            {
+                convention.Operation(part.Id).Name(part.Name);
+            }
 
             // Hot Chocolate 16 has one filter type for double and float.
             convention.Configure<FloatOperationFilterInputType>(type =>

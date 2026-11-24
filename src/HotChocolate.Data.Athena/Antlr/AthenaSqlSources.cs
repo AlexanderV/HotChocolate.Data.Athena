@@ -43,6 +43,7 @@ public sealed class AthenaSqlSources
         // Filters.
         "lower", "rtrim", "regexp_like", "is_nan", "is_finite", "nan", "infinity", "contains",
         "cardinality", "any_match", "all_match", "none_match", "map_keys", "map_entries", "json_extract_scalar", "current_timestamp", "localtimestamp",
+        "year", "quarter", "month", "day", "day_of_week", "hour",
 
         // Nested values read as JSON.
         "transform", "transform_values", "map_from_entries", "row", "to_hex",

@@ -59,6 +59,7 @@ public sealed class TrinoFixture : IAsyncLifetime
         await CreateGadgetsAsync();
         await CreateEnvelopesAsync();
         await CreateMomentsAsync();
+        await CreateCalendarsAsync();
         await CreateAccountsAsync();
         await CreateLakeAsync();
 
@@ -196,6 +197,23 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('a-1', DECIMAL '123456789012345678901234567890123456.78', ARRAY[DECIMAL '123456789012345678901234567890123456.78', DECIMAL '0.50'], DECIMAL '12345678901234567890123456789012345678'),
             ('a-2', DECIMAL '-0.05', ARRAY[], DECIMAL '7'),
             ('a-3', NULL, NULL, NULL)
+            """);
+    }
+
+    // FLT-09: fixed dates, the weekday of each is in the comment.
+    private async Task CreateCalendarsAsync()
+    {
+        await Runner.ExecuteAsync(
+            "CREATE TABLE memory.default.calendars (id varchar, day date, seen timestamp(3) with time zone, created timestamp(3), days array(date))");
+
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.calendars VALUES
+            ('c-1', DATE '2024-03-15', TIMESTAMP '2024-03-15 10:30:00.000 UTC', TIMESTAMP '2024-03-15 10:30:00.000', ARRAY[DATE '2024-03-15']),
+            ('c-2', DATE '2024-03-16', TIMESTAMP '2024-03-16 23:45:00.000 UTC', TIMESTAMP '2024-03-16 23:45:00.000', ARRAY[DATE '2024-03-16']),
+            ('c-3', DATE '2024-04-01', TIMESTAMP '2024-04-01 00:00:00.000 UTC', TIMESTAMP '2024-04-01 00:00:00.000', ARRAY[DATE '2024-04-01']),
+            ('c-4', DATE '2023-12-31', TIMESTAMP '2023-12-31 12:00:00.000 UTC', TIMESTAMP '2023-12-31 12:00:00.000', ARRAY[DATE '2023-12-31']),
+            ('c-5', NULL, NULL, NULL, NULL)
             """);
     }
 

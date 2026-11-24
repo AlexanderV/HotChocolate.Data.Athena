@@ -42,7 +42,7 @@
 - [SEC-12](SEC-12-nondeterministic-expressions.md) — Недетерміновані вирази поза кешем
 - [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
 - [COST-07](COST-07-partition-range-width.md) — Ширина діапазону партиції
-- [FLT-09](../checklist.md) — Фільтр за частинами дати
+- [FLT-09](FLT-09-date-part-filters.md) — Фільтр за частинами дати
 
 ---
 
