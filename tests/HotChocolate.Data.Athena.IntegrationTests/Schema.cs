@@ -144,6 +144,11 @@ public class Query
     public IExecutable<LakeEvent> GetLakeEvents(IResolverContext context)
         => context.AthenaQuery<LakeEvent>("iceberg.lake.events");
 
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<DatedOrder> GetDatedOrders(IResolverContext context)
+        => context.AthenaQuery<DatedOrder>(Table);
+
     [UsePaging]
     [UseFiltering]
     [UseSorting]
@@ -346,6 +351,15 @@ public class LakeEvent
     public string Id { get; set; } = string.Empty;
 
     public string? Kind { get; set; }
+}
+
+// The day of an order as a date: a filter on it is written with DATE '...' (API-21).
+public class DatedOrder
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaExpression("CAST(\"created\" AS DATE)")]
+    public DateOnly? Date { get; set; }
 }
 
 // The timestamp without a zone as a DateTime.

@@ -371,6 +371,14 @@ public sealed class AthenaOptions
     public bool UseExecutionParameters { get; set; }
 
     /// <summary>
+    /// With <see cref="UseExecutionParameters"/>, sends dates and times as parameters too:
+    /// <c>DATE '2024-01-15'</c> becomes <c>CAST(? AS DATE)</c> with the value <c>'2024-01-15'</c>; the same for
+    /// <c>TIMESTAMP</c> (with or without a time zone) and <c>TIME</c>. Off by default: Athena has not been
+    /// asked whether it still prunes partitions by such a condition. Without <see cref="UseExecutionParameters"/> it does nothing.
+    /// </summary>
+    public bool ParameterizeTypedLiterals { get; set; }
+
+    /// <summary>
     /// The number of queries that run in Athena at the same time, further queries wait in the gateway.
     /// </summary>
     public int MaxConcurrentQueries { get; set; } = 10;

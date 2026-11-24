@@ -1279,7 +1279,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         try
         {
             statement = _options.UseExecutionParameters
-                ? PrestoSqlAntlrProcessor.ValidateAndParameterize(rawSql, Inspect)
+                ? PrestoSqlAntlrProcessor.ValidateAndParameterize(rawSql, Inspect, _options.ParameterizeTypedLiterals)
                 : PrestoSqlAntlrProcessor.ValidateAndOptimize(rawSql, inspect: Inspect);
         }
         catch (GraphQLException ex) when (!_options.IncludeErrorDetails && ex.Errors is [{ Code: AthenaErrorCodes.InvalidSql } refused])

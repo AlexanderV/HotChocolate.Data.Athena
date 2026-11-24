@@ -52,9 +52,12 @@ public static class PrestoSqlAntlrProcessor
     /// Validates <paramref name="rawSql"/> and moves its literals into execution parameters.
     /// </summary>
     /// <exception cref="GraphQLException">The SQL is not a single valid query.</exception>
-    public static AthenaStatement ValidateAndParameterize(string rawSql, Action<Antlr4.Runtime.Tree.IParseTree>? inspect = null)
+    public static AthenaStatement ValidateAndParameterize(
+        string rawSql,
+        Action<Antlr4.Runtime.Tree.IParseTree>? inspect = null,
+        bool parameterizeTypedLiterals = false)
     {
-        var visitor = new PrestoParameterizingVisitor();
+        var visitor = new PrestoParameterizingVisitor(parameterizeTypedLiterals);
         var sql = ValidateAndOptimize(rawSql, visitor, inspect);
 
         return new AthenaStatement(sql, visitor.Parameters);

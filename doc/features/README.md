@@ -60,6 +60,7 @@
 | [API-17](API-17-result-configuration.md) | Шифрування, власник бакета й ACL результатів | сервер |
 | [API-18](API-18-column-types.md) | Типи колонок результату (`AthenaColumnInfo`) | автоматично |
 | [API-19](API-19-full-statistics.md) | Повна статистика запиту | сервер |
+| [API-21](API-21-typed-literal-parameters.md) | Дати й час як параметри виконання (`ParameterizeTypedLiterals`) | сервер |
 | [API-24](API-24-failure-metrics.md) | Категорія й тип помилки Athena як теги метрики | бібліотека |
 
 ### Вартість і партиції

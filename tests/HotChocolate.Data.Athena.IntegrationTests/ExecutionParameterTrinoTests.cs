@@ -62,6 +62,28 @@ public class ExecutionParameterTrinoTests(TrinoFixture trino)
         Assert.Equal(before, trino.Runner.Parameterized);
     }
 
+    // API-21: DATE and TIMESTAMP literals as CAST(? AS ...).
+    [Theory]
+    [InlineData("""{ datedOrders(where: { date: { eq: "2024-01-16" } }, order: [{ id: ASC }]) { id date } }""", "CAST(? AS DATE)")]
+    [InlineData("""{ datedOrders(where: { date: { gte: "2024-01-16" } }, order: [{ id: ASC }]) { id date } }""", "CAST(? AS DATE)")]
+    [InlineData("""{ orders(where: { created: { gte: "2024-01-16T23:59:59Z" } }, order: [{ id: ASC }]) { id created } }""", "CAST(? AS TIMESTAMP")]
+    [InlineData("""{ orders(where: { created: { lt: "2024-01-16T12:00:00.5Z" } }, order: [{ id: ASC }]) { id created } }""", "CAST(? AS TIMESTAMP")]
+    public async Task Typed_literals_as_parameters_answer_like_inlined_ones(string query, string expectedCast)
+    {
+        var inlined = (await trino.ExecuteAsync(query)).GetRawText();
+        var before = trino.Runner.Parameterized;
+
+        var parameterized = (await trino.ExecuteAsync(query, o =>
+        {
+            o.UseExecutionParameters = true;
+            o.ParameterizeTypedLiterals = true;
+        })).GetRawText();
+
+        Assert.Equal(inlined, parameterized);
+        Assert.True(trino.Runner.Parameterized > before, "No statement of the request carried parameters.");
+        Assert.Contains(expectedCast, trino.Runner.Statements[^1]);
+    }
+
     [Fact]
     public async Task Parameters_in_having_and_function_arguments()
     {

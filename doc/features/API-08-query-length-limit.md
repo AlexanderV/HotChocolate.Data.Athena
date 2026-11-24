@@ -65,6 +65,7 @@ SELECT "id", "customerid", "total" FROM "orders" WHERE "customerid" IN ('c-20001
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 - [SEC-05](SEC-05-filter-complexity-limits.md) — Обмеження складності фільтра
 - [API-03](API-03-execution-parameters.md) — Параметризоване виконання
+- [API-21](API-21-typed-literal-parameters.md) — Дати й час як параметри виконання
 
 ---
 
