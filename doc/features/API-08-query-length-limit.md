@@ -66,6 +66,7 @@ SELECT "id", "customerid", "total" FROM "orders" WHERE "customerid" IN ('c-20001
 - [SEC-05](SEC-05-filter-complexity-limits.md) — Обмеження складності фільтра
 - [API-03](API-03-execution-parameters.md) — Параметризоване виконання
 - [API-21](API-21-typed-literal-parameters.md) — Дати й час як параметри виконання
+- [COST-14](COST-14-capped-total-count.md) — `totalCount` з верхньою межею
 
 ---
 

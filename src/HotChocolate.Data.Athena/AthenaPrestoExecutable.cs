@@ -737,7 +737,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         var itemsTask = includeItems
             ? ExecuteAsync(InPageOrder(_query with { Skip = offset, Take = size + 1 }, paged: true), cancellationToken)
             : Task.FromResult(new List<T>());
-        var countTask = includeTotalCount ? CountAsync(cancellationToken).AsTask() : Task.FromResult(0);
+        var countTask = ReadTotalAsync(includeTotalCount, cancellationToken);
 
         await Task.WhenAll(itemsTask, countTask);
 
@@ -749,7 +749,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             items.RemoveAt(size);
         }
 
-        return new CollectionSegment<T>(items, new CollectionSegmentInfo(hasNextPage, offset > 0), countTask.Result);
+        return AthenaTotalCounts.Mark(
+            new CollectionSegment<T>(items, new CollectionSegmentInfo(hasNextPage, offset > 0), countTask.Result.Count),
+            countTask.Result.Capped);
     }
 
     /// <summary>
@@ -945,7 +947,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         }
 
         var itemsTask = includeItems ? ExecuteAsync(page, cancellationToken) : Task.FromResult(new List<T>());
-        var countTask = includeTotalCount ? CountAsync(cancellationToken).AsTask() : Task.FromResult(0);
+        var countTask = ReadTotalAsync(includeTotalCount, cancellationToken);
 
         await Task.WhenAll(itemsTask, countTask);
 
@@ -971,7 +973,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             edges.FirstOrDefault()?.Cursor,
             edges.LastOrDefault()?.Cursor);
 
-        return new Connection<T>(edges, pageInfo, countTask.Result);
+        return AthenaTotalCounts.Mark(new Connection<T>(edges, pageInfo, countTask.Result.Count), countTask.Result.Capped);
     }
 
     /// <summary>
@@ -1066,7 +1068,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 .Build());
         }
 
-        var countTask = includeTotalCount ? CountAsync(cancellationToken).AsTask() : Task.FromResult(0);
+        var countTask = ReadTotalAsync(includeTotalCount, cancellationToken);
         var rows = new List<IReadOnlyList<string?>>();
         var cursors = new List<AthenaStoredResultCursor>();
         IReadOnlyList<string> columns = [];
@@ -1168,10 +1170,14 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             .Select((item, i) => new Edge<T>(item, cursors[i].Encode(signingKey, binding)))
             .ToArray();
 
-        return new Connection<T>(
-            edges,
-            new ConnectionPageInfo(hasNextPage, hasPreviousPage: after is not null, edges.FirstOrDefault()?.Cursor, edges.LastOrDefault()?.Cursor),
-            await countTask);
+        var total = await countTask;
+
+        return AthenaTotalCounts.Mark(
+            new Connection<T>(
+                edges,
+                new ConnectionPageInfo(hasNextPage, hasPreviousPage: after is not null, edges.FirstOrDefault()?.Cursor, edges.LastOrDefault()?.Cursor),
+                total.Count),
+            total.Capped);
     }
 
     private static AthenaStoredResultCursor Next(AthenaStoredResultCursor position, string token, int rows)
@@ -1220,16 +1226,26 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         return selected;
     }
 
+    /// <summary>
+    /// Counts the rows; with <see cref="AthenaOptions.MaxTotalCount"/> no more than that many.
+    /// </summary>
     public override async ValueTask<int> CountAsync(CancellationToken cancellationToken = default)
-        => await RecordingRefusals(() => ReadCountAsync(cancellationToken));
+        => (await RecordingRefusals(() => ReadCountAsync(cancellationToken))).Count;
 
-    private async Task<int> ReadCountAsync(CancellationToken cancellationToken)
+    // Capped: there are more rows than the limit, and the count is the limit.
+    private async Task<(int Count, bool Capped)> ReadCountAsync(CancellationToken cancellationToken)
     {
         EnsurePartitionFilter();
         EnsureDistinct(_query);
 
-        var result = await RunAsync(_query, count: true, cancellationToken);
+        var cap = _options.MaxTotalCount;
+        var result = await RunAsync(cap is { } n ? _query with { CountCap = n } : _query, count: true, cancellationToken);
         var count = long.Parse(result.Rows[0][0]!, CultureInfo.InvariantCulture);
+
+        if (cap is { } limit && count > limit)
+        {
+            return (limit, true);
+        }
 
         if (count > int.MaxValue)
         {
@@ -1242,8 +1258,12 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 .Build());
         }
 
-        return (int)count;
+        return ((int)count, false);
     }
+
+    // The count of a page: a failure of the statement is an audit entry like any other.
+    private Task<(int Count, bool Capped)> ReadTotalAsync(bool include, CancellationToken cancellationToken)
+        => include ? RecordingRefusals(() => ReadCountAsync(cancellationToken)) : Task.FromResult((0, false));
 
     /// <summary>
     /// Returns the SQL that <see cref="ToListAsync"/> sends to Athena.

@@ -24,6 +24,7 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         }
 
         check.NotNegative(nameof(options.MaxOffset), options.MaxOffset);
+        check.Positive(nameof(options.MaxTotalCount), options.MaxTotalCount);
         check.Positive(nameof(options.StoredResultMaxRows), options.StoredResultMaxRows);
         check.Positive(nameof(options.MaxQueryLength), options.MaxQueryLength);
 
@@ -255,6 +256,7 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             }
 
             NotNegative($"{at}.{nameof(settings.MaxOffset)}", settings.MaxOffset);
+            Positive($"{at}.{nameof(settings.MaxTotalCount)}", settings.MaxTotalCount);
             Positive($"{at}.{nameof(settings.StoredResultMaxRows)}", settings.StoredResultMaxRows);
             Positive($"{at}.{nameof(settings.MaxQueryLength)}", settings.MaxQueryLength);
             Positive($"{at}.{nameof(settings.MaxScannedBytesPerQuery)}", settings.MaxScannedBytesPerQuery);

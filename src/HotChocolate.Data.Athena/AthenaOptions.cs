@@ -396,6 +396,14 @@ public sealed class AthenaOptions
     public AthenaApiRateLimits ApiRateLimits { get; set; } = new();
 
     /// <summary>
+    /// The most rows <c>totalCount</c> counts: the count reads one row more than this and stops, and a result
+    /// above it is reported as this number with <c>totalCountCapped: true</c>, "more than N". <c>null</c>, the default,
+    /// counts every row, which on a big table scans all of it. Can differ per entity and per field
+    /// (<see cref="AthenaSettings.MaxTotalCount"/>).
+    /// </summary>
+    public int? MaxTotalCount { get; set; }
+
+    /// <summary>
     /// The number of queries that run in Athena at the same time, further queries wait in the gateway.
     /// </summary>
     public int MaxConcurrentQueries { get; set; } = 10;

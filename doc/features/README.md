@@ -83,6 +83,7 @@
 | [COST-11](COST-11-stop-query-over-budget.md) | Зупинка запиту, що перевищив бюджет | сервер |
 | [COST-12](COST-12-partition-metadata.md) | Метадані партицій як дані (`IAthenaPartitions`) | сервер; поля оголошує застосунок |
 | [COST-13](COST-13-scan-budget-reservation.md) | Резервування бюджету для паралельних запитів | сервер; клієнт звужує бюджет |
+| [COST-14](COST-14-capped-total-count.md) | `totalCount` з верхньою межею й ознакою «понад N» | сервер; клієнт бачить ознаку |
 | [COST-16](COST-16-result-size-limit.md) | Межа розміру результату в пам'яті | сервер |
 | [COST-22](COST-22-limit-overflow-policy.md) | Що робити з `take` і `skip` понад межу | сервер; клієнт просить відмову |
 | [COST-23](COST-23-default-cost-limits.md) | Типові межі вартості | сервер |

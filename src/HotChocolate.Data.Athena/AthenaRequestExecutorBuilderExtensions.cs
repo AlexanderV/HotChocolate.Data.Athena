@@ -67,7 +67,7 @@ public static class AthenaRequestExecutorBuilderExtensions
     /// only when a field uses the type. <see cref="AddAthenaFiltering"/> calls this already.
     /// </summary>
     public static IRequestExecutorBuilder AddAthenaTypes(this IRequestExecutorBuilder builder)
-        => builder.BindRuntimeType<AthenaDecimal, AthenaDecimalType>();
+        => builder.BindRuntimeType<AthenaDecimal, AthenaDecimalType>().TryAddTypeInterceptor<AthenaTotalCountTypes>();
 
     /// <summary>
     /// Writes every <see cref="long"/> of the schema (<c>bigint</c> of Athena) as the string scalar <c>BigInt</c>

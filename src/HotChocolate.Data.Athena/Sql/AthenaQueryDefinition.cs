@@ -92,6 +92,12 @@ public sealed partial record AthenaQueryDefinition
     public bool IsDistinct { get; init; }
 
     /// <summary>
+    /// The count stops after this many rows: <see cref="ToCountSql"/> reads one row more and no further.
+    /// <c>null</c> counts them all.
+    /// </summary>
+    public int? CountCap { get; init; }
+
+    /// <summary>
     /// The selected field with a resolver of its own that does not declare the columns it reads
     /// (<see cref="AthenaRequiresAttribute"/>): because of it all columns are selected.
     /// </summary>
@@ -454,6 +460,9 @@ public sealed partial record AthenaQueryDefinition
     {
         var sql = new PrestoSqlContext();
 
+        // One row more than the cap tells that there are more.
+        var cap = CountCap is { } limit ? $" LIMIT {(long)limit + 1}" : string.Empty;
+
         if (GroupLimit is not null && !IsAggregate)
         {
             sql.Append("SELECT count(*) FROM (");
@@ -464,13 +473,19 @@ public sealed partial record AthenaQueryDefinition
         {
             sql.Append("SELECT count(*) FROM (");
             AppendSelect(sql);
-            sql.Append(")");
+            sql.Append($"{cap})");
         }
         else if (IsAggregate)
         {
             sql.Append($"SELECT count(*) FROM (SELECT {(GroupBy.Count > 0 ? "1" : "count(*)")}");
             AppendFromWhereGroupBy(sql);
-            sql.Append(")");
+            sql.Append($"{cap})");
+        }
+        else if (CountCap is not null)
+        {
+            sql.Append("SELECT count(*) FROM (SELECT 1");
+            AppendFromWhereGroupBy(sql);
+            sql.Append($"{cap})");
         }
         else
         {
