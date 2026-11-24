@@ -37,6 +37,7 @@ public Task<IReadOnlyList<AthenaAggregateRow>> GetSalesAggregate(IResolverContex
 | `AggregateFields` | властивості, до яких можна застосувати функцію | усі скалярні колонки |
 | `Groupings` | проміжні підсумки: `Rollup`, `Cube`, обидва або `None` | обидва |
 | `MaxGroupKeys` | найбільша кількість ключів, `groupBy` і `timeBuckets` разом | без межі |
+| `MaxCollected` | найбільше значень, які `arrayAgg` повертає для групи, і типовий `limit` ([AGG-08](AGG-08-collecting-aggregates.md)) | 100 |
 | `DefaultGroupBy` | ключі запиту, який не назвав жодного | підсумки без групування |
 | `TimeUnits` | одиниці кошиків `timeBuckets`; `None` прибирає аргумент | усі |
 | `TimeZones` | часові пояси, які приймає `timeBuckets` | будь-який відомий |
@@ -89,7 +90,7 @@ descriptor.Field("report")
 ## Особливості й обмеження
 
 - **Що діє через схему, а що під час виконання.** Функції, колонки, режими `grouping` й одиниці часу звужують типи схеми — запит поза ними відхиляє валідація. `MaxGroupKeys`, `TimeZones`, `DefaultGroupBy` і `DefaultTimeZone` перевіряються й застосовуються під час виконання, до звернення до Athena.
-- **Назви типів.** Enum, що містить усі значення, зберігає загальну назву (`OrderField`, `AthenaAggregateFunction`, `AthenaGroupingMode`, `AthenaTimeUnit`); звужений отримує назву з префіксом поля й призначенням (`SalesKeyField`, `SalesValueField`, `SalesAggregateFunction`, `SalesGroupingMode`, `SalesTimeUnit`). Поле без налаштувань над сутністю з числовими колонками має ту саму схему, що й раніше; у сутності без них enum функцій тепер звужений до придатних (`NoteAggregateFunction` без `SUM`, `AVG`, `APPROX_PERCENTILE`). Загальну назву `AthenaAggregateFunction` має лише набір із восьми функцій (від `COUNT` до `APPROX_PERCENTILE`): у сутності з булевою колонкою до нього додаються `COUNT_IF`, `BOOL_AND`, `BOOL_OR` ([AGG-06](AGG-06-conditional-aggregates.md)), і enum отримує назву `{Сутність}AggregateFunction`. Функції `MIN_BY` і `MAX_BY` ([AGG-07](AGG-07-min-by-max-by.md)) у цей enum не входять: їм потрібні дві колонки, і вони є лише полями типу групи.
+- **Назви типів.** Enum, що містить усі значення, зберігає загальну назву (`OrderField`, `AthenaAggregateFunction`, `AthenaGroupingMode`, `AthenaTimeUnit`); звужений отримує назву з префіксом поля й призначенням (`SalesKeyField`, `SalesValueField`, `SalesAggregateFunction`, `SalesGroupingMode`, `SalesTimeUnit`). Поле без налаштувань над сутністю з числовими колонками має ту саму схему, що й раніше; у сутності без них enum функцій тепер звужений до придатних (`NoteAggregateFunction` без `SUM`, `AVG`, `APPROX_PERCENTILE`). Загальну назву `AthenaAggregateFunction` має лише набір із восьми функцій (від `COUNT` до `APPROX_PERCENTILE`): у сутності з булевою колонкою до нього додаються `COUNT_IF`, `BOOL_AND`, `BOOL_OR` ([AGG-06](AGG-06-conditional-aggregates.md)), і enum отримує назву `{Сутність}AggregateFunction`. Функції `MIN_BY`, `MAX_BY` ([AGG-07](AGG-07-min-by-max-by.md)), `ARRAY_AGG` і `LIST_AGG` ([AGG-08](AGG-08-collecting-aggregates.md)) у цей enum не входять: їм потрібні дві колонки або вони повертають багато значень, і вони є лише полями типу групи.
 - **Два поля над однією сутністю.** Якщо вони дозволяють те саме, вони ділять типи. Якщо різне — одному з них потрібен `Name`, інакше схема не збирається з поясненням, який тип конфліктує.
 - Аргумент, у якому нема з чого вибирати, зникає: `grouping` — коли підсумки заборонені або нема ключів; `timeBuckets` — коли нема одиниць чи колонок дати й часу серед ключів; `groupBy` і поле `keys` — коли `GroupByFields` порожній; `having` — коли не лишилося жодної функції.
 - Функція, для якої серед `AggregateFields` нема придатної колонки (наприклад `Sum` без числових), зникає разом зі своїм полем і значенням enum.
@@ -109,6 +110,7 @@ descriptor.Field("report")
 - [SEC-05](SEC-05-filter-complexity-limits.md) — Межі складності фільтра
 - [AGG-06](AGG-06-conditional-aggregates.md) — Умовні агрегати
 - [AGG-07](AGG-07-min-by-max-by.md) — `min_by` / `max_by`
+- [AGG-08](AGG-08-collecting-aggregates.md) — Збиральні агрегати
 
 ---
 

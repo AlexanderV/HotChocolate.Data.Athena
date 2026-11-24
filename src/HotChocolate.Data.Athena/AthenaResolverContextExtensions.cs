@@ -196,7 +196,9 @@ public static class AthenaResolverContextExtensions
         var options = GetOptions(context, typeof(TSource));
         var query = ApplyWhere(context, sourceMap, source, guard, options) with
         {
-            Columns = items.Select(i => $"{i.Sql} AS {i.Target.Alias}").ToArray(),
+            Columns = items.Select(i => i.Target.Kind == AthenaColumnKind.Json
+                ? $"{AthenaJsonProjection.Build(i.Target.Property.PropertyType, i.Sql, i.Sql, i.Target.IsFixedLength)} AS {i.Target.Alias}"
+                : $"{i.Sql} AS {i.Target.Alias}").ToArray(),
             GroupBy = items.Where(i => i.IsKey).Select(i => i.Sql).ToArray(),
             IsAggregate = true,
             OrderBy = orderBy

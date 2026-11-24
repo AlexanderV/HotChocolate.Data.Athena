@@ -117,6 +117,74 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         => Add(target, AthenaAggregateSchema.BySql(AthenaAggregateFunction.MinBy, _sourceMap.GetColumn(value), _sourceMap.GetColumn(by)));
 
     /// <summary>
+    /// <c>array_agg(value ORDER BY ...)</c>: the values of the group as a list, e.g. the tags of an owner. The property
+    /// is a <c>List&lt;T&gt;</c>. A group can be large: <paramref name="limit"/> keeps the first values only.
+    /// <c>NULL</c> values are in the list unless <paramref name="skipNulls"/> is set.
+    /// </summary>
+    public AthenaAggregateBuilder<TSource, TResult> ArrayAgg<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> value,
+        int? limit = null,
+        bool skipNulls = false)
+        => CollectArray(target, _sourceMap.GetColumn(value), null, descending: false, limit, skipNulls);
+
+    /// <inheritdoc cref="ArrayAgg{TTarget, TValue}"/>
+    /// <param name="target">The list property of the result.</param>
+    /// <param name="value">The column whose values are gathered.</param>
+    /// <param name="orderBy">The column the values are ordered by.</param>
+    /// <param name="descending">Orders from the biggest.</param>
+    /// <param name="limit">The most values kept, all when <c>null</c>.</param>
+    /// <param name="skipNulls">Leaves <c>NULL</c> values out.</param>
+    public AthenaAggregateBuilder<TSource, TResult> ArrayAgg<TTarget, TValue, TOrder>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> value,
+        Expression<Func<TSource, TOrder>> orderBy,
+        bool descending = false,
+        int? limit = null,
+        bool skipNulls = false)
+        => CollectArray(target, _sourceMap.GetColumn(value), _sourceMap.GetColumn(orderBy), descending, limit, skipNulls);
+
+    /// <summary>
+    /// <c>listagg(value, separator) WITHIN GROUP (ORDER BY value)</c>: the values of the group as one text. A value that is
+    /// not text is converted. The values are ordered by themselves; <c>NULL</c> is skipped. A text over the limit of the
+    /// engine (1 MiB) fails the query, unless <paramref name="truncation"/> says what to end the cut text with: it is followed
+    /// by the number of the values left out.
+    /// </summary>
+    public AthenaAggregateBuilder<TSource, TResult> ListAgg<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> value,
+        string separator = ", ",
+        bool descending = false,
+        string? truncation = null)
+        => Add(target, AthenaAggregateSchema.ListSql(_sourceMap.GetColumn(value), null, descending, separator, truncation));
+
+    /// <inheritdoc cref="ListAgg{TTarget, TValue}"/>
+    /// <param name="target">The text property of the result.</param>
+    /// <param name="value">The column whose values are joined.</param>
+    /// <param name="orderBy">The column the values are ordered by.</param>
+    /// <param name="separator">The text between the values.</param>
+    /// <param name="descending">Orders from the biggest.</param>
+    /// <param name="truncation">The end of a cut text; the engine fails the query when <c>null</c>.</param>
+    public AthenaAggregateBuilder<TSource, TResult> ListAgg<TTarget, TValue, TOrder>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> value,
+        Expression<Func<TSource, TOrder>> orderBy,
+        string separator = ", ",
+        bool descending = false,
+        string? truncation = null)
+        => Add(target, AthenaAggregateSchema.ListSql(_sourceMap.GetColumn(value), _sourceMap.GetColumn(orderBy), descending, separator, truncation));
+
+    /// <summary>
+    /// <c>map_agg(key, value)</c>: the group as a dictionary. The property is a <c>Dictionary&lt;K, V&gt;</c>. A row whose key is
+    /// <c>NULL</c> is skipped; when a key occurs in several rows, the engine keeps one of the values.
+    /// </summary>
+    public AthenaAggregateBuilder<TSource, TResult> MapAgg<TTarget, TKey, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TKey>> key,
+        Expression<Func<TSource, TValue>> value)
+        => Add(target, $"map_agg({_sourceMap.GetColumn(key).ValueSql}, {_sourceMap.GetColumn(value).ValueSql})");
+
+    /// <summary>
     /// Restricts the aggregate declared last to the rows that satisfy <paramref name="condition"/>:
     /// <c>FILTER (WHERE ...)</c>. The other aggregates of the group still see all of its rows.
     /// </summary>
@@ -137,9 +205,12 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
                 $"`{last.Target.Property.Name}` has a filter already: join the conditions with `&&` in one `Filter`.");
         }
 
+        var core = $"{last.Core ?? last.Sql} FILTER (WHERE {AthenaPredicateTranslator.ToSql(condition, _sourceMap)})";
+
         Items[^1] = last with
         {
-            Sql = $"{last.Sql} FILTER (WHERE {AthenaPredicateTranslator.ToSql(condition, _sourceMap)})",
+            Core = core,
+            Sql = last.Wrap is null ? core : last.Wrap.Replace("{0}", core),
             IsFiltered = true
         };
 
@@ -338,6 +409,38 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         return this;
     }
 
+    private AthenaAggregateBuilder<TSource, TResult> CollectArray(
+        LambdaExpression target,
+        AthenaColumn value,
+        AthenaColumn? orderBy,
+        bool descending,
+        int? limit,
+        bool skipNulls)
+    {
+        if (limit is < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit), "The limit has to be positive.");
+        }
+
+        var order = orderBy is null ? string.Empty : $" ORDER BY {orderBy.Sql} {(descending ? "DESC" : "ASC")}";
+        var core = $"array_agg({value.ValueSql}{order})";
+        var wrap = limit is null ? "{0}" : $"slice({{0}}, 1, {limit})";
+
+        if (skipNulls)
+        {
+            core += $" FILTER (WHERE {value.Sql} IS NOT NULL)";
+        }
+
+        Items.Add(new AthenaAggregateItem(_resultMap.GetColumn(target), wrap.Replace("{0}", core), IsKey: false)
+        {
+            Core = core,
+            Wrap = wrap,
+            IsFiltered = skipNulls
+        });
+
+        return this;
+    }
+
     private AthenaAggregateBuilder<TSource, TResult> Window(
         LambdaExpression target,
         string function,
@@ -368,4 +471,10 @@ internal sealed record AthenaAggregateItem(AthenaColumn Target, string Sql, bool
 {
     /// <summary>The aggregate has a <c>FILTER (WHERE ...)</c> clause.</summary>
     public bool IsFiltered { get; init; }
+
+    /// <summary>The aggregate call itself when <see cref="Sql"/> wraps it, e.g. in <c>slice</c>.</summary>
+    public string? Core { get; init; }
+
+    /// <summary>How <see cref="Sql"/> wraps <see cref="Core"/>; <c>{0}</c> stands for the call.</summary>
+    public string? Wrap { get; init; }
 }

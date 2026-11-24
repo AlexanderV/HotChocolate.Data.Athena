@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Text;
 using HotChocolate.Data.Athena.Metadata;
 using HotChocolate.Data.Athena.Sql;
@@ -18,7 +19,9 @@ public enum AthenaAggregateFunction
     BoolAnd,
     BoolOr,
     MinBy,
-    MaxBy
+    MaxBy,
+    ArrayAgg,
+    ListAgg
 }
 
 public enum AthenaSortDirection
@@ -96,7 +99,10 @@ public sealed class AthenaAggregateRow
 
         try
         {
-            value = AthenaRowMapper.ConvertValue(raw, type);
+            // The values a group gathers come as JSON.
+            value = typeof(IEnumerable).IsAssignableFrom(type) && type != typeof(string) && type != typeof(byte[])
+                ? AthenaRowMapper.ConvertJson(raw, type, _nonFinite)!
+                : AthenaRowMapper.ConvertValue(raw, type);
         }
         catch (Exception ex) when (AthenaRowMapper.IsConversionError(ex))
         {
@@ -200,8 +206,64 @@ internal static class AthenaAggregateSchema
 
     public static string KeyAlias(AthenaColumn column) => $"k_{column.Name}";
 
-    /// <summary>The function takes a second column, so it cannot be named by <c>field</c> alone in <c>having</c> and <c>order</c>.</summary>
+    /// <summary>The function takes a second column that picks the row: the field of a group has an argument <c>by</c>.</summary>
     public static bool NeedsBy(AthenaAggregateFunction function) => function is AthenaAggregateFunction.MinBy or AthenaAggregateFunction.MaxBy;
+
+    /// <summary>The function gathers the values of a group, with an order of their own.</summary>
+    public static bool Collects(AthenaAggregateFunction function) => function is AthenaAggregateFunction.ArrayAgg or AthenaAggregateFunction.ListAgg;
+
+    /// <summary>
+    /// The function has no single number to compare with or to sort by: it cannot be named by <c>field</c>
+    /// alone in <c>having</c> and <c>order</c>.
+    /// </summary>
+    public static bool IsFieldOnly(AthenaAggregateFunction function) => NeedsBy(function) || Collects(function);
+
+    /// <summary>The longest separator of <c>listAgg</c>.</summary>
+    public const int MaxSeparator = 16;
+
+    /// <summary>What <c>listagg</c> puts at the cut when the text is longer than the engine allows, with the number of values left out.</summary>
+    public const string Truncation = "...";
+
+    private static string Direction(bool descending) => descending ? "desc" : "asc";
+
+    /// <summary><c>arrayagg_note_day_desc_5</c>: the value column, the order and the number of values.</summary>
+    public static string ArrayAlias(AthenaColumn column, AthenaColumn? by, bool descending, int limit)
+        => $"arrayagg_{column.Name}_{(by is null ? "none" : $"{by.Name}_{Direction(descending)}")}_{limit}";
+
+    /// <summary><c>listagg_note_day_asc_2c20</c>: the value column, the order and the separator in hex.</summary>
+    public static string ListAlias(AthenaColumn column, AthenaColumn? by, bool descending, string separator)
+        => $"listagg_{column.Name}_{(by is null ? "none" : $"{by.Name}_{Direction(descending)}")}_{Convert.ToHexString(Encoding.UTF8.GetBytes(separator))}";
+
+    /// <summary>The element type of the list <c>arrayAgg</c> returns for <paramref name="column"/>.</summary>
+    public static Type ArrayType(AthenaColumn column) => typeof(List<>).MakeGenericType(Unwrap(column));
+
+    /// <summary>
+    /// <c>array_agg</c> of the values that are not <c>NULL</c>, in the order of <paramref name="by"/>, at most <paramref name="limit"/>
+    /// of them, read as JSON.
+    /// </summary>
+    public static string ArraySql(AthenaColumn column, AthenaColumn? by, bool descending, int limit)
+    {
+        var order = by is null ? string.Empty : $" ORDER BY {by.Sql} {(descending ? "DESC" : "ASC")}";
+        var array = $"slice(array_agg({column.ValueSql}{order}) FILTER (WHERE {column.Sql} IS NOT NULL), 1, {limit})";
+
+        return AthenaJsonProjection.Build(ArrayType(column), array, array, column.IsFixedLength);
+    }
+
+    /// <summary>
+    /// <c>listagg</c> of the values that are not <c>NULL</c>, in the order of <paramref name="by"/> (the values themselves
+    /// without it); the text the engine cannot hold ends with <see cref="Truncation"/> and the number of values left out.
+    /// </summary>
+    public static string ListSql(AthenaColumn column, AthenaColumn? by, bool descending, string separator)
+        => ListSql(column, by, descending, separator, Truncation);
+
+    public static string ListSql(AthenaColumn column, AthenaColumn? by, bool descending, string separator, string? truncation)
+    {
+        var text = Unwrap(column) == typeof(string) ? column.ValueSql : $"CAST({column.ValueSql} AS varchar)";
+        var overflow = truncation is null ? string.Empty : $" ON OVERFLOW TRUNCATE {PrestoSqlFormatter.FormatValue(truncation)} WITH COUNT";
+        var order = by is null ? text : by.Sql;
+
+        return $"listagg({text}, {PrestoSqlFormatter.FormatValue(separator)}{overflow}) WITHIN GROUP (ORDER BY {order} {(descending ? "DESC" : "ASC")})";
+    }
 
     /// <summary><c>maxby_status_updated</c>: the value column and the column that picks the row.</summary>
     public static string ByAlias(AthenaAggregateFunction function, AthenaColumn column, AthenaColumn by)
@@ -311,6 +373,10 @@ internal static class AthenaAggregateSchema
                 return KeyType(column);
             case AthenaAggregateFunction.BoolAnd or AthenaAggregateFunction.BoolOr:
                 return typeof(bool?);
+            case AthenaAggregateFunction.ArrayAgg:
+                return ArrayType(column);
+            case AthenaAggregateFunction.ListAgg:
+                return typeof(string);
             default:
                 return typeof(long?);
         }
@@ -327,6 +393,6 @@ internal static class AthenaAggregateSchema
     private static bool IsNumeric(AthenaColumn column)
         => s_integers.Contains(Unwrap(column)) || s_fractions.Contains(Unwrap(column));
 
-    private static Type Unwrap(AthenaColumn column)
+    internal static Type Unwrap(AthenaColumn column)
         => Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
 }

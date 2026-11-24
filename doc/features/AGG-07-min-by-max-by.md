@@ -59,6 +59,7 @@ FROM "ledger" GROUP BY "account" LIMIT 100
 - [AGG-02](AGG-02-client-shaped-aggregations.md) — Агрегації, якими керує GraphQL-запит
 - [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
 - [AGG-06](AGG-06-conditional-aggregates.md) — Умовні агрегати
+- [AGG-08](AGG-08-collecting-aggregates.md) — Збиральні агрегати
 
 ---
 

@@ -50,7 +50,7 @@ public sealed class AthenaSqlSources
 
         // Aggregations.
         "count", "sum", "avg", "min", "max", "approx_distinct", "approx_percentile", "grouping", "date_trunc",
-        "count_if", "bool_and", "bool_or", "min_by", "max_by",
+        "count_if", "bool_and", "bool_or", "min_by", "max_by", "array_agg", "listagg", "map_agg",
 
         // The rows of each parent of a relation.
         "row_number", "rank", "dense_rank", "percent_rank", "cume_dist", "ntile", "lag", "lead",

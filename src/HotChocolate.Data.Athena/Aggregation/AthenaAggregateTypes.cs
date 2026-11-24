@@ -89,6 +89,13 @@ public sealed class UseAthenaAggregationAttribute<T> : ObjectFieldDescriptorAttr
         set => _settings.DefaultTimeZone = value;
     }
 
+    /// <inheritdoc cref="AthenaAggregationSettings.MaxCollected"/>
+    public int MaxCollected
+    {
+        get => _settings.MaxCollected;
+        set => _settings.MaxCollected = value;
+    }
+
     protected override void OnConfigure(
         IDescriptorContext context,
         IObjectFieldDescriptor descriptor,
@@ -287,6 +294,10 @@ internal sealed class AthenaAggregationTypes
                             AthenaAggregateSchema.ByAlias(function, column, byName[context.ArgumentValue<string>("by")]),
                             type));
                 }
+                else if (AthenaAggregateSchema.Collects(function))
+                {
+                    AddCollectedField(model, use, field, function, column, type);
+                }
                 else if (function == AthenaAggregateFunction.ApproxPercentile)
                 {
                     field.Resolve(context =>
@@ -302,6 +313,46 @@ internal sealed class AthenaAggregationTypes
                 }
             }
         }));
+
+    // The values of a group: a list or a text, in the order the client names, `limit` of them or all of the text.
+    private void AddCollectedField(
+        AthenaAggregationModel model,
+        AthenaTypeUse use,
+        IObjectFieldDescriptor field,
+        AthenaAggregateFunction function,
+        AthenaColumn column,
+        Type type)
+    {
+        var byName = model.ValueColumns.ToDictionary(c => c.Property.Name);
+        var isArray = function == AthenaAggregateFunction.ArrayAgg;
+
+        field
+            .Description(isArray
+                ? $"The values of the group that are not null, at most `limit` (up to {model.MaxCollected}) of them."
+                : "The values of the group that are not null, joined into one text. A text longer than the engine holds is cut and ends with the number of values left out.")
+            .Argument("orderBy", a => a.Extend().Configuration.Type = use.Nullable(ValueEnum(model)))
+            .Argument("direction", a => a.Type<NonNullType<EnumType<AthenaSortDirection>>>().DefaultValue(AthenaSortDirection.Asc));
+
+        if (isArray)
+        {
+            field.Argument("limit", a => a.Type<NonNullType<IntType>>().DefaultValue(model.MaxCollected));
+        }
+        else
+        {
+            field.Argument("separator", a => a.Type<NonNullType<StringType>>().DefaultValue(", "));
+        }
+
+        field.Resolve(context =>
+        {
+            var by = context.ArgumentValue<string?>("orderBy") is { } name ? byName[name] : null;
+            var descending = context.ArgumentValue<AthenaSortDirection>("direction") == AthenaSortDirection.Desc;
+            var alias = isArray
+                ? AthenaAggregateSchema.ArrayAlias(column, by, descending, context.ArgumentValue<int>("limit"))
+                : AthenaAggregateSchema.ListAlias(column, by, descending, context.ArgumentValue<string>("separator"));
+
+            return context.Parent<AthenaAggregateRow>().GetValue(alias, type);
+        });
+    }
 
     /// <summary>The columns the client may group by, e.g. <c>OrderField</c> or <c>SalesKeyField</c>.</summary>
     public AthenaTypeRef KeyEnum(AthenaAggregationModel model) => ColumnEnum(model, model.KeyColumns, "Key");

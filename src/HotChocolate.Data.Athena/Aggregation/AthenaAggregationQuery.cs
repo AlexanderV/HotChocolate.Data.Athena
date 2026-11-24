@@ -161,9 +161,13 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
 
                     if (AthenaAggregateSchema.NeedsBy(function))
                     {
-                        var by = GetBy(context, field.Selection, byEnum);
+                        var by = GetBy(context, field.Selection, byEnum) ?? throw new GraphQLException($"`{field.Field.Name}` needs `by`: the field that picks the row.");
                         guard.Demand(by, AthenaColumnUsage.Aggregate);
                         items.Add($"{AthenaAggregateSchema.BySql(function, column, by)} AS {Quote(AthenaAggregateSchema.ByAlias(function, column, by))}");
+                    }
+                    else if (AthenaAggregateSchema.Collects(function))
+                    {
+                        items.Add(GetCollected(context, field.Selection, function, column, byEnum, model, guard));
                     }
                     else
                     {
@@ -272,25 +276,65 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         }
     }
 
-    /// <summary>The argument <c>by</c> of a field of <c>minBy</c> or <c>maxBy</c>: the column that picks the row.</summary>
-    private static AthenaColumn GetBy(IResolverContext context, Selection selection, Dictionary<string, AthenaColumn> byEnum)
+    /// <summary>The argument of a selected field, a literal or the value of a variable; <c>null</c> when the field has none.</summary>
+    private static IValueNode? GetArgument(IResolverContext context, Selection selection, string name)
     {
         foreach (var node in selection.SyntaxNodes)
         {
-            if (node.Node.Arguments.FirstOrDefault(a => a.Name.Value == "by") is { } argument)
+            if (node.Node.Arguments.FirstOrDefault(a => a.Name.Value == name) is { } argument)
             {
-                var value = argument.Value is VariableNode variable
+                return argument.Value is VariableNode variable
                     ? context.Variables.GetValue<IValueNode>(variable.Name.Value)
                     : argument.Value;
-
-                if (value is EnumValueNode name && byEnum.TryGetValue(name.Value, out var column))
-                {
-                    return column;
-                }
             }
         }
 
-        throw new GraphQLException($"`{selection.Field.Name}` needs `by`: the field that picks the row.");
+        return null;
+    }
+
+    /// <summary>The argument <c>by</c> of a field of <c>minBy</c> or <c>maxBy</c>: the column that picks the row.</summary>
+    private static AthenaColumn? GetBy(IResolverContext context, Selection selection, Dictionary<string, AthenaColumn> byEnum)
+        => GetArgument(context, selection, "by") is EnumValueNode name && byEnum.TryGetValue(name.Value, out var column) ? column : null;
+
+    /// <summary>The select item of a field of <c>arrayAgg</c> or <c>listAgg</c>.</summary>
+    private static string GetCollected(
+        IResolverContext context,
+        Selection selection,
+        AthenaAggregateFunction function,
+        AthenaColumn column,
+        Dictionary<string, AthenaColumn> byEnum,
+        AthenaAggregationModel model,
+        AthenaColumnGuard guard)
+    {
+        var by = GetArgument(context, selection, "orderBy") is EnumValueNode name && byEnum.TryGetValue(name.Value, out var ordered) ? ordered : null;
+
+        if (by is not null)
+        {
+            guard.Demand(by, AthenaColumnUsage.Aggregate);
+        }
+
+        var descending = GetArgument(context, selection, "direction") is EnumValueNode { Value: "DESC" };
+
+        if (function == AthenaAggregateFunction.ArrayAgg)
+        {
+            var limit = GetArgument(context, selection, "limit") is IntValueNode number ? number.ToInt32() : model.MaxCollected;
+
+            if (limit < 1 || limit > model.MaxCollected)
+            {
+                throw new GraphQLException($"`limit` of `{selection.Field.Name}` has to be within [1, {model.MaxCollected}].");
+            }
+
+            return $"{AthenaAggregateSchema.ArraySql(column, by, descending, limit)} AS {Quote(AthenaAggregateSchema.ArrayAlias(column, by, descending, limit))}";
+        }
+
+        var separator = GetArgument(context, selection, "separator") is StringValueNode text ? text.Value : ", ";
+
+        if (separator.Length > AthenaAggregateSchema.MaxSeparator)
+        {
+            throw new GraphQLException($"`separator` of `{selection.Field.Name}` is longer than {AthenaAggregateSchema.MaxSeparator} characters.");
+        }
+
+        return $"{AthenaAggregateSchema.ListSql(column, by, descending, separator)} AS {Quote(AthenaAggregateSchema.ListAlias(column, by, descending, separator))}";
     }
 
     /// <summary>The argument of an <c>approxPercentile</c> selection: a literal or a variable.</summary>

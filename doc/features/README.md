@@ -151,6 +151,7 @@
 | [AGG-05](AGG-05-window-functions.md) | Віконні функції над групами агрегації | сервер |
 | [AGG-06](AGG-06-conditional-aggregates.md) | Умовні агрегати: `count_if`, `FILTER`, `bool_and` / `bool_or` | клієнт |
 | [AGG-07](AGG-07-min-by-max-by.md) | `min_by` / `max_by`: значення з рядка з найбільшим ключем | клієнт |
+| [AGG-08](AGG-08-collecting-aggregates.md) | Збиральні агрегати: `array_agg`, `listagg`, `map_agg` | клієнт |
 | [AGG-21](AGG-21-aggregation-settings.md) | Що сервер дозволяє в агрегації з GraphQL | сервер |
 
 ### SQL: джерела, зв'язки, формати таблиць

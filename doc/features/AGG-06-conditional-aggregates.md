@@ -70,6 +70,7 @@ FROM "ledger" GROUP BY "account" HAVING count_if("ok") >= 2 LIMIT 100
 - [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
 - [AGG-05](AGG-05-window-functions.md) — Віконні функції над групами агрегації
 - [AGG-07](AGG-07-min-by-max-by.md) — `min_by` / `max_by`
+- [AGG-08](AGG-08-collecting-aggregates.md) — Збиральні агрегати
 
 ---
 

@@ -20,7 +20,9 @@ public enum AthenaAggregateFunctions
     BoolOr = 1024,
     MinBy = 2048,
     MaxBy = 4096,
-    All = 8191
+    ArrayAgg = 8192,
+    ListAgg = 16384,
+    All = 32767
 }
 
 /// <summary>The subtotals a client may ask for, see <see cref="AthenaAggregationSettings.Groupings"/>.</summary>
@@ -89,6 +91,9 @@ public sealed class AthenaAggregationSettings
 
     /// <summary>The time zone of a bucket the client gave none for.</summary>
     public string? DefaultTimeZone { get; set; }
+
+    /// <summary>The most values <c>arrayAgg</c> returns for a group: its default and the biggest <c>limit</c> a client may ask for.</summary>
+    public int MaxCollected { get; set; } = 100;
 }
 
 /// <summary>
@@ -152,6 +157,10 @@ internal sealed class AthenaAggregationModel
         TimeZones = settings.TimeZones;
         DefaultTimeZone = settings.DefaultTimeZone;
 
+        MaxCollected = settings.MaxCollected > 0
+            ? settings.MaxCollected
+            : throw new ArgumentException($"`{nameof(settings.MaxCollected)}` has to be positive.");
+
         if (DefaultTimeZone is not null && TimeZones is not null && !TimeZones.Contains(DefaultTimeZone))
         {
             throw new ArgumentException(
@@ -188,13 +197,15 @@ internal sealed class AthenaAggregationModel
 
     public string? DefaultTimeZone { get; }
 
+    public int MaxCollected { get; }
+
     /// <summary>The functions that have a field of their own with the columns they apply to.</summary>
     public IEnumerable<AthenaAggregateFunction> ColumnFunctions
         => Functions.Where(f => f != AthenaAggregateFunction.Count && Columns(f).Any());
 
     /// <summary>The functions <c>having</c> and <c>order</c> can name: a function of two columns cannot be named by one <c>field</c>.</summary>
     public AthenaAggregateFunction[] ConditionFunctions
-        => Functions.Where(f => f == AthenaAggregateFunction.Count || (!AthenaAggregateSchema.NeedsBy(f) && Columns(f).Any())).ToArray();
+        => Functions.Where(f => f == AthenaAggregateFunction.Count || (!AthenaAggregateSchema.IsFieldOnly(f) && Columns(f).Any())).ToArray();
 
     /// <summary>Functions exist that <c>having</c> and <c>order</c> can name.</summary>
     public bool HasFunctions => ConditionFunctions.Length > 0;
@@ -214,7 +225,8 @@ internal sealed class AthenaAggregationModel
             Names(ValueColumns),
             string.Join(",", Functions),
             string.Join(",", TimeUnits),
-            string.Join(",", Groupings));
+            string.Join(",", Groupings),
+            MaxCollected);
 
     public static AthenaAggregationModel Create(Type entityType, AthenaAggregationSettings settings)
         => new(entityType, settings);

@@ -81,6 +81,7 @@ GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LI
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 - [AGG-06](AGG-06-conditional-aggregates.md) — Умовні агрегати
 - [AGG-07](AGG-07-min-by-max-by.md) — `min_by` / `max_by`
+- [AGG-08](AGG-08-collecting-aggregates.md) — Збиральні агрегати
 
 ---
 

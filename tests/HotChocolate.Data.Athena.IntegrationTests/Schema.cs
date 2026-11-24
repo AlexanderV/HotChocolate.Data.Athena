@@ -260,6 +260,16 @@ public class Query
             .MinBy(r => r.Smallest, l => l.Id, l => l.Amount)
             .MaxBy(r => r.BiggestDay, l => l.Day, l => l.Amount));
 
+    // AGG-08
+    public IExecutable<LedgerCollected> GetLedgerCollected(IResolverContext context)
+        => context.AthenaAggregate<Ledger, LedgerCollected>("memory.default.ledger", g => g
+            .Key(r => r.Account, l => l.Account)
+            .ArrayAgg(r => r.TopIds, l => l.Id, l => l.Amount, descending: true, limit: 2)
+            .ArrayAgg(r => r.Days, l => l.Day, l => l.Amount)
+            .ListAgg(r => r.Notes, l => l.Note, l => l.Amount, " | ")
+            .MapAgg(r => r.Amounts, l => l.Id, l => l.Amount)
+            .ArrayAgg(r => r.Notes2, l => l.Note, l => l.Amount, skipNulls: true));
+
     [UseAthenaAggregation<Ledger>]
     public Task<IReadOnlyList<AthenaAggregateRow>> GetLedgerAggregate(IResolverContext context, CancellationToken ct)
         => context.AthenaAggregation<Ledger>("memory.default.ledger").ExecuteAsync(ct);
@@ -297,6 +307,21 @@ public class LedgerExtremes
     public string? Smallest { get; set; }
 
     public DateOnly? BiggestDay { get; set; }
+}
+
+public class LedgerCollected
+{
+    public string? Account { get; set; }
+
+    public List<string>? TopIds { get; set; }
+
+    public List<DateOnly>? Days { get; set; }
+
+    public string? Notes { get; set; }
+
+    public Dictionary<string, decimal>? Amounts { get; set; }
+
+    public List<string>? Notes2 { get; set; }
 }
 
 public class Ledger

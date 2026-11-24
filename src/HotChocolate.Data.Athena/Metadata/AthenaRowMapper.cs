@@ -192,6 +192,10 @@ public static class AthenaRowMapper
             _ => ConvertValue(rawValue, column.Property.PropertyType)
         };
 
+    /// <summary>Reads <paramref name="rawValue"/>, a JSON array or object that a statement selected, as <paramref name="type"/>.</summary>
+    internal static object? ConvertJson(string rawValue, Type type, AthenaNonFiniteHandling nonFinite)
+        => JsonSerializer.Deserialize(rawValue, type, s_jsonOptions[(int)nonFinite]);
+
     internal static bool IsNonFinite(object? value)
         => value is double d && !double.IsFinite(d) || value is float f && !float.IsFinite(f);
 
