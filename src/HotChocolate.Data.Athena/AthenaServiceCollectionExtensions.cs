@@ -75,6 +75,17 @@ public static class AthenaServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Declares the tables a query may read in place of one another: one for each tenant, or the data sets a client may
+    /// choose from. <c>IAthenaTables.Select</c> picks from the set; the name of a table is never made of what a client
+    /// sent. With a schema builder use <c>AddAthenaTableSet</c> there: it adds the enum a client chooses from.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="name">The name of the set; it makes the name of the enum type (<c>orders</c> gives <c>OrdersDataset</c>).</param>
+    /// <param name="configure">Declares the tables.</param>
+    public static IServiceCollection AddAthenaTableSet(this IServiceCollection services, string name, Action<AthenaTableSetBuilder> configure)
+        => AthenaTableSetRegistration.Add(services, name, configure);
+
+    /// <summary>
     /// Sets the limits, the workgroup, the timeouts, the cache and the rest that depend on who asks: a tenant with a larger
     /// plan, a user with a stricter budget. The layer comes last, after the global settings, the entity, the field and
     /// the operation, and only the code of the resolver (<c>.WithSettings(...)</c>) comes after it. The client cannot

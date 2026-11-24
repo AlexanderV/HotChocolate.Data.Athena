@@ -58,7 +58,7 @@ SELECT "id" FROM "s3tablescatalog/my-bucket"."my.ns"."daily.sales" LIMIT 100
 
 - [API-14](API-14-workgroup-per-query.md) — Workgroup, каталог і база на рівні запиту
 - [SRC-02](SRC-02-declarative-relations.md) — Декларативні зв'язки
-- TEN-05 — відкритий пункт [чекліста](../checklist.md): вибір набору даних за логічним іменем
+- [TEN-05](TEN-05-table-sets.md) — Безпечний вибір таблиці: набір даних за логічним іменем
 
 ---
 

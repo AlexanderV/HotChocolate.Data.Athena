@@ -132,7 +132,7 @@
 | № | Перевірка | Відповідь | Приклади |
 | --- | --- | --- | --- |
 | 1 | Змінює, **хто що бачить**? | клієнтові ніколи | фільтри рядків, авторизація колонок, маскування |
-| 2 | Це **текст SQL** або **ім'я в інфраструктурі**? | лише через логічне ім'я, яке оголосив сервер | вираз колонки → параметр виразу (SRC-14); workgroup → клас пріоритету (PERF-14); база чи таблиця → набір даних з білого списку (TEN-05) |
+| 2 | Це **текст SQL** або **ім'я в інфраструктурі**? | лише через логічне ім'я, яке оголосив сервер | вираз колонки → параметр виразу (SRC-14); workgroup → клас пріоритету (PERF-14); база чи таблиця → набір даних з білого списку ([TEN-05](features/TEN-05-table-sets.md)) |
 | 3 | Може **збільшити вартість або навантаження**? | клієнт лише звужує; розширити може тільки явною згодою там, де сервер дозволив | ліміти, бюджет, таймаут, `maxAge`; повне сканування — `fullScan: true` (GQL-26) |
 | 4 | Не впливає на відповідь узагалі? | не виноситься в GraphQL | параметри виконання, повтори, опитування, підпис курсорів, значення в журналах |
 
@@ -280,6 +280,7 @@
 | [TEN-01](features/TEN-01-client-per-principal.md) клієнт на суб'єкта | `AddAthenaPrincipal` — суб'єкт запиту; `AddAthenaClientFactory` — його клієнт; `MaxPrincipalClients`, `PrincipalClientLifetime`, `ResultReuseForPrincipals` — глобально | черга на суб'єкта (TEN-06) |
 | [TEN-03](features/TEN-03-output-location-per-principal.md) місце результатів | нічого: клієнт не бачить, куди йдуть результати | `PrincipalOutputLocation` із `{principal}` — глобально і в шарах; `OutputLocation` у шарах | ключ KMS на орендаря; життєвий цикл префіксів (бакет, IaC) |
 | [TEN-04](features/TEN-04-user-settings.md) шар користувача | нічого: клієнт лише звужує директивою | `AddAthenaUserSettings`: функція від суб'єкта й злитих значень повертає `AthenaSettings` і бюджет запиту; останній шар перед кодом резолвера | квоти й паралелізм (TEN-02, TEN-06); значення, яких немає в `AthenaSettings` |
+| [TEN-05](features/TEN-05-table-sets.md) набір таблиць | `[AthenaDataset("набір")]` додає аргумент `dataset` — enum лише з ключів, які оголосив сервер; без нього таблицю дає суб'єкт | `AddAthenaTableSet`: ключ → таблиця, правило `allow`, `Default`, `ForPrincipal`; `IAthenaTables.Select` для сервісів | звірка таблиць наборів під час старту; аудит відмови; права на колонки за таблицею (зараз за сутністю) |
 | [TEN-06](features/TEN-06-fair-concurrency.md) справедливий паралелізм | нічого: черговість вирішує сервер; класи пріоритету — PERF-14 | суб'єкт — `AddAthenaPrincipal`; `MaxConcurrentQueriesPerPrincipal`, `PrincipalConcurrency` — глобально; суб'єкти завжди беруть вільні місця по черзі | узгодження між екземплярами шлюзу |
 | [TEN-02](features/TEN-02-scan-quota.md) квота сканування | `DailyScanQuota`, `MonthlyScanQuota` — глобально; `AddAthenaScanQuota` — на суб'єкта; `IAthenaQuotaStore`, `AllowQueriesWithoutQuotaStore`; клієнт бачить стан квоти в `extensions.athena.quota`, коли статистику ввімкнено | квота за кількістю запитів і часом рушія; інший часовий пояс і ковзне вікно; атомарний лічильник для Redis |
 
@@ -381,7 +382,7 @@
 | [BUG-01](features/BUG-01-null-in-lists.md), [BUG-03](features/BUG-03-timestamp-literals.md), [BUG-16](features/BUG-16-header-row.md), [BUG-18](features/BUG-18-timestamp-precision.md), [BUG-19](features/BUG-19-time-zones.md), [BUG-20](features/BUG-20-nested-dates-times-binaries.md) | керувати нічим: бібліотека робить це завжди |
 | [BUG-02](features/BUG-02-large-decimals.md) довгі `decimal` | сервер: тип властивості `AthenaDecimal`. Клієнтові керувати нічим — формат значення є частиною схеми |
 | [BUG-04](features/BUG-04-null-in-non-null-fields.md) `NULL` у non-null, [BUG-05](features/BUG-05-invalid-values.md) значення, що не читаються, [BUG-15](features/BUG-15-dates-beyond-dotnet-range.md) дати поза діапазоном | сервер: `NullHandling`, `InvalidValueHandling` — глобально і на колонку (`[AthenaColumn]`); на сутність, поле й користувача — API-20. Клієнт не керує: це відповідність даних схемі |
-| [BUG-06](features/BUG-06-table-names.md) імена таблиць | сервер: `AthenaTable` у резолвері, `Database` / `Catalog` у `[AthenaRelation]`. Клієнт таблицю не обирає; вибір набору даних за логічним іменем — TEN-05 |
+| [BUG-06](features/BUG-06-table-names.md) імена таблиць | сервер: `AthenaTable` у резолвері, `Database` / `Catalog` у `[AthenaRelation]`. Клієнт таблицю не обирає; вибір набору даних за логічним іменем — [TEN-05](features/TEN-05-table-sets.md) |
 | [BUG-31](features/BUG-31-fallback-column-authorization.md) колонка для вибірки без полів | сервер: `IAthenaColumnAuthorizer` вирішує, яку колонку можна прочитати; без жодної дозволеної запит відхиляється. Клієнтові керувати нічим |
 | [BUG-32](features/BUG-32-rollup-by-expression.md) `ROLLUP` / `CUBE` за виразом, [BUG-33](features/BUG-33-percentile-of-decimal.md) перцентиль `decimal`, [BUG-34](features/BUG-34-computed-sort-key-behind-select-item.md) сортування за обчислюваною колонкою | керувати нічим: бібліотека пише SQL, який рушій приймає й рахує без втрати цифр |
 | [BUG-30](features/BUG-30-cursor-paging-over-nan.md) сторінки за колонкою з `NaN` | сервер: порядок сторінок визначає `NonFiniteNumberHandling` колонки (глобально або `[AthenaColumn]`). Клієнтові керувати нічим: він сортує як завжди |
@@ -431,7 +432,7 @@
 | Рівні серверного керування | SRC-29, FLT-23, DX-09 |
 | API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
-| Безпека, орендарі | SEC-16, TEN-05 |
+| Безпека, орендарі | SEC-16 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
@@ -446,7 +447,7 @@
 | Фільтри рядків, авторизація колонок | 1 | нічого |
 | SQL-вирази обчислюваних колонок, довільний SQL | 2 | параметри виразу, які оголосив сервер (SRC-14) |
 | Workgroup | 2 | клас пріоритету (PERF-14) |
-| Каталог, база, таблиця, `OutputLocation` | 2 | логічний набір даних з переліку сервера (TEN-05) |
+| Каталог, база, таблиця, `OutputLocation` | 2 | логічний набір даних з переліку сервера ([TEN-05](features/TEN-05-table-sets.md)) |
 | Які аргументи має поле і в яких межах | — | нічого: це схема, її задає сервер |
 | Параметри виконання, підпис курсорів, повтори, опитування, паралелізм | 4 | нічого: на відповідь не впливають |
 | Значення в журналах і трасах | 4 | нічого |

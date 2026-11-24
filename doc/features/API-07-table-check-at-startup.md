@@ -80,6 +80,7 @@ The table `zoo_db.events` has no column `user_name` that `Event.UserName` is map
 - [BUG-02](BUG-02-large-decimals.md) — Великі `decimal`
 - [BUG-08](BUG-08-enum-storage.md) — Зберігання enum
 - [HC-02](HC-02-schema-without-code.md) — `AddAthenaEntity<T>` реєструє пару «сутність — таблиця» для цієї перевірки сам
+- [TEN-05](TEN-05-table-sets.md) — Безпечний вибір таблиці: набір таблиць із білим списком
 
 ---
 

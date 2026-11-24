@@ -70,6 +70,32 @@ public static class AthenaRequestExecutorBuilderExtensions
         => builder.BindRuntimeType<AthenaDecimal, AthenaDecimalType>().TryAddTypeInterceptor<AthenaTotalCountTypes>();
 
     /// <summary>
+    /// Declares a table set and adds the enum of its keys to the schema, <c>OrdersDataset</c> for the set <c>orders</c>,
+    /// for the argument <c>dataset</c> of <see cref="AthenaDatasetAttribute"/>: a client chooses a table from this list and
+    /// nothing else. Only the keys are in the schema, never the names of the tables.
+    /// </summary>
+    /// <param name="builder">The schema builder.</param>
+    /// <param name="name">The name of the set.</param>
+    /// <param name="configure">Declares the tables.</param>
+    public static IRequestExecutorBuilder AddAthenaTableSet(
+        this IRequestExecutorBuilder builder,
+        string name,
+        Action<AthenaTableSetBuilder> configure)
+    {
+        AthenaTableSetRegistration.Add(builder.Services, name, configure, out var set);
+
+        return builder.AddType(new EnumType(descriptor =>
+        {
+            descriptor.Name(set.TypeName).Description($"The data sets of `{set.Name}` a client may choose from.");
+
+            foreach (var key in set.Keys)
+            {
+                descriptor.Value(key).Name(key);
+            }
+        }));
+    }
+
+    /// <summary>
     /// Writes every <see cref="long"/> of the schema (<c>bigint</c> of Athena) as the string scalar <c>BigInt</c>
     /// (<see cref="AthenaBigIntType"/>) instead of the number <c>Long</c>: JavaScript reads a number above 2^53
     /// with other digits. Fields, arguments and filters change alike. For a single field use
