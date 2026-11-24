@@ -120,6 +120,12 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.ResultReader"/>
     public AthenaResultReader? ResultReader { get; set; }
 
+    /// <summary>
+    /// The operators of the filter that this layer switches off (<c>false</c>) or on again (<c>true</c>), by their names in the
+    /// schema, see <see cref="AthenaOptions.FilterOperators"/>. The names of the layers before stay as they are.
+    /// </summary>
+    public IDictionary<string, bool> FilterOperators { get; } = new Dictionary<string, bool>(StringComparer.Ordinal);
+
     /// <summary>See <see cref="AthenaFilterLimits.MaxPredicates"/>. <see cref="Unlimited"/> lifts it.</summary>
     public int? MaxFilterPredicates { get; set; }
 
@@ -221,6 +227,11 @@ public sealed class AthenaSettings
         foreach (var (column, bytes) in PartitionScanEstimates)
         {
             options.PartitionScanEstimates[column] = bytes;
+        }
+
+        foreach (var (name, on) in FilterOperators)
+        {
+            options.FilterOperators[name] = on;
         }
 
         options.NullHandling = NullHandling ?? options.NullHandling;
@@ -660,6 +671,19 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.AuditDetail ?? default;
         set => Settings.AuditDetail = value;
+    }
+
+    /// <summary>The operators of the filter that are switched off, by their names in the schema: <c>["matches", "icontains"]</c>.</summary>
+    public string[] DisabledFilterOperators
+    {
+        get => [.. Settings.FilterOperators.Where(pair => !pair.Value).Select(pair => pair.Key)];
+        set
+        {
+            foreach (var name in value)
+            {
+                Settings.FilterOperators[name] = false;
+            }
+        }
     }
 
     /// <inheritdoc cref="AthenaSettings.MaxFilterPredicates"/>

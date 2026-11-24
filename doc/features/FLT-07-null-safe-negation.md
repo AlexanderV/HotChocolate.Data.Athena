@@ -48,7 +48,7 @@ o.Entities[nameof(Order)] = new AthenaSettings { NegationMatchesNull = true };
 - Список `ninOrNull` рахується в межу довжини списку фільтра ([SEC-05](SEC-05-filter-complexity-limits.md)).
 - **Агрегації:** `where` поля агрегації поводиться так само.
 - Фільтр перекладається в SQL під час створення запиту, тому `NegationMatchesNull` задається атрибутом, шаром сутності чи поля або глобально; `.WithSettings(...)` у коді резолвера його вже не змінює.
-- Оператори додає `TypeInterceptor` до кожного типу фільтра, де є `neq` / `nin`; власний `PrestoFilterVisitor` ([FLT-06](FLT-06-custom-filter-operators.md)) отримує нові оператори з ідентифікаторами `AthenaFilterOperations.NotEqualsOrNull` і `NotInOrNull`. Звичайні `neq` / `nin` з `NegationMatchesNull` бібліотека загортає сама, тож перевизначений `VisitOperation` для них отримує операцію як є. Вимкнути оператори окремо поки не можна — FLT-23.
+- Оператори додає `TypeInterceptor` до кожного типу фільтра, де є `neq` / `nin`; власний `PrestoFilterVisitor` ([FLT-06](FLT-06-custom-filter-operators.md)) отримує нові оператори з ідентифікаторами `AthenaFilterOperations.NotEqualsOrNull` і `NotInOrNull`. Звичайні `neq` / `nin` з `NegationMatchesNull` бібліотека загортає сама, тож перевизначений `VisitOperation` для них отримує операцію як є. Вимкнути оператори окремо можна: [FLT-23](FLT-23-disable-filter-operators.md).
 - Перевірено на Trino 435: рядки без значення повертаються саме в описаних випадках.
 
 ## Пов'язані пункти

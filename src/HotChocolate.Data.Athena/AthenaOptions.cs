@@ -116,6 +116,8 @@ public sealed class AthenaOptions
     {
         var clone = (AthenaOptions)MemberwiseClone();
 
+        clone.FilterOperators = new Dictionary<string, bool>(FilterOperators, StringComparer.Ordinal);
+
         clone.FilterLimits = new AthenaFilterLimits
         {
             MaxPredicates = FilterLimits.MaxPredicates,
@@ -210,6 +212,14 @@ public sealed class AthenaOptions
     /// and the <c>order</c> of the client only sorts the rows it leaves in a tie.
     /// </summary>
     public string? ForcedOrder { get; set; }
+
+    /// <summary>
+    /// Switches the operators of the filter on and off by their names in the schema (<c>matches</c>, <c>icontains</c>, <c>some</c>,
+    /// <c>or</c>…): <c>false</c> refuses a filter that uses the operator with <c>ATHENA_FILTER_OPERATOR_DISABLED</c>. What is not
+    /// named is on. The layers (entity, field, operation, user) may switch an operator off or on again. An operator that no
+    /// client may use is better left out of the schema: <c>AddAthenaFiltering(disabledOperators: …)</c>.
+    /// </summary>
+    public IDictionary<string, bool> FilterOperators { get; private set; } = new Dictionary<string, bool>(StringComparer.Ordinal);
 
     /// <summary>
     /// The size of the <c>where</c> argument a client may send: conditions, nesting, lists and patterns.

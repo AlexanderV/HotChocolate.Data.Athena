@@ -195,7 +195,8 @@ internal static class AthenaArrays
         AthenaColumnGuard guard,
         AthenaFilterLimits? limits,
         bool negationMatchesNull,
-        PrestoFilterVisitor visitor)
+        PrestoFilterVisitor visitor,
+        IDictionary<string, bool> operators)
     {
         var items = new Dictionary<AthenaColumn, string>();
         var seen = new Dictionary<AthenaColumn, string>();
@@ -209,7 +210,7 @@ internal static class AthenaArrays
                 continue;
             }
 
-            var expression = Cut(context, selected, column, visitor, limits, negationMatchesNull);
+            var expression = Cut(context, selected, column, visitor, limits, negationMatchesNull, operators);
 
             // Two answers of one array in one row would need two columns of the same name.
             if (seen.TryGetValue(column, out var other) && other != (expression ?? string.Empty))
@@ -247,7 +248,8 @@ internal static class AthenaArrays
         AthenaColumn column,
         PrestoFilterVisitor visitor,
         AthenaFilterLimits? limits,
-        bool negationMatchesNull)
+        bool negationMatchesNull,
+        IDictionary<string, bool> operators)
     {
         var arguments = selected.Selection.Arguments;
         var skip = Number(context, arguments, "skip");
@@ -262,7 +264,7 @@ internal static class AthenaArrays
 
             if (operations.Length > 0)
             {
-                expression = $"filter({expression}, x -> {visitor.ElementPredicate("x", element, operations, limits, negationMatchesNull)})";
+                expression = $"filter({expression}, x -> {visitor.ElementPredicate("x", element, operations, limits, negationMatchesNull, operators.Count == 0 ? null : (IReadOnlyDictionary<string, bool>)operators)})";
             }
         }
 

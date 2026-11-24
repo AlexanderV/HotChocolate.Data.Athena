@@ -117,6 +117,8 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             check.Fail($"{nameof(options.EncryptCursors)} needs {nameof(options.CursorSigningKey)}: the encryption key is derived from it.");
         }
 
+        check.Operators(string.Empty, options.FilterOperators);
+
         check.Filters(
             nameof(options.FilterLimits),
             options.FilterLimits.MaxPredicates,
@@ -307,8 +309,17 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             }
         }
 
+        public void Operators(string at, IDictionary<string, bool> operators)
+        {
+            foreach (var name in operators.Keys.Where(string.IsNullOrWhiteSpace))
+            {
+                Fail($"{(at.Length == 0 ? string.Empty : at + ".")}{nameof(AthenaOptions.FilterOperators)} has a name that is empty: name the operator as the schema does (\"matches\").");
+            }
+        }
+
         public void Layer(string at, AthenaSettings settings)
         {
+            Operators(at, settings.FilterOperators);
             Locations(at, settings.OutputLocation, settings.PrincipalOutputLocation);
             Positive($"{at}.{nameof(settings.DefaultLimit)}", settings.DefaultLimit);
             Positive($"{at}.{nameof(settings.MaxLimit)}", settings.MaxLimit);

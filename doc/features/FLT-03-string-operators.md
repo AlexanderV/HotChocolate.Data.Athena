@@ -27,6 +27,7 @@ builder.Services.AddGraphQLServer().AddQueryType<Query>().AddAthenaFiltering().A
 ## Особливості й обмеження
 
 Оператори працюють і всередині масивів (`tags: { some: { matches: "^v" } }`).
+- [FLT-23](FLT-23-disable-filter-operators.md) — Вимкнення окремих операторів фільтра
 
 ---
 

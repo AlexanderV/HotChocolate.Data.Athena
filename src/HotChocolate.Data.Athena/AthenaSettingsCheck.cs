@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using HotChocolate.Data.Filters;
 using HotChocolate.Execution;
 using HotChocolate.Execution.Options;
 using HotChocolate.Types;
@@ -51,8 +52,39 @@ public sealed class AthenaSettingsChecker(IOptions<AthenaOptions> options)
 
         CheckPageSizes(fields, findings);
         CheckFieldKeys(fields, findings);
+        CheckFilterOperators(schema, findings);
 
         return findings.Distinct(StringComparer.Ordinal).ToArray();
+    }
+
+    // A name with a typo switches nothing: it is in no filter type of the schema.
+    private void CheckFilterOperators(ISchemaDefinition schema, List<string> findings)
+    {
+        var names = schema.Types
+            .OfType<InputObjectType>()
+            .Where(type => type is IFilterInputType)
+            .SelectMany(type => type.Fields.Select(field => field.Name))
+            .ToHashSet(StringComparer.Ordinal);
+
+        if (names.Count == 0)
+        {
+            return;
+        }
+
+        var layers = new List<(string Where, IEnumerable<string> Names)> { ("`AthenaOptions.FilterOperators`", _options.FilterOperators.Keys) };
+        layers.AddRange(_options.Entities.Select(l => ($"`AthenaOptions.Entities[{l.Key}].FilterOperators`", (IEnumerable<string>)l.Value.FilterOperators.Keys)));
+        layers.AddRange(_options.Fields.Select(l => ($"`AthenaOptions.Fields[{l.Key}].FilterOperators`", (IEnumerable<string>)l.Value.FilterOperators.Keys)));
+        layers.AddRange(_options.Operations.Select(l => ($"`AthenaOptions.Operations[{l.Key}].Query.FilterOperators`", (IEnumerable<string>)l.Value.Query.FilterOperators.Keys)));
+
+        foreach (var (where, operators) in layers)
+        {
+            foreach (var name in operators.Where(name => !names.Contains(name)))
+            {
+                findings.Add(
+                    $"{where} names `{name}`, which is no operator of any filter type of the schema: nothing is switched. "
+                    + "The name is the one the schema has (`matches`, `icontains`, `some`); an operator that AddAthenaFiltering(disabledOperators) removed is not in the schema.");
+            }
+        }
     }
 
     // A key with a typo changes nothing, without a word.

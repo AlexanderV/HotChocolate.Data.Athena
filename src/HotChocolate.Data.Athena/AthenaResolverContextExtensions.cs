@@ -85,7 +85,8 @@ public static class AthenaResolverContextExtensions
                 guard,
                 AthenaFilterLimits.For(context, options),
                 options.NegationMatchesNull,
-                context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default);
+                context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default,
+                options.FilterOperators);
 
         var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options) with
         {
@@ -394,7 +395,8 @@ public static class AthenaResolverContextExtensions
             ColumnUsed = column => guard.Demand(column, AthenaColumnUsage.Filter),
             ColumnMapper = guard.Mask,
             Limits = AthenaFilterLimits.For(context, options),
-            NegationMatchesNull = options.NegationMatchesNull
+            NegationMatchesNull = options.NegationMatchesNull,
+            FilterOperators = options.FilterOperators.Count == 0 ? null : (IReadOnlyDictionary<string, bool>)options.FilterOperators
         };
         var visitor = context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default;
         visitor.Visit(filter, map, sql);

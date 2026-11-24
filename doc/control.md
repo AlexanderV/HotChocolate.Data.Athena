@@ -42,7 +42,6 @@
 | GQL-26 | аргумент `fullScan: true` — явна згода клієнта там, де сервер дозволив | 1 |
 | OBS-12 | статистика у відповіді на вимогу клієнта і за рішенням сервера для кожного запиту | 1, 2 |
 | SRC-29 | налаштування зв'язку: ліміт пакета, серверний предикат, типове сортування | 2 |
-| FLT-23 | вимкнення окремих операторів фільтра глобально, на тип і на поле | 2 |
 | COST-22 (зроблено) | політика перевищення `take` і `skip`: зменшити чи відмовляти; суворий режим клієнта `@athena(strict: true)` | 1, 2 |
 | DX-09 | вимикачі для поведінки, яка зараз незмінна | 2 |
 | [BUG-22](features/BUG-22-time-travel-with-sampling.md) | `asOf`, `asOfVersion` і `sample` разом: діяв лише останній, без помилки | дефект, виправлено |
@@ -290,14 +289,15 @@
 | --- | --- | --- | --- |
 | [FLT-01](features/FLT-01-scalar-filters.md) скалярні фільтри | `where` | `[UseFiltering]` на поле, тип фільтра обмежує поля | межі складності (SEC-05) |
 | [FLT-02](features/FLT-02-array-and-nested-filters.md) масиви і вкладені структури | `where`: `some`, `none`, `all`, `any`, вкладені поля | те саме | SEC-05 |
-| [FLT-03](features/FLT-03-string-operators.md) оператори рядків | `matches`, `ieq`, `icontains`… | з'являються всі разом з `AddAthenaFiltering()` | окремий оператор (наприклад, дорогий `matches`) не вимкнути (FLT-23) |
-| [FLT-04](features/FLT-04-map-filters.md) фільтри за `map` | `where`: `some`, `all`, `none`, `any` над записами `key` / `value`, `hasKey` | з'являються з `AddAthenaFiltering()`; `BindAthenaMap<T>()` для інших типів значень | вимкнення оператора (FLT-23); мапи з нерядковими ключами (TYPE-17) |
-| [FLT-05](features/FLT-05-json-field-filters.md) фільтри за JSON у тексті | `where`: поле, яке оголосив сервер, з операторами свого типу | `[AthenaJsonField(ім'я, шлях, Type)]` на властивості; шлях клієнт не надсилає | вимкнення оператора (FLT-23); елементи масиву всередині JSON |
-| [FLT-08](features/FLT-08-relative-time-bounds.md) відносні межі часу | `inLast`, `inNext` з проміжком у роках, місяцях, днях, годинах, хвилинах, секундах | з'являються з `AddAthenaFiltering()`; межа проміжку — 1 000 000 на частину; діапазон партиції перевіряє `MaxRange` | вимкнення оператора (FLT-23); партиції в іншій формі (COST-08) |
-| [FLT-09](features/FLT-09-date-part-filters.md) частини дати | `year`, `quarter`, `month`, `dayOfMonth`, `dayOfWeek`, `hour` — списки чисел; `sameYearAs`… — той самий період | з'являються з `AddAthenaFiltering()` | вимкнення оператора (FLT-23); пояс сесії рушія не можна вказати |
+| [FLT-03](features/FLT-03-string-operators.md) оператори рядків | `matches`, `ieq`, `icontains`… | з'являються всі разом з `AddAthenaFiltering()` | |
+| [FLT-04](features/FLT-04-map-filters.md) фільтри за `map` | `where`: `some`, `all`, `none`, `any` над записами `key` / `value`, `hasKey` | з'являються з `AddAthenaFiltering()`; `BindAthenaMap<T>()` для інших типів значень | мапи з нерядковими ключами (TYPE-17) |
+| [FLT-05](features/FLT-05-json-field-filters.md) фільтри за JSON у тексті | `where`: поле, яке оголосив сервер, з операторами свого типу | `[AthenaJsonField(ім'я, шлях, Type)]` на властивості; шлях клієнт не надсилає | елементи масиву всередині JSON |
+| [FLT-08](features/FLT-08-relative-time-bounds.md) відносні межі часу | `inLast`, `inNext` з проміжком у роках, місяцях, днях, годинах, хвилинах, секундах | з'являються з `AddAthenaFiltering()`; межа проміжку — 1 000 000 на частину; діапазон партиції перевіряє `MaxRange` | партиції в іншій формі (COST-08) |
+| [FLT-09](features/FLT-09-date-part-filters.md) частини дати | `year`, `quarter`, `month`, `dayOfMonth`, `dayOfWeek`, `hour` — списки чисел; `sameYearAs`… — той самий період | з'являються з `AddAthenaFiltering()` | пояс сесії рушія не можна вказати |
 | [FLT-10](features/FLT-10-array-arguments.md) зріз масиву у відповіді | аргументи поля-масиву `where`, `skip`, `take` | `[UseAthenaArrayArguments]` на властивості; межі списків — `FilterLimits` | умови на поля елемента-структури; відповідь без зрізу не вимкнути на користувача |
+| [FLT-23](features/FLT-23-disable-filter-operators.md) вимкнення операторів | нічого: клієнт бачить лише те, що лишилось у схемі | `AddAthenaFiltering(disabledOperators)` — зі схеми; `FilterOperators` — глобально, на сутність, поле, операцію, користувача | клієнтові не можна заборонити оператор у схемі лише на частині полів: типи фільтра спільні |
 | [FLT-06](features/FLT-06-custom-filter-operators.md) власні оператори | оператор, який додав сервер | конвенція і власний `PrestoFilterVisitor` | |
-| [FLT-07](features/FLT-07-null-safe-negation.md) заперечення з `NULL` | `neqOrNull`, `ninOrNull` — рядки без значення теж | `NegationMatchesNull` — так поводяться й `neq` / `nin`: глобально, на сутність і поле (атрибут, конфігурація) | вимкнути оператори окремо (FLT-23) |
+| [FLT-07](features/FLT-07-null-safe-negation.md) заперечення з `NULL` | `neqOrNull`, `ninOrNull` — рядки без значення теж | `NegationMatchesNull` — так поводяться й `neq` / `nin`: глобально, на сутність і поле (атрибут, конфігурація) | |
 
 ### SQL: агрегації й аналітика
 
@@ -410,7 +410,7 @@
 | Пункти | З GraphQL | На сервері |
 | --- | --- | --- |
 | GQL-15, FLT-20, MIX-01, MIX-08, SRC-13 | значення й поля в `order`: порядок `NULL`, без урахування регістру, вкладені поля, колонка пов'язаної таблиці | тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) |
-| FLT-11, FLT-13 – FLT-19, FLT-22, SRC-08 | нові оператори у `where` | конвенція фільтра; вимкнення — FLT-23; складність — SEC-05 |
+| FLT-11, FLT-13 – FLT-19, FLT-22, SRC-08 | нові оператори у `where` | конвенція фільтра; вимкнення — [FLT-23](features/FLT-23-disable-filter-operators.md); складність — SEC-05 |
 | SRC-24, SRC-14, SRC-27 | аргументи на полі сутності: фільтр і зріз масиву, ключ `map`, шлях JSON, параметр виразу, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
 | AGG-06 – AGG-08, AGG-11 – AGG-16, AGG-19, AGG-20, MIX-02, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
@@ -434,7 +434,7 @@
 
 | Область | Пункти |
 | --- | --- |
-| Рівні серверного керування | SRC-29, FLT-23, DX-09 |
+| Рівні серверного керування | SRC-29, DX-09 |
 | API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16 |

@@ -41,6 +41,7 @@ builder.Services.AddGraphQLServer().AddAthenaFiltering(c =>
 ## Пов'язані пункти
 
 - [FLT-03](FLT-03-string-operators.md) — Розширені оператори рядків
+- [FLT-23](FLT-23-disable-filter-operators.md) — Вимкнення окремих операторів фільтра
 
 ---
 

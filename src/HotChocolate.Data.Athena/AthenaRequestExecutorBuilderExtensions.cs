@@ -22,8 +22,10 @@ public static class AthenaRequestExecutorBuilderExtensions
     /// </summary>
     public static IRequestExecutorBuilder AddAthenaFiltering(
         this IRequestExecutorBuilder builder,
-        Action<IFilterConventionDescriptor>? configure = null)
-        => builder.AddAthenaTypes().TryAddTypeInterceptor<AthenaNullSafeOperations>().TryAddTypeInterceptor<AthenaJsonFields>().TryAddTypeInterceptor<AthenaRelativeTimeOperations>().TryAddTypeInterceptor<AthenaDatePartOperations>().AddFiltering(convention =>
+        Action<IFilterConventionDescriptor>? configure = null,
+        IEnumerable<string>? disabledOperators = null)
+        => builder.AddAthenaTypes()
+            .TryAddTypeInterceptor(new AthenaOperatorRemoval(disabledOperators)).TryAddTypeInterceptor<AthenaNullSafeOperations>().TryAddTypeInterceptor<AthenaJsonFields>().TryAddTypeInterceptor<AthenaRelativeTimeOperations>().TryAddTypeInterceptor<AthenaDatePartOperations>().AddFiltering(convention =>
         {
             convention.AddDefaults();
 

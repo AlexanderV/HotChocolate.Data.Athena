@@ -21,7 +21,7 @@ public class PrestoFilterVisitor
     };
 
     // What one filter has used up of its limits, and how its negations treat NULL.
-    private sealed class Budget(AthenaFilterLimits limits, bool negationMatchesNull = false)
+    private sealed class Budget(AthenaFilterLimits limits, bool negationMatchesNull = false, IReadOnlyDictionary<string, bool>? operators = null)
     {
         private int _predicates;
         private int _depth;
@@ -41,8 +41,22 @@ public class PrestoFilterVisitor
 
         public void Leave() => _depth--;
 
+        // The server switched the operator off.
+        public void Check(IFilterOperationInfo operation)
+        {
+            if (operators is not null && operators.TryGetValue(operation.Field.Name, out var on) && !on)
+            {
+                throw new GraphQLException(ErrorBuilder.New()
+                    .SetMessage($"The operator `{operation.Field.Name}` is not available here.")
+                    .SetCode(AthenaErrorCodes.FilterOperatorDisabled)
+                    .Build());
+            }
+        }
+
         public void Add(IFilterOperationInfo operation)
         {
+            Check(operation);
+
             if (++_predicates > limits.MaxPredicates)
             {
                 throw AthenaFilterLimits.TooComplex($"The filter has more than {limits.MaxPredicates} conditions.");
@@ -89,7 +103,7 @@ public class PrestoFilterVisitor
             filter,
             map,
             new Restrictions(context.RestrictedColumns, context.EqualityColumns, context.RangeBounds, context.EqualityValueCounts),
-            new Budget(context.Limits ?? s_unlimited, context.NegationMatchesNull),
+            new Budget(context.Limits ?? s_unlimited, context.NegationMatchesNull, context.FilterOperators),
             columnUsed: column =>
             {
                 context.ColumnUsed?.Invoke(column);
@@ -224,6 +238,8 @@ public class PrestoFilterVisitor
 
         foreach (var operation in filter.GetOperations())
         {
+            budget.Check(operation);
+
             var combinator = operation.Field.Id switch
             {
                 DefaultFilterOperations.And => " AND ",
@@ -350,9 +366,10 @@ public class PrestoFilterVisitor
         Type elementType,
         IReadOnlyList<IFilterOperationInfo> operations,
         AthenaFilterLimits? limits,
-        bool negationMatchesNull)
+        bool negationMatchesNull,
+        IReadOnlyDictionary<string, bool>? operators)
     {
-        var budget = new Budget(limits ?? s_unlimited, negationMatchesNull);
+        var budget = new Budget(limits ?? s_unlimited, negationMatchesNull, operators);
 
         return string.Join(
             " AND ",
@@ -404,6 +421,8 @@ public class PrestoFilterVisitor
                 ? $"cardinality({expression}) = 0"
                 : $"cardinality({expression}) > 0";
         }
+
+        budget.Check(operation);
 
         var function = operation.Field.Id switch
         {
