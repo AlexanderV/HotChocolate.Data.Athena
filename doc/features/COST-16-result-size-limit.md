@@ -49,6 +49,7 @@ o.Entities[nameof(Report)] = new AthenaSettings { MaxResultBytes = long.MaxValue
 - [COST-23](COST-23-default-cost-limits.md) — Типові межі вартості
 - [API-20](API-20-settings-layers.md) — Шари серверних налаштувань
 - [OBS-02](OBS-02-audit.md) — Аудит
+- [API-13](API-13-result-from-s3.md) — Читання результату з S3 (межа діє й на файл)
 
 ---
 

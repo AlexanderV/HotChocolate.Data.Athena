@@ -2,10 +2,14 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Amazon.Athena;
 using Amazon.Athena.Model;
+using Amazon.Runtime;
+using Amazon.S3;
+using GetObjectRequest = Amazon.S3.Model.GetObjectRequest;
 using HotChocolate.Data.Athena.Antlr;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using System.Text;
 
 namespace HotChocolate.Data.Athena;
 
@@ -20,17 +24,34 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
     private readonly AthenaQueryScheduler _scheduler;
     private readonly AthenaStatusPoller? _poller;
     private readonly ConcurrentDictionary<string, IAmazonAthena> _running = new();
+    private readonly Lazy<ClientPool<IAmazonS3>?> _files;
+    private readonly bool _hasFileClientFactory;
 
+    /// <param name="athenaClient">The client of the gateway.</param>
+    /// <param name="options">The options.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="clientFactory">The Athena clients of the principals.</param>
+    /// <param name="s3Client">
+    /// Gives the S3 client the results are read with (<see cref="AthenaResultReader.S3"/>); called when the first
+    /// result is read from S3, so a host that does not read from S3 needs no S3 configuration.
+    /// </param>
+    /// <param name="s3ClientFactory">The S3 clients of the principals.</param>
     public AthenaQueryRunner(
         IAmazonAthena athenaClient,
         IOptions<AthenaOptions> options,
         ILogger<AthenaQueryRunner>? logger = null,
-        IAthenaClientFactory? clientFactory = null)
+        IAthenaClientFactory? clientFactory = null,
+        Func<IAmazonS3>? s3Client = null,
+        IAthenaS3ClientFactory? s3ClientFactory = null)
     {
         _options = options.Value;
         _clients = new AthenaClientPool(athenaClient, clientFactory, _options);
         _logger = logger ?? NullLogger<AthenaQueryRunner>.Instance;
         _scheduler = new AthenaQueryScheduler(_options);
+        _hasFileClientFactory = s3ClientFactory is not null;
+        _files = new Lazy<ClientPool<IAmazonS3>?>(
+            () => s3Client is null ? null : new ClientPool<IAmazonS3>(s3Client(), s3ClientFactory is null ? null : s3ClientFactory.CreateClient, _options),
+            LazyThreadSafetyMode.ExecutionAndPublication);
 
         if (_options.BatchStatusPolling)
         {
@@ -345,6 +366,11 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
     {
         await Task.WhenAll(_running.Select(q => StopAsync(q.Value, q.Key)));
         _clients.Dispose();
+
+        if (_files.IsValueCreated)
+        {
+            _files.Value?.Dispose();
+        }
     }
 
     // The client of the principal the statement runs for, or the client of the gateway.
@@ -452,7 +478,7 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
 
         // The rows of a stored result are read later, page by page.
         return readRows
-            ? await ReadResultsAsync(client, statistics, execution.StatementType, statement.MaxResultBytes ?? _options.MaxResultBytes, cancellationToken)
+            ? await ReadResultsAsync(client, statistics, execution.StatementType, statement, cancellationToken)
             : new AthenaResultSet([], [], statistics);
     }
 
@@ -625,9 +651,17 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         IAmazonAthena client,
         AthenaQueryStatistics statistics,
         StatementType? statementType,
-        long? maxBytes,
+        AthenaStatement statement,
         CancellationToken cancellationToken)
     {
+        var maxBytes = statement.MaxResultBytes ?? _options.MaxResultBytes;
+
+        if ((statement.ResultReader ?? _options.ResultReader) == AthenaResultReader.S3
+            && await TryReadFileAsync(statistics, statementType, statement.Principal, maxBytes, cancellationToken) is { } fromFile)
+        {
+            return fromFile;
+        }
+
         var request = new GetQueryResultsRequest { QueryExecutionId = statistics.QueryExecutionId };
         var columns = new List<string>();
         var rows = new List<IReadOnlyList<string?>>();
@@ -673,6 +707,95 @@ public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultR
         while (!string.IsNullOrEmpty(request.NextToken));
 
         return new AthenaResultSet(columns, rows, statistics);
+    }
+
+    // The CSV file Athena wrote for a query. null: the result is not read like this and the caller reads the pages.
+    private async Task<AthenaResultSet?> TryReadFileAsync(
+        AthenaQueryStatistics statistics,
+        StatementType? statementType,
+        string? principal,
+        long? maxBytes,
+        CancellationToken cancellationToken)
+    {
+        // The output of a statement that is not a query is not a CSV file; a file encrypted by the client
+        // cannot be read without the key.
+        if (statementType != StatementType.DML
+            || _options.ResultEncryption == AthenaResultEncryption.CseKms
+            || !TryParseLocation(statistics.OutputLocation, out var bucket, out var key)
+            || !key.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)
+            || _files.Value is not { } files)
+        {
+            return null;
+        }
+
+        // Without an S3 client of its own, the principal's result is read with the rights of its Athena client.
+        if (principal is not null && _clients.HasFactory && !_hasFileClientFactory)
+        {
+            _logger.LogDebug("The result of Athena query {QueryExecutionId} is read through the API: the principal has no S3 client", statistics.QueryExecutionId);
+
+            return null;
+        }
+
+        try
+        {
+            using var lease = files.Rent(principal);
+            using var response = await lease.Client.GetObjectAsync(
+                new GetObjectRequest { BucketName = bucket, Key = key, ExpectedBucketOwner = _options.ResultExpectedBucketOwner },
+                cancellationToken);
+            using var text = new StreamReader(response.ResponseStream, new UTF8Encoding(false));
+            var csv = new AthenaCsvReader(text);
+            var columns = await csv.ReadRecordAsync(cancellationToken)
+                ?? throw new FormatException("The file is empty.");
+            var names = columns.Select(c => c ?? string.Empty).ToArray();
+            var rows = new List<IReadOnlyList<string?>>();
+            var bytes = 0L;
+
+            while (await csv.ReadRecordAsync(cancellationToken) is { } row)
+            {
+                rows.Add(row);
+                bytes += AthenaResultSize.Of(row);
+
+                // The rest of the file is not read: it would only take more memory.
+                if (bytes > maxBytes)
+                {
+                    throw ResultTooLarge(statistics, maxBytes.Value);
+                }
+            }
+
+            return new AthenaResultSet(names, rows, statistics);
+        }
+        catch (Exception ex) when (ex is AmazonServiceException or AmazonClientException or IOException or FormatException)
+        {
+            // The query ran and is paid for: its rows are still there to be read through the API.
+            _logger.LogWarning(
+                "The result of Athena query {QueryExecutionId} cannot be read from S3 ({Reason}); reading it through the API",
+                statistics.QueryExecutionId,
+                ex.Message);
+
+            return null;
+        }
+    }
+
+    private static bool TryParseLocation(string? location, out string bucket, out string key)
+    {
+        bucket = key = string.Empty;
+
+        if (location is null || !location.StartsWith("s3://", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var slash = location.IndexOf('/', 5);
+
+        if (slash < 0)
+        {
+            return false;
+        }
+
+        bucket = location[5..slash];
+        key = location[(slash + 1)..];
+
+        return bucket.Length > 0 && key.Length > 0;
     }
 
     private GraphQLException ResultTooLarge(AthenaQueryStatistics statistics, long maxBytes)

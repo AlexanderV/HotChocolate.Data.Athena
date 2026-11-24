@@ -1,9 +1,11 @@
 using Amazon.Athena;
+using Amazon.S3;
 using HotChocolate.Data.Athena;
 using HotChocolate.Data.Athena.Sql;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -29,7 +31,14 @@ public static class AthenaServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AthenaOptions>, AthenaOptionsValidator>());
 
         services.TryAddSingleton<IAmazonAthena>(_ => new AmazonAthenaClient());
-        services.TryAddSingleton<AthenaQueryRunner>();
+        services.TryAddSingleton<IAmazonS3>(_ => new AmazonS3Client());
+        services.TryAddSingleton(sp => new AthenaQueryRunner(
+            sp.GetRequiredService<IAmazonAthena>(),
+            sp.GetRequiredService<IOptions<AthenaOptions>>(),
+            sp.GetService<ILogger<AthenaQueryRunner>>(),
+            sp.GetService<IAthenaClientFactory>(),
+            () => sp.GetRequiredService<IAmazonS3>(),
+            sp.GetService<IAthenaS3ClientFactory>()));
         services.TryAddSingleton<IAthenaQueryRunner>(sp => new CachingAthenaQueryRunner(
             sp.GetRequiredService<AthenaQueryRunner>(),
             sp.GetRequiredService<IOptions<AthenaOptions>>(),
@@ -81,6 +90,25 @@ public static class AthenaServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(create);
 
         return services.AddSingleton<IAthenaClientFactory>(sp => new DelegateAthenaClientFactory(create, sp));
+    }
+
+    /// <summary>
+    /// Reads the results of a principal (<see cref="AddAthenaPrincipal"/>) from S3 with a client of its own, so that IAM
+    /// applies the rights of that principal to the bucket of the results; see <see cref="AthenaResultReader.S3"/>.
+    /// Without it the results of principals are read with <c>GetQueryResults</c> through their Athena client.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="create">
+    /// Creates the S3 client of a principal. The gateway keeps it and disposes it, like the Athena client
+    /// of <see cref="AddAthenaClientFactory"/>.
+    /// </param>
+    public static IServiceCollection AddAthenaS3ClientFactory(
+        this IServiceCollection services,
+        Func<string, IServiceProvider, IAmazonS3> create)
+    {
+        ArgumentNullException.ThrowIfNull(create);
+
+        return services.AddSingleton<IAthenaS3ClientFactory>(sp => new DelegateAthenaS3ClientFactory(create, sp));
     }
 
     /// <summary>

@@ -43,10 +43,11 @@ internal sealed class DelegateAthenaClientFactory(Func<string, IServiceProvider,
 }
 
 /// <summary>
-/// The Athena clients of the principals. A client is created once and kept while it is in use;
+/// The clients of the principals, of Athena or of S3. A client is created once and kept while it is in use;
 /// idle clients leave when there are too many or when they are too old.
 /// </summary>
-internal sealed class AthenaClientPool(IAmazonAthena defaultClient, IAthenaClientFactory? factory, AthenaOptions options) : IDisposable
+internal class ClientPool<TClient>(TClient defaultClient, Func<string, TClient>? factory, AthenaOptions options) : IDisposable
+    where TClient : class, IDisposable
 {
     private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private long _clock;
@@ -82,7 +83,7 @@ internal sealed class AthenaClientPool(IAmazonAthena defaultClient, IAthenaClien
 
             if (entry is null)
             {
-                entry = new Entry(principal, new Lazy<IAmazonAthena>(() => factory.CreateClient(principal)));
+                entry = new Entry(principal, new Lazy<TClient>(() => factory(principal)));
                 _entries.Add(principal, entry);
             }
 
@@ -169,11 +170,11 @@ internal sealed class AthenaClientPool(IAmazonAthena defaultClient, IAthenaClien
         }
     }
 
-    private sealed class Entry(string principal, Lazy<IAmazonAthena> client)
+    private sealed class Entry(string principal, Lazy<TClient> client)
     {
         public string Principal { get; } = principal;
 
-        public Lazy<IAmazonAthena> Client { get; } = client;
+        public Lazy<TClient> Client { get; } = client;
 
         public DateTime Created { get; } = DateTime.UtcNow;
 
@@ -186,17 +187,17 @@ internal sealed class AthenaClientPool(IAmazonAthena defaultClient, IAthenaClien
 
     internal sealed class Lease : IDisposable
     {
-        private readonly AthenaClientPool _pool;
+        private readonly ClientPool<TClient> _pool;
         private Entry? _entry;
 
-        internal Lease(AthenaClientPool pool, object? entry, IAmazonAthena client)
+        internal Lease(ClientPool<TClient> pool, object? entry, TClient client)
         {
             _pool = pool;
             _entry = (Entry?)entry;
             Client = client;
         }
 
-        public IAmazonAthena Client { get; }
+        public TClient Client { get; }
 
         public void Dispose()
         {
@@ -207,3 +208,7 @@ internal sealed class AthenaClientPool(IAmazonAthena defaultClient, IAthenaClien
         }
     }
 }
+
+/// <summary>The Athena clients of the principals.</summary>
+internal sealed class AthenaClientPool(IAmazonAthena defaultClient, IAthenaClientFactory? factory, AthenaOptions options)
+    : ClientPool<IAmazonAthena>(defaultClient, factory is null ? null : factory.CreateClient, options);

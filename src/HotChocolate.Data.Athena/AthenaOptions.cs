@@ -67,6 +67,13 @@ public sealed class AthenaOptions
     public bool ResultBucketOwnerFullControl { get; set; }
 
     /// <summary>
+    /// Where the rows of a finished query are read from, see <see cref="AthenaResultReader"/>. Can differ per entity
+    /// and per field (<see cref="AthenaSettings.ResultReader"/>). Pages of a stored result
+    /// (<see cref="IAthenaStoredResultRunner"/>, <see cref="IAthenaJobs"/>) are always read with <c>GetQueryResults</c>.
+    /// </summary>
+    public AthenaResultReader ResultReader { get; set; }
+
+    /// <summary>
     /// Checks the workgroup when the host starts: its state, engine version, scan limit and result location.
     /// Off by default, the gateway does not call Athena before the first query.
     /// </summary>

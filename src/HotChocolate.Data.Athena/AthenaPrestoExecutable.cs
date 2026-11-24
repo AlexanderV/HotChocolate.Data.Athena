@@ -1313,6 +1313,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             ScanEstimate = AthenaScanEstimate.For(query ?? _query, _options),
             // A layer may have lifted the limit.
             MaxResultBytes = _options.MaxResultBytes ?? long.MaxValue,
+            ResultReader = _options.ResultReader,
             Principal = _scope?.Principal
         };
     }

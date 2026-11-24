@@ -40,6 +40,7 @@ builder.Services.AddAthenaGateway(o =>
 - [API-06](API-06-workgroup-check-at-startup.md) — Перевірка workgroup під час старту
 - [API-14](API-14-workgroup-per-query.md) — Workgroup, каталог і база на рівні запиту
 - [DX-01](DX-01-options-validation.md) — Перевірка налаштувань під час старту
+- [API-13](API-13-result-from-s3.md) — Читання результату з S3 (`ExpectedBucketOwner` іде й у `GetObject`)
 
 ---
 

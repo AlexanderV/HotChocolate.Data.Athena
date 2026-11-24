@@ -80,6 +80,9 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.UseExecutionParameters"/>
     public bool? UseExecutionParameters { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.ResultReader"/>
+    public AthenaResultReader? ResultReader { get; set; }
+
     /// <summary>See <see cref="AthenaFilterLimits.MaxPredicates"/>. <see cref="Unlimited"/> lifts it.</summary>
     public int? MaxFilterPredicates { get; set; }
 
@@ -151,6 +154,7 @@ public sealed class AthenaSettings
         options.CacheDuration = CacheDuration ?? options.CacheDuration;
         options.ResultReuseMaxAge = ResultReuseMaxAge ?? options.ResultReuseMaxAge;
         options.UseExecutionParameters = UseExecutionParameters ?? options.UseExecutionParameters;
+        options.ResultReader = ResultReader ?? options.ResultReader;
         options.MaxQueryLength = MaxQueryLength ?? options.MaxQueryLength;
         options.MaxScannedBytesPerQuery = MaxScannedBytesPerQuery switch
         {
@@ -483,6 +487,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.UseExecutionParameters ?? default;
         set => Settings.UseExecutionParameters = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.ResultReader"/>
+    public AthenaResultReader ResultReader
+    {
+        get => Settings.ResultReader ?? default;
+        set => Settings.ResultReader = value;
     }
 
     /// <inheritdoc cref="AthenaSettings.MaxScannedBytesPerQuery"/>

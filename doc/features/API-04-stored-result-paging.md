@@ -71,6 +71,7 @@ SELECT "id" FROM "events" ORDER BY "day" DESC LIMIT 10000   -- один раз
 - [API-10](API-10-long-running-queries.md) — Тривалі запити: той самий підпис, інший дескриптор
 - [API-11](API-11-streaming-results.md) — Потокове читання результату
 - [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: підроблений чи прострочений курсор має запис аудиту
+- [API-13](API-13-result-from-s3.md) — Читання результату з S3 (сторінки збереженого результату завжди через `GetQueryResults`)
 
 ---
 

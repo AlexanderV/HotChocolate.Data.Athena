@@ -58,6 +58,9 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     /// </summary>
     public TimeSpan? CacheDuration { get; init; }
 
+    /// <summary>Where the rows are read from instead of <see cref="AthenaOptions.ResultReader"/>.</summary>
+    public AthenaResultReader? ResultReader { get; init; }
+
     /// <summary>
     /// The tenant or user the statement runs for (<see cref="IAthenaPrincipalProvider"/>). Statements of
     /// different principals never share a run or a cached result, and each runs with the client of its principal.
