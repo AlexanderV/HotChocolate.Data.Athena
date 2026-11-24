@@ -46,6 +46,7 @@ SELECT count(*) FROM (SELECT 1 FROM "events" WHERE "kind" = 'click' LIMIT 10001)
 - [GQL-05](GQL-05-cursor-paging.md) — Курсорна пагінація
 - [COST-15](../checklist.md) — Сторінка й `totalCount` одним запитом
 - [API-08](API-08-query-length-limit.md) — Межа довжини SQL
+- [COST-15](COST-15-count-with-page.md) — Сторінка й `totalCount` одним запитом
 
 ---
 

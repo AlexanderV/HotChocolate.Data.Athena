@@ -238,6 +238,7 @@
 | [COST-12](features/COST-12-partition-metadata.md) метадані партицій | клієнт читає як звичайні поля, які оголошує застосунок: колонки, проєкція, наявні партиції | `IAthenaPartitions`; поле, його права й межа кількості — на сервері; Iceberg не списується | відбір партицій за правами принципала; сторінки списку |
 | [COST-13](features/COST-13-scan-budget-reservation.md) резервування бюджету для паралельних запитів | нічого: оцінка описує дані, клієнт лише звужує бюджет, який оцінки ділять, через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)) | `ScanEstimate` — глобально, на сутність і поле (атрибут, код, конфігурація); на значення партиції — `[AthenaPartition(ScanEstimatePerValue = …)]` і `PartitionScanEstimates` у шарах; нуль знімає оцінку | на користувача (TEN-04); спільне резервування для паралельних GraphQL-запитів (COST-21, TEN-02) |
 | [COST-14](features/COST-14-capped-total-count.md) `totalCount` з межею | клієнт просить `totalCount` як раніше й читає `totalCountCapped` («понад N») | `MaxTotalCount` (типово порожня) — глобально, на сутність і поле; `Unlimited` знімає межу | межа на принципала (TEN-04); межа в директиві `@athena` |
+| [COST-15](features/COST-15-count-with-page.md) сторінка й `totalCount` одним запитом | не потрібно: відповідь та сама | `TotalCountWithPage` (типово вимкнено) — глобально, на сутність і поле | вибір за оцінкою розміру вибірки; сторінки `Connection` |
 | [COST-16](features/COST-16-result-size-limit.md) межа розміру результату | нічого: розмір відповіді клієнт визначає вибором полів і рядків | `MaxResultBytes` — глобально (типово 100 МіБ, `null` — без межі), на сутність і поле (атрибут, код, конфігурація; `long.MaxValue` знімає) | межа сторінок збереженого результату лише глобальна; на користувача (TEN-04) |
 | [COST-22](features/COST-22-limit-overflow-policy.md) `take` і `skip` понад межу | `@athena(strict: true)` — відмова замість зменшення для всієї операції; лише звужує ([GQL-25](features/GQL-25-request-directive.md)) | `TakeOverLimit` (типово зменшити), `SkipOverLimit` (типово відмовити) — глобально, на сутність і поле (атрибут, `.WithSettings()`, конфігурація); аргумент `strict` вимикається в `AthenaDirectiveOptions`; `IAthenaRequestLimitsProvider` робить запит суворим сам | на користувача (TEN-04) |
 | [COST-23](features/COST-23-default-cost-limits.md) типові межі вартості | нічого | типові значення чотирьох меж в `AthenaOptions`; зняти межу — `null` у коді | |
@@ -423,7 +424,7 @@
 | --- | --- |
 | Рівні серверного керування | SRC-29, FLT-23, DX-09, TEN-04, COST-18 |
 | API Athena | API-15, API-28 – API-33 |
-| Вартість | COST-15, COST-19, COST-21 |
+| Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-13, SEC-16, TEN-03 – TEN-05 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |

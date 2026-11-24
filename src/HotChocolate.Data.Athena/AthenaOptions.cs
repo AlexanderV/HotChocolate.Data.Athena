@@ -404,6 +404,17 @@ public sealed class AthenaOptions
     public int? MaxTotalCount { get; set; }
 
     /// <summary>
+    /// Reads the page of an offset-paged field (<c>items</c>) and its <c>totalCount</c> in one statement, with
+    /// <c>count(*) OVER ()</c> among the selected values, instead of starting a second statement for the count.
+    /// One start instead of two, but the window reads every row the filter leaves, with all the selected columns,
+    /// where the count alone reads none: worth it for small results, expensive for big ones. Does not apply with
+    /// <see cref="MaxTotalCount"/>, to <c>distinct</c> rows, to the pages of a connection, or to a query with a
+    /// server-side <c>WhereIn</c>. Off by default; can differ per entity and per field
+    /// (<see cref="AthenaSettings.TotalCountWithPage"/>).
+    /// </summary>
+    public bool TotalCountWithPage { get; set; }
+
+    /// <summary>
     /// The number of queries that run in Athena at the same time, further queries wait in the gateway.
     /// </summary>
     public int MaxConcurrentQueries { get; set; } = 10;

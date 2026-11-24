@@ -97,6 +97,15 @@ public sealed partial record AthenaQueryDefinition
     /// </summary>
     public int? CountCap { get; init; }
 
+    /// <summary>The name of the select item that carries the number of all rows, see <see cref="CountInSelect"/>.</summary>
+    public const string TotalAlias = "athena_total";
+
+    /// <summary>
+    /// Selects <c>count(*) OVER ()</c> as <see cref="TotalAlias"/> beside the columns: the number of the rows the
+    /// filter leaves, before the page is cut out of them.
+    /// </summary>
+    public bool CountInSelect { get; init; }
+
     /// <summary>
     /// The selected field with a resolver of its own that does not declare the columns it reads
     /// (<see cref="AthenaRequiresAttribute"/>): because of it all columns are selected.
@@ -499,7 +508,8 @@ public sealed partial record AthenaQueryDefinition
     private void AppendSelect(PrestoSqlContext sql, IEnumerable<string>? sortKeys = null)
     {
         var derived = GetDerivedKeys();
-        var items = Columns.Select(c => UseDerivedKey(c, derived)).Concat(sortKeys ?? []);
+        var items = Columns.Select(c => UseDerivedKey(c, derived)).Concat(sortKeys ?? [])
+            .Concat(CountInSelect ? [$"count(*) OVER () AS {PrestoSqlFormatter.QuoteIdentifier(TotalAlias)}"] : []);
 
         sql.Append($"SELECT {(IsDistinct ? "DISTINCT " : "")}{string.Join(", ", items)}");
         AppendFromWhereGroupBy(sql);

@@ -257,7 +257,7 @@ public sealed class TrinoFixture : IAsyncLifetime
     }
 
     // The port answers before the engine accepts queries, and the engine answers `SELECT 1` before a node
-    // that runs tasks has registered: a write at that moment fails with "Invalid bucketCount: 0".
+    // that runs tasks has registered: a write at that moment fails with "Invalid bucketCount: 0". The wait ends with a write that passes.
     private async Task WaitUntilReadyAsync()
     {
         var deadline = DateTime.UtcNow.AddMinutes(3);
@@ -270,6 +270,10 @@ public sealed class TrinoFixture : IAsyncLifetime
 
                 if (long.Parse(nodes.Rows[0][0]!) > 0)
                 {
+                    // An active node is not yet a node that takes a write; only a write that passes says so.
+                    await Runner.ExecuteAsync("CREATE TABLE memory.default.athena_ready AS SELECT 1 AS x");
+                    await Runner.ExecuteAsync("DROP TABLE memory.default.athena_ready");
+
                     return;
                 }
             }

@@ -733,6 +733,11 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
         var size = PageSize(Take(take)._query.Take, "take");
 
+        if (includeItems && includeTotalCount && CountsWithPage())
+        {
+            return await ReadSegmentWithCountAsync(offset, size, cancellationToken);
+        }
+
         // One row more than the page tells whether there is a next page.
         var itemsTask = includeItems
             ? ExecuteAsync(InPageOrder(_query with { Skip = offset, Take = size + 1 }, paged: true), cancellationToken)
@@ -752,6 +757,52 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         return AthenaTotalCounts.Mark(
             new CollectionSegment<T>(items, new CollectionSegmentInfo(hasNextPage, offset > 0), countTask.Result.Count),
             countTask.Result.Capped);
+    }
+
+    // The page and its count in one statement fit a query whose rows are the rows of the table one by one.
+    private bool CountsWithPage()
+        => _options.TotalCountWithPage
+            && _options.MaxTotalCount is null
+            && !_query.IsDistinct
+            && !_query.IsAggregate
+            && _query.GroupLimit is null
+            && _query.InLists.Count == 0;
+
+    private async Task<CollectionSegment<T>> ReadSegmentWithCountAsync(int offset, int size, CancellationToken cancellationToken)
+    {
+        EnsurePartitionFilter();
+
+        var query = InPageOrder(_query with { Skip = offset, Take = size + 1, CountInSelect = true }, paged: true);
+        EnsureDistinct(query);
+
+        var result = await RunAsync(BoundOffset(query), count: false, cancellationToken);
+        var items = AthenaRowMapper.Map<T>(result, _options);
+        var column = result.Columns.ToList().FindIndex(c => string.Equals(c, AthenaQueryDefinition.TotalAlias, StringComparison.OrdinalIgnoreCase));
+        (int Count, bool Capped) total;
+
+        if (result.Rows.Count > 0 && column >= 0)
+        {
+            total = (ToTotal(long.Parse(result.Rows[0][column]!, CultureInfo.InvariantCulture)), false);
+        }
+        else if (offset == 0)
+        {
+            // A first page without rows is a table without rows.
+            total = (0, false);
+        }
+        else
+        {
+            // A page after the last row does not know how many rows there are before it.
+            total = await RecordingRefusals(() => ReadCountAsync(cancellationToken));
+        }
+
+        var hasNextPage = items.Count > size;
+
+        if (hasNextPage)
+        {
+            items.RemoveAt(size);
+        }
+
+        return new CollectionSegment<T>(items, new CollectionSegmentInfo(hasNextPage, offset > 0), total.Count);
     }
 
     /// <summary>
@@ -1247,6 +1298,11 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             return (limit, true);
         }
 
+        return (ToTotal(count), false);
+    }
+
+    private static int ToTotal(long count)
+    {
         if (count > int.MaxValue)
         {
             // Hot Chocolate declares counts and totalCount as Int.
@@ -1258,7 +1314,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 .Build());
         }
 
-        return ((int)count, false);
+        return (int)count;
     }
 
     // The count of a page: a failure of the statement is an audit entry like any other.
