@@ -614,7 +614,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         }
 
         // The handle names a query of Athena: an unsigned one would let a client ask about any query.
-        var signingKey = _options.CursorSigningKey
+        var signingKey = _options.CursorKeys
             ?? throw new InvalidOperationException(
                 $"Long-running queries need {nameof(AthenaOptions)}.{nameof(AthenaOptions.CursorSigningKey)}.");
 
@@ -967,7 +967,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         ];
 
         // A signed cursor is only valid for the sort order and the filter it was created for.
-        var signingKey = _options.CursorSigningKey;
+        var signingKey = _options.CursorKeys;
         var binding = string.Join('|', orderBy.Select(o => o.Sql).Concat(_query.Predicates));
 
         // A backward page is read from its end and turned around afterwards.
@@ -1083,7 +1083,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         }
 
         // The cursor names a query of Athena: an unsigned one would let a client read the result of any query.
-        var signingKey = _options.CursorSigningKey
+        var signingKey = _options.CursorKeys
             ?? throw new InvalidOperationException(
                 $"Stored-result paging needs {nameof(AthenaOptions)}.{nameof(AthenaOptions.CursorSigningKey)}.");
 

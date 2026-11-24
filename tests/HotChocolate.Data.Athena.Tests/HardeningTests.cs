@@ -160,6 +160,55 @@ public class HardeningTests
         Assert.Equal(statements, _runner.Statements.Count);
     }
 
+    // ---- SEC-13, SEC-18: encrypted cursors, the key replaced
+
+    private static readonly byte[] s_oldKey = Encoding.UTF8.GetBytes("0123456789abcdef0123456789abcdef");
+    private static readonly byte[] s_newKey = Encoding.UTF8.GetBytes("fedcba9876543210fedcba9876543210");
+    private const string FirstPage = """{ eventConnection(first: 2, order: [{ kind: ASC }]) { pageInfo { endCursor } } }""";
+
+    private static string NextPage(string cursor)
+        => $$"""{ eventConnection(first: 2, order: [{ kind: ASC }], after: "{{cursor}}") { pageInfo { endCursor } } }""";
+
+    private static string EndCursor(string json)
+        => JsonDocument.Parse(json).RootElement
+            .GetProperty("data").GetProperty("eventConnection").GetProperty("pageInfo").GetProperty("endCursor").GetString()!;
+
+    [Fact]
+    public async Task An_encrypted_cursor_hides_the_values_and_works_for_the_next_page()
+    {
+        Action<AthenaOptions> configure = o =>
+        {
+            o.CursorSigningKey = s_oldKey;
+            o.EncryptCursors = true;
+        };
+
+        var cursor = EndCursor(await ExecuteAsync(FirstPage, configure: configure));
+
+        Assert.DoesNotContain('.', cursor);
+        Assert.DoesNotContain("e-2", Encoding.Latin1.GetString(Convert.FromBase64String(cursor)));
+
+        var next = await ExecuteAsync(NextPage(cursor), configure: configure);
+
+        Assert.DoesNotContain("\"errors\"", next);
+        Assert.Contains("""("kind" = 'b' AND "id" > 'e-2')""", _runner.Sql);
+    }
+
+    [Fact]
+    public async Task The_key_is_replaced_without_invalidating_the_cursors_that_were_issued()
+    {
+        var cursor = EndCursor(await ExecuteAsync(FirstPage, configure: o => o.CursorSigningKey = s_oldKey));
+
+        var accepted = await ExecuteAsync(NextPage(cursor), configure: o =>
+        {
+            o.CursorSigningKey = s_newKey;
+            o.PreviousCursorSigningKeys.Add(s_oldKey);
+        });
+        var refused = await ExecuteAsync(NextPage(cursor), configure: o => o.CursorSigningKey = s_newKey);
+
+        Assert.DoesNotContain("\"errors\"", accepted);
+        Assert.Contains(AthenaErrorCodes.InvalidCursor, refused);
+    }
+
     // ---- BUG-17: complete batches
 
     [Fact]

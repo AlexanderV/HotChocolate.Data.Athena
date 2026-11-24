@@ -1,6 +1,5 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
+using HotChocolate.Data.Athena.Sql;
 using Microsoft.Extensions.Options;
 
 namespace HotChocolate.Data.Athena;
@@ -123,7 +122,7 @@ internal sealed class AthenaJobs(IAthenaQueryRunner runner, IOptions<AthenaOptio
     private string Decode(string handle)
         => AthenaJobHandle.Decode(
             handle,
-            options.Value.CursorSigningKey
+            options.Value.CursorKeys
                 ?? throw new InvalidOperationException($"Long-running queries need {nameof(AthenaOptions)}.{nameof(AthenaOptions.CursorSigningKey)}."),
             Principal);
 
@@ -139,29 +138,17 @@ internal sealed class AthenaJobs(IAthenaQueryRunner runner, IOptions<AthenaOptio
 // The handle names a query of Athena: a client must not be able to make one up or to use the one of another principal.
 internal static class AthenaJobHandle
 {
-    public static string Encode(string queryExecutionId, byte[] signingKey, string? principal)
-    {
-        var payload = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new[] { queryExecutionId }));
-
-        return $"{payload}.{Sign(payload, signingKey, principal)}";
-    }
+    // The handle is signed and never encrypted: it says nothing but the id of a query, which the client was given anyway.
+    public static string Encode(string queryExecutionId, AthenaCursorKeys keys, string? principal)
+        => keys.Sign(JsonSerializer.SerializeToUtf8Bytes(new[] { queryExecutionId }), Purpose, principal ?? string.Empty);
 
     /// <exception cref="GraphQLException">The handle was not issued to <paramref name="principal"/> or its signature is wrong.</exception>
-    public static string Decode(string handle, byte[] signingKey, string? principal)
+    public static string Decode(string handle, AthenaCursorKeys keys, string? principal)
     {
         try
         {
-            var separator = handle.IndexOf('.');
-
-            if (separator < 0
-                || !CryptographicOperations.FixedTimeEquals(
-                    Encoding.ASCII.GetBytes(handle[(separator + 1)..]),
-                    Encoding.ASCII.GetBytes(Sign(handle[..separator], signingKey, principal))))
-            {
-                throw new FormatException("The signature of the handle is not valid.");
-            }
-
-            using var document = JsonDocument.Parse(Convert.FromBase64String(handle[..separator]));
+            // An unsigned handle has no dot: it would be taken for an encrypted token, which the key cannot open.
+            using var document = JsonDocument.Parse(keys.Unprotect(handle, Purpose, principal ?? string.Empty));
 
             return document.RootElement[0].GetString()!;
         }
@@ -175,6 +162,5 @@ internal static class AthenaJobHandle
     }
 
     // The prefix keeps a cursor signed with the same key from being accepted here, and the other way round.
-    private static string Sign(string payload, byte[] key, string? principal)
-        => Convert.ToBase64String(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"job\n{payload}\n{principal}")));
+    private const string Purpose = "job\n";
 }

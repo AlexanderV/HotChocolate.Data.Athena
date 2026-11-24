@@ -53,6 +53,8 @@ ORDER BY "kind" DESC, "id" ASC LIMIT 3
 
 - [API-04](API-04-stored-result-paging.md) — Сторінки зі збереженого результату: наступна сторінка без нового запиту
 - [AGG-01](AGG-01-aggregations.md) — Агрегації
+- [SEC-13](SEC-13-cursor-encryption.md) — Шифрування вмісту курсора
+- [SEC-18](SEC-18-cursor-key-rotation.md) — Ротація ключа підпису курсорів
 
 ---
 

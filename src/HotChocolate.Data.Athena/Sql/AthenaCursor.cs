@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 
 namespace HotChocolate.Data.Athena.Sql;
@@ -17,45 +15,30 @@ public static class AthenaCursor
 
     /// <param name="row">The entity the cursor points at.</param>
     /// <param name="orderBy">The sort order, its columns are stored in the cursor.</param>
-    /// <param name="signingKey">Signs the cursor when set.</param>
+    /// <param name="keys">Signs the cursor, and hides its values when <see cref="AthenaCursorKeys.Encrypt"/> is set.</param>
     /// <param name="binding">What the signature is bound to besides the values: the sort order and the filter.</param>
     public static string Encode(
         object row,
         IReadOnlyList<AthenaSortItem> orderBy,
-        byte[]? signingKey = null,
+        AthenaCursorKeys? keys = null,
         string binding = "")
     {
         var values = orderBy.Select(o => o.Column.Property.GetValue(row)).ToArray();
-        var payload = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(values, s_jsonOptions));
+        var content = JsonSerializer.SerializeToUtf8Bytes(values, s_jsonOptions);
 
-        return signingKey is null ? payload : $"{payload}.{Sign(payload, signingKey, binding)}";
+        return keys is null ? Convert.ToBase64String(content) : keys.Protect(content, Purpose, binding);
     }
 
     /// <exception cref="GraphQLException">The cursor does not fit the query or its signature is wrong.</exception>
     public static object?[] Decode(
         string cursor,
         IReadOnlyList<AthenaSortItem> orderBy,
-        byte[]? signingKey = null,
+        AthenaCursorKeys? keys = null,
         string binding = "")
     {
         try
         {
-            if (signingKey is not null)
-            {
-                var separator = cursor.IndexOf('.');
-
-                if (separator < 0
-                    || !CryptographicOperations.FixedTimeEquals(
-                        Encoding.ASCII.GetBytes(cursor[(separator + 1)..]),
-                        Encoding.ASCII.GetBytes(Sign(cursor[..separator], signingKey, binding))))
-                {
-                    throw new FormatException("The signature of the cursor is not valid.");
-                }
-
-                cursor = cursor[..separator];
-            }
-
-            using var document = JsonDocument.Parse(Convert.FromBase64String(cursor));
+            using var document = JsonDocument.Parse(keys is null ? Convert.FromBase64String(cursor) : keys.Unprotect(cursor, Purpose, binding));
             var elements = document.RootElement.EnumerateArray().ToArray();
 
             if (elements.Length != orderBy.Count)
@@ -76,8 +59,8 @@ public static class AthenaCursor
         }
     }
 
-    private static string Sign(string payload, byte[] key, string binding)
-        => Convert.ToBase64String(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"{payload}\n{binding}")));
+    // Empty, as it was before the cursors had a purpose: the cursors that were issued stay valid.
+    private const string Purpose = "";
 
     /// <summary>
     /// Renders the predicate for the rows that follow the row with <paramref name="values"/>,

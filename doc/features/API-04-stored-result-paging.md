@@ -72,6 +72,8 @@ SELECT "id" FROM "events" ORDER BY "day" DESC LIMIT 10000   -- один раз
 - [API-11](API-11-streaming-results.md) — Потокове читання результату
 - [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: підроблений чи прострочений курсор має запис аудиту
 - [API-13](API-13-result-from-s3.md) — Читання результату з S3 (сторінки збереженого результату завжди через `GetQueryResults`)
+- [SEC-13](SEC-13-cursor-encryption.md) — Шифрування вмісту курсора
+- [SEC-18](SEC-18-cursor-key-rotation.md) — Ротація ключа підпису курсорів
 
 ---
 

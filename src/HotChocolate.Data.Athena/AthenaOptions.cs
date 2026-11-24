@@ -1,3 +1,5 @@
+using HotChocolate.Data.Athena.Sql;
+
 namespace HotChocolate.Data.Athena;
 
 /// <summary>How Athena encrypts the results of the queries in S3.</summary>
@@ -481,6 +483,24 @@ public sealed class AthenaOptions
     /// All instances of the gateway need the same key.
     /// </summary>
     public byte[]? CursorSigningKey { get; set; }
+
+    /// <summary>
+    /// The keys that were <see cref="CursorSigningKey"/> before: they verify (and decrypt) the cursors and handles they
+    /// issued, they never sign. To replace the key, put the new one in <see cref="CursorSigningKey"/> and the old one here;
+    /// remove the old one when the cursors it issued are no longer wanted. Needs <see cref="CursorSigningKey"/>.
+    /// </summary>
+    public IList<byte[]> PreviousCursorSigningKeys { get; } = [];
+
+    /// <summary>
+    /// Hides the values of the sort columns in the cursors the gateway issues (AES-256-GCM with a key derived from
+    /// <see cref="CursorSigningKey"/>); the signature is not needed then, the encryption authenticates the cursor as well.
+    /// The cursors that were issued before are accepted whatever this says. Needs <see cref="CursorSigningKey"/>.
+    /// </summary>
+    public bool EncryptCursors { get; set; }
+
+    /// <summary>The keys of the cursors, <c>null</c> without <see cref="CursorSigningKey"/>.</summary>
+    internal AthenaCursorKeys? CursorKeys
+        => CursorSigningKey is { } key ? new AthenaCursorKeys(key, PreviousCursorSigningKeys, EncryptCursors) : null;
 
     /// <summary>
     /// The most rows a query keeps in Athena for stored-result paging (<c>ToStoredResultConnectionAsync</c>):

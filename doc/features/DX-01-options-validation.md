@@ -42,6 +42,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 | `ResultReuseMaxAge` | нуль (вимкнено) або цілі хвилини від 1 хвилини до 7 днів — Athena рахує цілі хвилини |
 | `OutputLocation` | починається з `s3://` |
 | `CursorSigningKey` | не порожній масив |
+| `PreviousCursorSigningKeys`, `EncryptCursors` | не порожні ключі; обидва потребують `CursorSigningKey` ([SEC-18](SEC-18-cursor-key-rotation.md), [SEC-13](SEC-13-cursor-encryption.md)) |
 | `FilterLimits` | додатні |
 | `Arguments` | політика аргументів, яку може виконати клієнт ([SRC-26](SRC-26-client-argument-policy.md)) |
 | `Entities[…]`, `Fields[…]` | власні значення шару за тими самими правилами; у повідомленні — шлях до значення: `AthenaOptions.Fields["Query.orders"].MaxLimit (0) has to be positive.` |

@@ -267,7 +267,9 @@
 | [SEC-05](features/SEC-05-filter-complexity-limits.md) складність фільтра | `FilterLimits` глобально (умови, глибина, список `in`, довжина шаблону); `[AthenaFilterLimits]` на поле, зв'язок і агрегацію; шари сутності й поля | на користувача (TEN-04); межа кількості ключів сортування |
 | [SEC-06](features/SEC-06-values-in-logs-and-traces.md) значення в журналах | `IncludeValuesInDiagnostics` — глобально | |
 | [SEC-07](features/SEC-07-authorization.md) авторизація | засоби Hot Chocolate і серверні предикати | |
-| [SEC-08](features/SEC-08-signed-cursors.md) підписані курсори | `CursorSigningKey` — глобально | шифрування вмісту (SEC-13) |
+| [SEC-08](features/SEC-08-signed-cursors.md) підписані курсори | `CursorSigningKey` — глобально | |
+| [SEC-13](features/SEC-13-cursor-encryption.md) шифрування курсорів | `EncryptCursors` — глобально; видані курсори приймаються за будь-якого значення | ключ шифрування окремо від ключа підпису; шифрування дескриптора |
+| [SEC-18](features/SEC-18-cursor-key-rotation.md) ротація ключа курсорів | `PreviousCursorSigningKeys` — глобально | строк дії старого ключа (прибирають вручну) |
 
 ### Багато орендарів
 
@@ -427,7 +429,7 @@
 | Рівні серверного керування | SRC-29, FLT-23, DX-09, TEN-04 |
 | API Athena | API-15, API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
-| Безпека, орендарі | SEC-13, SEC-16, TEN-03 – TEN-05 |
+| Безпека, орендарі | SEC-16, TEN-03 – TEN-05 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |

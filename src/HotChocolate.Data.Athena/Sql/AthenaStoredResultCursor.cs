@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 
 namespace HotChocolate.Data.Athena.Sql;
@@ -17,32 +15,20 @@ internal sealed record AthenaStoredResultCursor(string QueryExecutionId, string?
     /// <summary>
     /// The cursor names a query of Athena, so it is always signed: a client must not be able to make one up.
     /// </summary>
-    /// <param name="signingKey">The key of <see cref="AthenaOptions.CursorSigningKey"/>.</param>
+    /// <param name="keys">The keys of <see cref="AthenaOptions.CursorSigningKey"/>.</param>
     /// <param name="binding">The statement the result belongs to.</param>
-    public string Encode(byte[] signingKey, string binding)
-    {
-        var payload = Convert.ToBase64String(
-            JsonSerializer.SerializeToUtf8Bytes(new object?[] { QueryExecutionId, Token, MaxRows, Index, Created }));
-
-        return $"{payload}.{Sign(payload, signingKey, binding)}";
-    }
+    public string Encode(AthenaCursorKeys keys, string binding)
+        => keys.Protect(
+            JsonSerializer.SerializeToUtf8Bytes(new object?[] { QueryExecutionId, Token, MaxRows, Index, Created }),
+            Purpose,
+            binding);
 
     /// <exception cref="GraphQLException">The cursor was not issued for this statement or its signature is wrong.</exception>
-    public static AthenaStoredResultCursor Decode(string cursor, byte[] signingKey, string binding)
+    public static AthenaStoredResultCursor Decode(string cursor, AthenaCursorKeys keys, string binding)
     {
         try
         {
-            var separator = cursor.IndexOf('.');
-
-            if (separator < 0
-                || !CryptographicOperations.FixedTimeEquals(
-                    Encoding.ASCII.GetBytes(cursor[(separator + 1)..]),
-                    Encoding.ASCII.GetBytes(Sign(cursor[..separator], signingKey, binding))))
-            {
-                throw new FormatException("The signature of the cursor is not valid.");
-            }
-
-            using var document = JsonDocument.Parse(Convert.FromBase64String(cursor[..separator]));
+            using var document = JsonDocument.Parse(keys.Unprotect(cursor, Purpose, binding));
             var values = document.RootElement;
 
             return new AthenaStoredResultCursor(
@@ -62,6 +48,5 @@ internal sealed record AthenaStoredResultCursor(string QueryExecutionId, string?
     }
 
     // The prefix keeps a keyset cursor signed with the same key from being accepted here, and the other way round.
-    private static string Sign(string payload, byte[] key, string binding)
-        => Convert.ToBase64String(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"stored-result\n{payload}\n{binding}")));
+    private const string Purpose = "stored-result\n";
 }

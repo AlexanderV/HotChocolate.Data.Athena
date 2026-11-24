@@ -262,7 +262,7 @@ public class LongRunningQueryTests
     [Fact]
     public async Task A_cursor_is_not_taken_for_a_handle()
     {
-        var cursor = new Sql.AthenaStoredResultCursor("q-1", null, 10, 0, DateTimeOffset.UtcNow.ToUnixTimeSeconds()).Encode(s_key, "SELECT 1");
+        var cursor = new Sql.AthenaStoredResultCursor("q-1", null, 10, 0, DateTimeOffset.UtcNow.ToUnixTimeSeconds()).Encode(new Sql.AthenaCursorKeys(s_key), "SELECT 1");
 
         var json = await ExecuteAsync($"{{ jobState(handle: \"{cursor}\") }}");
 

@@ -102,6 +102,24 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             check.Fail($"{nameof(options.CursorSigningKey)} is empty: set a key or leave it null.");
         }
 
+        for (var i = 0; i < options.PreviousCursorSigningKeys.Count; i++)
+        {
+            if (options.PreviousCursorSigningKeys[i] is not { Length: > 0 })
+            {
+                check.Fail($"{nameof(options.PreviousCursorSigningKeys)}[{i}] is empty: remove it from the list.");
+            }
+        }
+
+        if (options.CursorSigningKey is null && options.PreviousCursorSigningKeys.Count > 0)
+        {
+            check.Fail($"{nameof(options.PreviousCursorSigningKeys)} is set, but there is no {nameof(options.CursorSigningKey)}: the cursors are not signed.");
+        }
+
+        if (options.CursorSigningKey is null && options.EncryptCursors)
+        {
+            check.Fail($"{nameof(options.EncryptCursors)} needs {nameof(options.CursorSigningKey)}: the encryption key is derived from it.");
+        }
+
         check.Filters(
             nameof(options.FilterLimits),
             options.FilterLimits.MaxPredicates,
