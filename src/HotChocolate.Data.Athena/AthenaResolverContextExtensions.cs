@@ -187,6 +187,7 @@ public static class AthenaResolverContextExtensions
             .Where(i => i.IsKey
                 || selected is null
                 || selected.Contains(i.Target)
+                || builder.FilterColumns.Contains(i.Target)
                 || orderBy.Any(o => o.Column == i.Target))
             .ToArray();
 

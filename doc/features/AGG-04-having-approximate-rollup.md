@@ -38,6 +38,7 @@ FROM "logs" GROUP BY ROLLUP ("zone", "species") HAVING count(*) > 5
 - [AGG-05](AGG-05-window-functions.md) — Віконні функції над групами агрегації
 - [AGG-06](AGG-06-conditional-aggregates.md) — Умовні агрегати
 - [AGG-12](AGG-12-grouping-sets.md) — `GROUPING SETS` з довільними наборами ключів
+- [AGG-22](AGG-22-filter-by-window.md) — Відбір груп за результатом вікна
 
 ---
 

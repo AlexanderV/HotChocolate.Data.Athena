@@ -89,6 +89,12 @@ public sealed partial record AthenaQueryDefinition
     public IReadOnlyList<string> Having { get; init; } = [];
 
     /// <summary>
+    /// Conditions over the select items of an aggregation, combined with <c>AND</c>. They are checked in an outer query,
+    /// where the window functions of the items are computed already: <c>HAVING</c> cannot read them.
+    /// </summary>
+    public IReadOnlyList<string> GroupFilter { get; init; } = [];
+
+    /// <summary>
     /// Reads only the newest row of every key: all predicates choose the rows to pick from, <see cref="AthenaLatestRows.Conditions"/>
     /// are checked on the row that was picked.
     /// </summary>
@@ -429,7 +435,16 @@ public sealed partial record AthenaQueryDefinition
         var order = SortOrder;
         var sortKeys = GetSortKeys(order);
 
-        AppendSelect(sql, sortKeys.Values.Select(key => $"{key.Sql} AS {key.Alias}"));
+        if (FiltersGroups)
+        {
+            sql.Append("SELECT * FROM (");
+            AppendSelect(sql, sortKeys.Values.Select(key => $"{key.Sql} AS {key.Alias}"));
+            sql.Append($") WHERE {string.Join(" AND ", GroupFilter)}");
+        }
+        else
+        {
+            AppendSelect(sql, sortKeys.Values.Select(key => $"{key.Sql} AS {key.Alias}"));
+        }
 
         if (order.Count + OrderByExpressions.Count > 0)
         {
@@ -449,6 +464,8 @@ public sealed partial record AthenaQueryDefinition
 
         return sql.GetSql();
     }
+
+    private bool FiltersGroups => IsAggregate && GroupFilter.Count > 0;
 
     private void AppendSkipTake(PrestoSqlContext sql)
     {
@@ -535,6 +552,13 @@ public sealed partial record AthenaQueryDefinition
             sql.Append("SELECT count(*) FROM (");
             AppendSelect(sql);
             sql.Append($"{cap})");
+        }
+        else if (FiltersGroups)
+        {
+            // The condition reads the items of the groups, so they have to be computed.
+            sql.Append("SELECT count(*) FROM (SELECT * FROM (");
+            AppendSelect(sql);
+            sql.Append($") WHERE {string.Join(" AND ", GroupFilter)}{cap})");
         }
         else if (IsAggregate)
         {

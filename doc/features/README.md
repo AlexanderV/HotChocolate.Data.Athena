@@ -156,6 +156,7 @@
 | [AGG-10](AGG-10-latest-row-per-key.md) | Останній рядок на ключ (дедуплікація потоку змін) | сервер |
 | [AGG-11](AGG-11-group-by-array-elements.md) | Групування за елементами масиву | клієнт |
 | [AGG-12](AGG-12-grouping-sets.md) | `GROUPING SETS` з довільними наборами ключів | клієнт |
+| [AGG-22](AGG-22-filter-by-window.md) | Відбір груп за результатом вікна | сервер |
 | [AGG-21](AGG-21-aggregation-settings.md) | Що сервер дозволяє в агрегації з GraphQL | сервер |
 
 ### SQL: джерела, зв'язки, формати таблиць

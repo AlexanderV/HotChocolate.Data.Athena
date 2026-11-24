@@ -14,12 +14,16 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     private readonly AthenaEntityMap _resultMap = AthenaEntityMap.For(typeof(TResult));
     private readonly List<Func<AthenaQueryDefinition, AthenaQueryDefinition>> _predicates = [];
     private readonly List<string> _having = [];
+    private readonly List<string> _groupFilter = [];
     private AthenaGroupingMode _groupingMode;
     private bool _latest;
     private AthenaColumn[][]? _sets;
     private AthenaUnnest? _unnest;
 
     internal List<AthenaAggregateItem> Items { get; } = [];
+
+    /// <summary>The properties the conditions of <see cref="WhereResult"/> read.</summary>
+    internal List<AthenaColumn> FilterColumns { get; } = [];
 
     /// <summary>Groups by a column of the source.</summary>
     public AthenaAggregateBuilder<TSource, TResult> Key<TValue>(
@@ -253,6 +257,58 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
 
         _having.Add($"{item.Sql} {symbol} {PrestoSqlFormatter.FormatValue(value)}");
         return this;
+    }
+
+    /// <summary>
+    /// Keeps the groups whose properties satisfy <paramref name="condition"/>, which may read a window function:
+    /// <c>r => r.Position &lt;= 3</c> keeps the three best groups of every window. <see cref="Having"/> cannot do it,
+    /// the engine computes a window after <c>HAVING</c>; the condition is checked in an outer query instead, after
+    /// <c>HAVING</c> and the windows. Paging, sorting and the total count see the groups it leaves. The properties
+    /// have to be declared before; several calls are joined with <c>AND</c>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The condition reads a property that was not declared before.</exception>
+    /// <exception cref="NotSupportedException">A part of the condition has no translation into SQL.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> WhereResult(Expression<Func<TResult, bool>> condition)
+    {
+        ArgumentNullException.ThrowIfNull(condition);
+
+        var columns = new ResultReads(condition.Parameters[0]);
+        columns.Visit(condition.Body);
+
+        foreach (var member in columns.Members)
+        {
+            var column = _resultMap.FindByMember(member)
+                ?? throw new InvalidOperationException($"`{member.Name}` is not a mapped property of the result.");
+
+            if (Items.All(i => i.Target != column))
+            {
+                throw new InvalidOperationException(
+                    $"`{member.Name}` is not a key or an aggregate declared before the condition that uses it.");
+            }
+
+            if (!FilterColumns.Contains(column))
+            {
+                FilterColumns.Add(column);
+            }
+        }
+
+        _groupFilter.Add(AthenaPredicateTranslator.ToSql(condition, _resultMap));
+        return this;
+    }
+
+    private sealed class ResultReads(ParameterExpression parameter) : ExpressionVisitor
+    {
+        public List<MemberInfo> Members { get; } = [];
+
+        protected override Expression VisitMember(MemberExpression node)
+        {
+            if (node.Expression == parameter)
+            {
+                Members.Add(node.Member);
+            }
+
+            return base.VisitMember(node);
+        }
     }
 
     /// <summary>Adds subtotals for every prefix of the keys: <c>GROUP BY ROLLUP (...)</c>.</summary>
@@ -538,6 +594,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         => _predicates.Aggregate(query, (current, predicate) => predicate(current)) with
         {
             Having = [.. _having],
+            GroupFilter = [.. _groupFilter],
             GroupingMode = _groupingMode,
             GroupingSets = GetSets(),
             Unnest = _unnest

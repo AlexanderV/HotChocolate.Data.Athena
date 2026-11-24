@@ -231,6 +231,17 @@ public class Query
             .WindowAvg(r => r.Moving, r => r.Total, w => w.PartitionBy(r => r.Account).OrderBy(r => r.Day).Rows(1))
             .WindowSum(r => r.All, r => r.Total, w => w.PartitionBy(r => r.Account)));
 
+    // AGG-22
+    [UseOffsetPaging(IncludeTotalCount = true)]
+    [UseSorting]
+    public Task<CollectionSegment<LedgerWindow>> GetLedgerTopDays(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregate<Ledger, LedgerWindow>("memory.default.ledger", g => g
+            .Key(r => r.Account, l => l.Account)
+            .Key(r => r.Day, l => l.Day)
+            .Sum(r => r.Total, l => l.Amount)
+            .Rank(r => r.Position, w => w.PartitionBy(r => r.Account).OrderByDescending(r => r.Total))
+            .WhereResult(r => r.Position <= 2 && r.Total >= 15)).ToCollectionSegmentAsync(context, ct);
+
     public IExecutable<LedgerRolledUp> GetLedgerRolledUp(IResolverContext context)
         => context.AthenaAggregate<Ledger, LedgerRolledUp>("memory.default.ledger", g => g
             .Key(r => r.AccountUpper, l => l.AccountUpper)
