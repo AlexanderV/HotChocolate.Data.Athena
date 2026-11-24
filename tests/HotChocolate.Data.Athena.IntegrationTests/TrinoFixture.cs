@@ -62,6 +62,7 @@ public sealed class TrinoFixture : IAsyncLifetime
         await CreateCalendarsAsync();
         await CreateBasketsAsync();
         await CreateLedgerAsync();
+        await CreateChangesAsync();
         await CreateAccountsAsync();
         await CreateLakeAsync();
 
@@ -233,6 +234,25 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('l-4', 'a', DATE '2024-01-03', 'sale',   30.00, 3, true,  ARRAY[],         'fourth'),
             ('l-5', 'b', DATE '2024-01-01', 'sale',   40.00, 4, false, ARRAY['x', 'z'], 'b1'),
             ('l-6', 'b', DATE '2024-01-03', 'sale',   60.00, 6, true,  NULL,            'b2')
+            """);
+    }
+
+    // AGG-10: every change of a record is a row; the newest version of each id is the current state.
+    private async Task CreateChangesAsync()
+    {
+        await Runner.ExecuteAsync(
+            "CREATE TABLE memory.default.changes (id varchar, region varchar, status varchar, amount bigint, version integer, op varchar)");
+
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.changes VALUES
+            ('c-1', 'eu', 'open',   10, 1, 'insert'),
+            ('c-1', 'eu', 'closed', 12, 2, 'update'),
+            ('c-2', 'eu', 'open',   20, 1, 'insert'),
+            ('c-3', 'us', 'open',   30, 1, 'insert'),
+            ('c-3', 'us', 'open',   35, 2, 'update'),
+            ('c-3', 'us', 'open',    0, 3, 'delete'),
+            ('c-4', 'us', 'closed', 40, 1, 'insert')
             """);
     }
 

@@ -50,6 +50,33 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
     public AthenaAggregationQuery<T> WhereIn<TValue>(Expression<Func<T, TValue>> property, IEnumerable<TValue> values)
         => With(_query.WhereIn(AthenaEntityMap.For<T>().GetColumn(property), values.Cast<object?>().ToArray()));
 
+    /// <summary>
+    /// Reads only the newest row of every <paramref name="key"/>: the current state of a table that stores each change of a
+    /// record. The <c>where</c> of the client chooses the rows to pick from, see <see cref="AthenaAggregateBuilder{TSource, TResult}.LatestBy{TKey, TOrder}"/>.
+    /// </summary>
+    public AthenaAggregationQuery<T> LatestBy<TKey, TOrder>(
+        Expression<Func<T, TKey>> key,
+        Expression<Func<T, TOrder>> orderBy,
+        bool descending = true)
+    {
+        var map = AthenaEntityMap.For<T>();
+
+        return With(_query.LatestBy(map.GetColumn(key), map.GetColumn(orderBy), descending));
+    }
+
+    /// <summary>Adds a column to the key of <see cref="LatestBy{TKey, TOrder}"/>.</summary>
+    public AthenaAggregationQuery<T> LatestKey<TKey>(Expression<Func<T, TKey>> key)
+        => With(_query.LatestKey(AthenaEntityMap.For<T>().GetColumn(key)));
+
+    /// <summary>Adds a column that orders the rows of one key when the ones before it are equal.</summary>
+    public AthenaAggregationQuery<T> LatestThenBy<TOrder>(Expression<Func<T, TOrder>> orderBy, bool descending = true)
+        => With(_query.LatestThenBy(AthenaEntityMap.For<T>().GetColumn(orderBy), descending));
+
+    /// <summary>Keeps the picked rows that satisfy <paramref name="condition"/>, e.g. the ones that are not deleted.</summary>
+    /// <exception cref="NotSupportedException">A part of the condition has no translation into SQL.</exception>
+    public AthenaAggregationQuery<T> WhereLatest(Expression<Func<T, bool>> condition)
+        => With(_query.WhereLatest(AthenaPredicateTranslator.ToSql(condition, AthenaEntityMap.For<T>())));
+
     /// <summary>Allows the query to run without a predicate on a partition column.</summary>
     public AthenaAggregationQuery<T> AllowFullScan() => With(_query with { AllowFullScan = true });
 

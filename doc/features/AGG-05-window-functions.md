@@ -78,6 +78,7 @@ FROM "ledger" GROUP BY "account", "day" ORDER BY "position" ASC LIMIT 100
 - [BUG-32](BUG-32-rollup-by-expression.md) — `ROLLUP` / `CUBE` за виразом
 - [SRC-07](SRC-07-computed-and-pseudo-columns.md) — Обчислювані й псевдоколонки
 - [AGG-09](AGG-09-computed-aggregate-fields.md) — Вирази над агрегатами
+- [AGG-10](AGG-10-latest-row-per-key.md) — Останній рядок на ключ
 
 ---
 

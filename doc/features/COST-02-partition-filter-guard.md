@@ -49,6 +49,7 @@ public class Event
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 - [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: запит без фільтра за партицією має запис аудиту
 - [COST-12](COST-12-partition-metadata.md) — Метадані партицій як дані
+- [AGG-10](AGG-10-latest-row-per-key.md) — Останній рядок на ключ
 
 ---
 

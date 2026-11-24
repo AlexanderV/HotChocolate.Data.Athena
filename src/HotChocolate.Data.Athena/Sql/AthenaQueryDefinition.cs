@@ -82,6 +82,15 @@ public sealed partial record AthenaQueryDefinition
     /// <summary>The predicates of the <c>HAVING</c> clause, combined with <c>AND</c>.</summary>
     public IReadOnlyList<string> Having { get; init; } = [];
 
+    /// <summary>
+    /// Reads only the newest row of every key: all predicates choose the rows to pick from, <see cref="AthenaLatestRows.Conditions"/>
+    /// are checked on the row that was picked.
+    /// </summary>
+    public AthenaLatestRows? Latest { get; init; }
+
+    /// <summary>The name of the number of a row among the rows of its key, see <see cref="Latest"/>.</summary>
+    public const string LatestRank = "\"athena_latest\"";
+
     /// <summary>The select items are aggregate functions, even without <see cref="GroupBy"/>.</summary>
     public bool IsAggregate { get; init; }
 
@@ -235,6 +244,34 @@ public sealed partial record AthenaQueryDefinition
                 ? EqualityColumns
                 : new HashSet<string>(EqualityColumns.Concat(equalityColumns), StringComparer.OrdinalIgnoreCase)
         };
+
+    /// <summary>
+    /// Picks the row with the newest <paramref name="order"/> for every value of <paramref name="key"/>, e.g. the current
+    /// state of every record of a table that stores each of its changes.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The rows are picked already.</exception>
+    public AthenaQueryDefinition LatestBy(AthenaColumn key, AthenaColumn order, bool descending)
+        => Latest is null
+            ? this with { Latest = new AthenaLatestRows([key.Sql], [$"{order.Sql} {(descending ? "DESC" : "ASC")}"], []) }
+            : throw new InvalidOperationException("The rows are picked by `LatestBy` already.");
+
+    /// <summary>Adds a column to the key of <see cref="LatestBy"/>: the rows of a composite key.</summary>
+    public AthenaQueryDefinition LatestKey(AthenaColumn key)
+        => Latest is { } latest
+            ? this with { Latest = latest with { Keys = [.. latest.Keys, key.Sql] } }
+            : throw new InvalidOperationException("`LatestKey` follows `LatestBy`.");
+
+    /// <summary>Adds a column that orders the rows of a key when the ones before it are equal.</summary>
+    public AthenaQueryDefinition LatestThenBy(AthenaColumn order, bool descending)
+        => Latest is { } latest
+            ? this with { Latest = latest with { Order = [.. latest.Order, $"{order.Sql} {(descending ? "DESC" : "ASC")}"] } }
+            : throw new InvalidOperationException("`LatestThenBy` follows `LatestBy`.");
+
+    /// <summary>Keeps the picked rows that satisfy <paramref name="condition"/>, e.g. the ones that are not deleted.</summary>
+    public AthenaQueryDefinition WhereLatest(string condition)
+        => Latest is { } latest
+            ? this with { Latest = latest with { Conditions = [.. latest.Conditions, condition] } }
+            : throw new InvalidOperationException("`WhereLatest` follows `LatestBy`.");
 
     /// <summary>Adds <c>column = value</c>, or <c>column IS NULL</c>.</summary>
     public AthenaQueryDefinition WhereEquals(AthenaColumn column, object? value)
@@ -586,29 +623,33 @@ public sealed partial record AthenaQueryDefinition
     {
         var derived = GetDerivedKeys();
 
-        sql.Append(derived.Length > 0
-            ? $" FROM (SELECT *, {string.Join(", ", derived.Select(d => $"{d.Sql} AS {d.Alias}"))} FROM {Table}"
-            : $" FROM {Table}");
+        var from = Table;
 
         if (TimeTravel is not null)
         {
-            sql.Append($" {TimeTravel}");
+            from += $" {TimeTravel}";
         }
 
         if (Sample is not null)
         {
-            sql.Append($" {Sample}");
+            from += $" {Sample}";
         }
 
-        if (Predicates.Count > 0)
+        var where = Predicates.Count > 0 ? $" WHERE {string.Join(" AND ", Predicates)}" : string.Empty;
+
+        if (Latest is { } latest)
         {
-            sql.Append($" WHERE {string.Join(" AND ", Predicates)}");
+            // The rows are numbered within their key among the rows that satisfy the predicates, the first one is kept.
+            var conditions = latest.Conditions.Select(c => $" AND {c}");
+            var ranked = $"SELECT *, row_number() OVER (PARTITION BY {string.Join(", ", latest.Keys)} ORDER BY {string.Join(", ", latest.Order)}) AS {LatestRank} FROM {from}{where}";
+
+            from = $"(SELECT * FROM ({ranked}) WHERE {LatestRank} = 1{string.Concat(conditions)})";
+            where = string.Empty;
         }
 
-        if (derived.Length > 0)
-        {
-            sql.Append(")");
-        }
+        sql.Append(derived.Length > 0
+            ? $" FROM (SELECT *, {string.Join(", ", derived.Select(d => $"{d.Sql} AS {d.Alias}"))} FROM {from}{where})"
+            : $" FROM {from}{where}");
 
         if (GroupBy.Count > 0)
         {
@@ -628,6 +669,14 @@ public sealed partial record AthenaQueryDefinition
         }
     }
 }
+
+/// <summary>
+/// The rows that are read: the newest one of every key, see <see cref="AthenaQueryDefinition.Latest"/>.
+/// </summary>
+/// <param name="Keys">The expressions that make the key.</param>
+/// <param name="Order">The sort items that put the newest row first.</param>
+/// <param name="Conditions">The conditions the picked row has to satisfy.</param>
+public sealed record AthenaLatestRows(IReadOnlyList<string> Keys, IReadOnlyList<string> Order, IReadOnlyList<string> Conditions);
 
 /// <summary>
 /// The ends of the range a filter restricts a column to; an end is <c>null</c> when the filter leaves it open.

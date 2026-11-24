@@ -312,6 +312,7 @@
 | [AGG-07](features/AGG-07-min-by-max-by.md) значення з екстремального рядка | `maxBy { поле(by: КОЛОНКА) }`, `minBy` | `MaxBy`, `MinBy` у C#; прапорці `MaxBy`, `MinBy` у `Functions` ([AGG-21](features/AGG-21-aggregation-settings.md)); доступ до обох колонок — `IAthenaColumnAuthorizer` | у `having` і `order` функцій від двох колонок немає |
 | [AGG-08](features/AGG-08-collecting-aggregates.md) збиральні агрегати | `arrayAgg { колонка(orderBy, direction, limit) }`, `listAgg { колонка(orderBy, direction, separator) }` | `ArrayAgg`, `ListAgg`, `MapAgg` у C#; `MaxCollected` — найбільший розмір списку; прапорці `ArrayAgg`, `ListAgg` у `Functions` ([AGG-21](features/AGG-21-aggregation-settings.md)) | `map_agg` з GraphQL (AGG-24); у `having` і `order` не називаються |
 | [AGG-09](features/AGG-09-computed-aggregate-fields.md) вирази над агрегатами | вибір поля, `order` за ним | `Compute(властивість, вираз)` у C#: арифметика, умови, `Math` над оголошеними властивостями результату | вираз клієнта в агрегації з GraphQL |
+| [AGG-10](features/AGG-10-latest-row-per-key.md) останній рядок на ключ | вибір агрегатів над поточним станом; `where` вибирає рядки, з яких береться останній | `LatestBy`, `LatestKey`, `LatestThenBy`, `WhereLatest` у C# і в `AthenaAggregation<T>()` | список рядків (`AthenaQuery<T>`) без дублікатів версій |
 | [AGG-21](features/AGG-21-aggregation-settings.md) дозволене в агрегації | бачить дозволене у схемі: звужені enum колонок, функцій, режимів, одиниць часу | `[UseAthenaAggregation<T>(Functions, GroupByFields, AggregateFields, Groupings, MaxGroupKeys, DefaultGroupBy, TimeUnits, TimeZones, DefaultTimeZone)]`, `descriptor.UseAthenaAggregation<T>(...)`; ліміти груп — `[AthenaSettings]` на полі | на користувача — [HC-17](features/HC-17-final-query-stage.md), над текстом SQL; типові значення на сутність |
 
 ### SQL: джерела, зв'язки, формати таблиць
@@ -419,7 +420,7 @@
 | SRC-24, SRC-14, SRC-27 | аргументи на полі сутності: фільтр і зріз масиву, ключ `map`, шлях JSON, параметр виразу, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
 | AGG-11 – AGG-16, AGG-19, AGG-20, AGG-23, AGG-24, MIX-02, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
-| AGG-10, AGG-17, AGG-22, SRC-10, SRC-23, MIX-03, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
+| AGG-17, AGG-22, SRC-10, SRC-23, MIX-03, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
 | HC-06 | `first` / `after` на полі зв'язку, поверх SRC-03 | межі — SRC-26, налаштування зв'язку — SRC-29 |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |

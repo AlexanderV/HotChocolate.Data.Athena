@@ -307,6 +307,38 @@ public class Query
             .Compute(r => r.Percent, r => Math.Round(r.Share!.Value * 100, 1))
             .Compute(r => r.Level, r => r.Count > 3 ? "many" : "few");
 
+    // AGG-10
+    [UseFiltering(typeof(Change))]
+    public IExecutable<ChangeStats> GetAllChangeStats(IResolverContext context)
+        => context.AthenaAggregate<Change, ChangeStats>("memory.default.changes", g => g
+            .Key(r => r.Region, c => c.Region)
+            .Count(r => r.Count)
+            .Sum(r => r.Total, c => c.Amount));
+
+    [UseFiltering(typeof(Change))]
+    public IExecutable<ChangeStats> GetCurrentChangeStats(IResolverContext context)
+        => context.AthenaAggregate<Change, ChangeStats>("memory.default.changes", g => g
+            .LatestBy(c => c.Id, c => c.Version)
+            .Key(r => r.Region, c => c.Region)
+            .Count(r => r.Count)
+            .Sum(r => r.Total, c => c.Amount));
+
+    [UseFiltering(typeof(Change))]
+    public IExecutable<ChangeStats> GetLiveChangeStats(IResolverContext context)
+        => context.AthenaAggregate<Change, ChangeStats>("memory.default.changes", g => g
+            .LatestBy(c => c.Id, c => c.Version)
+            .WhereLatest(c => c.Op != "delete")
+            .Key(r => r.Region, c => c.Region)
+            .Count(r => r.Count)
+            .Sum(r => r.Total, c => c.Amount));
+
+    [UseAthenaAggregation<Change>]
+    public Task<IReadOnlyList<AthenaAggregateRow>> GetChangesAggregate(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregation<Change>("memory.default.changes")
+            .LatestBy(c => c.Id, c => c.Version)
+            .WhereLatest(c => c.Op != "delete")
+            .ExecuteAsync(ct);
+
     [UseAthenaAggregation<Ledger>]
     public Task<IReadOnlyList<AthenaAggregateRow>> GetLedgerAggregate(IResolverContext context, CancellationToken ct)
         => context.AthenaAggregation<Ledger>("memory.default.ledger").ExecuteAsync(ct);
@@ -389,6 +421,30 @@ public class LedgerLabels
     public string? AccountUpper { get; set; }
 
     public string? Label { get; set; }
+}
+
+public class Change
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string? Region { get; set; }
+
+    public string? Status { get; set; }
+
+    public long Amount { get; set; }
+
+    public int Version { get; set; }
+
+    public string? Op { get; set; }
+}
+
+public class ChangeStats
+{
+    public string? Region { get; set; }
+
+    public long Count { get; set; }
+
+    public long? Total { get; set; }
 }
 
 public class Ledger

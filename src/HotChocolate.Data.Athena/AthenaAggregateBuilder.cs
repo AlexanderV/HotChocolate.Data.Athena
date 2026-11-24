@@ -15,6 +15,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     private readonly List<Func<AthenaQueryDefinition, AthenaQueryDefinition>> _predicates = [];
     private readonly List<string> _having = [];
     private AthenaGroupingMode _groupingMode;
+    private bool _latest;
 
     internal List<AthenaAggregateItem> Items { get; } = [];
 
@@ -264,6 +265,75 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     {
         _groupingMode = AthenaGroupingMode.Cube;
         return this;
+    }
+
+    /// <summary>
+    /// Reads only the newest row of every <paramref name="key"/>: the current state of a table that stores each change of a
+    /// record. The newest row is the one with the biggest <paramref name="orderBy"/>. Every predicate, of the server and of
+    /// the client, chooses the rows to pick from; what the picked row has to satisfy is <see cref="WhereLatest"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The rows are picked by <c>LatestBy</c> already.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> LatestBy<TKey, TOrder>(
+        Expression<Func<TSource, TKey>> key,
+        Expression<Func<TSource, TOrder>> orderBy,
+        bool descending = true)
+    {
+        if (_latest)
+        {
+            throw new InvalidOperationException("The rows are picked by `LatestBy` already.");
+        }
+
+        var keyColumn = _sourceMap.GetColumn(key);
+        var orderColumn = _sourceMap.GetColumn(orderBy);
+
+        _predicates.Add(query => query.LatestBy(keyColumn, orderColumn, descending));
+        _latest = true;
+        return this;
+    }
+
+    /// <summary>Adds a column to the key of <see cref="LatestBy{TKey, TOrder}"/>: a record with a composite key.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> LatestKey<TKey>(Expression<Func<TSource, TKey>> key)
+    {
+        RequireLatest(nameof(LatestKey));
+
+        var column = _sourceMap.GetColumn(key);
+
+        _predicates.Add(query => query.LatestKey(column));
+        return this;
+    }
+
+    /// <summary>Adds a column that orders the rows of one key when the ones before it are equal, so that the newest row is certain.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> LatestThenBy<TOrder>(Expression<Func<TSource, TOrder>> orderBy, bool descending = true)
+    {
+        RequireLatest(nameof(LatestThenBy));
+
+        var column = _sourceMap.GetColumn(orderBy);
+
+        _predicates.Add(query => query.LatestThenBy(column, descending));
+        return this;
+    }
+
+    /// <summary>
+    /// Keeps the rows <see cref="LatestBy{TKey, TOrder}"/> picked that satisfy <paramref name="condition"/>, e.g.
+    /// <c>r => r.Op != "delete"</c>: a record whose newest row is a deletion is left out altogether.
+    /// </summary>
+    /// <exception cref="NotSupportedException">A part of the condition has no translation into SQL.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> WhereLatest(Expression<Func<TSource, bool>> condition)
+    {
+        RequireLatest(nameof(WhereLatest));
+
+        var sql = AthenaPredicateTranslator.ToSql(condition, _sourceMap);
+
+        _predicates.Add(query => query.WhereLatest(sql));
+        return this;
+    }
+
+    private void RequireLatest(string method)
+    {
+        if (!_latest)
+        {
+            throw new InvalidOperationException($"`{method}` follows `LatestBy`.");
+        }
     }
 
     /// <summary>
