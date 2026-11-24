@@ -17,6 +17,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     private readonly List<string> _groupFilter = [];
     private AthenaGroupingMode _groupingMode;
     private bool _latest;
+    private bool _marksSubtotals;
     private AthenaColumn[][]? _sets;
     private AthenaUnnest? _unnest;
 
@@ -257,6 +258,26 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
 
         _having.Add($"{item.Sql} {symbol} {PrestoSqlFormatter.FormatValue(value)}");
         return this;
+    }
+
+    /// <summary>
+    /// Marks the rows of subtotals: <paramref name="target"/> (a <c>bool</c>) is <c>true</c> in the rows of
+    /// <see cref="Rollup"/>, <see cref="Cube"/> or <see cref="GroupingSets"/> that do not group by <paramref name="key"/>, and
+    /// <c>false</c> in its groups, even when the value of the key there is <c>NULL</c>: <c>grouping(key) = 1</c>. The key has to be
+    /// declared with <c>Key</c> before; the subtotals are checked when the query is built.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The key was not declared with <c>Key</c> before.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> RolledUp<TTarget>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TResult, object?>> key)
+    {
+        var column = _resultMap.GetColumn(key);
+        var item = Items.LastOrDefault(i => i.Target == column && i.IsKey)
+            ?? throw new InvalidOperationException($"`{column.Property.Name}` is not a key declared with `Key` before `RolledUp`.");
+
+        _marksSubtotals = true;
+
+        return Add(target, $"grouping({item.Sql}) = 1");
     }
 
     /// <summary>
@@ -591,7 +612,9 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
             : throw new ArgumentOutOfRangeException(nameof(offset), "The offset must not be negative.");
 
     internal AthenaQueryDefinition Apply(AthenaQueryDefinition query)
-        => _predicates.Aggregate(query, (current, predicate) => predicate(current)) with
+        => _marksSubtotals && _groupingMode == AthenaGroupingMode.Default && _sets is null
+            ? throw new InvalidOperationException("`RolledUp` marks the rows of subtotals: the description needs `Rollup`, `Cube` or `GroupingSets`.")
+            : _predicates.Aggregate(query, (current, predicate) => predicate(current)) with
         {
             Having = [.. _having],
             GroupFilter = [.. _groupFilter],

@@ -221,7 +221,20 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         // Only the aggregates of the selection set are computed.
         foreach (var selected in context.GetSelectedField().GetFields())
         {
-            if (selected.Field.Name == "count")
+            if (selected.Field.Name == "rolledUp")
+            {
+                // A key is aggregated away in a row only when the rows are grouped into subtotals.
+                var subtotals = mode != AthenaGroupingMode.Default || sets is not null;
+
+                foreach (var field in selected.GetFields())
+                {
+                    if (byField.TryGetValue(field.Field.Name, out var column) && keys.FirstOrDefault(k => k.Column == column) is { } key)
+                    {
+                        items.Add($"{(subtotals ? $"grouping({key.Sql}) = 1" : "false")} AS {Quote(AthenaAggregateSchema.GroupingAlias(column))}");
+                    }
+                }
+            }
+            else if (selected.Field.Name == "count")
             {
                 var (condition, suffix) = Where(selected.Selection);
 

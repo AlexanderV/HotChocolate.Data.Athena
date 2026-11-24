@@ -159,6 +159,7 @@
 | [AGG-22](AGG-22-filter-by-window.md) | Відбір груп за результатом вікна | сервер |
 | [AGG-23](AGG-23-conditions-on-aggregate-fields.md) | Умова клієнта на полі функції агрегації | клієнт |
 | [AGG-24](AGG-24-map-aggregate.md) | `map_agg` з GraphQL | клієнт |
+| [AGG-25](AGG-25-rolled-up-marks.md) | Позначка підсумкового рядка в `ROLLUP`, `CUBE` і `GROUPING SETS` | клієнт |
 | [AGG-21](AGG-21-aggregation-settings.md) | Що сервер дозволяє в агрегації з GraphQL | сервер |
 
 ### SQL: джерела, зв'язки, формати таблиць

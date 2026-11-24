@@ -86,6 +86,7 @@ GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LI
 - [AGG-11](AGG-11-group-by-array-elements.md) — Групування за елементами масиву
 - [AGG-12](AGG-12-grouping-sets.md) — `GROUPING SETS` з довільними наборами ключів
 - [AGG-23](AGG-23-conditions-on-aggregate-fields.md) — Умова клієнта на полі функції агрегації
+- [AGG-25](AGG-25-rolled-up-marks.md) — Позначка підсумкового рядка в `ROLLUP`, `CUBE` і `GROUPING SETS`
 
 ---
 

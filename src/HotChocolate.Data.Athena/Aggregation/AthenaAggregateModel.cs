@@ -213,6 +213,9 @@ internal static class AthenaAggregateSchema
 
     public static string KeyAlias(AthenaColumn column) => $"k_{column.Name}";
 
+    /// <summary><c>g_zone</c>: whether the key is aggregated away in the row, see <c>rolledUp</c>.</summary>
+    public static string GroupingAlias(AthenaColumn column) => $"g_{column.Name}";
+
     /// <summary>The array columns whose elements can be grouped by.</summary>
     public static IEnumerable<AthenaColumn> ArrayColumns(Type entityType)
         => AthenaEntityMap.For(entityType).Columns.Where(c => ElementType(c) is not null);

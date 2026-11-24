@@ -269,6 +269,14 @@ internal sealed class AthenaAggregationTypes
                 AddWhere(model, count);
             }
 
+            if (model.HasGrouping || model.HasSets)
+            {
+                descriptor.Field("rolledUp")
+                    .Description("For each key: true when the key is aggregated away in this row, i.e. the row is a subtotal, false when the row is a group of the key, even when its value is null.")
+                    .Resolve(context => new ValueTask<object?>(context.Parent<AthenaAggregateRow>()))
+                    .Extend().Configuration.Type = use.Nullable(RolledUp(model));
+            }
+
             foreach (var function in model.ColumnFunctions)
             {
                 var field = descriptor.Field(AthenaAggregateSchema.FunctionFieldName(function));
@@ -291,6 +299,23 @@ internal sealed class AthenaAggregationTypes
                 }
 
                 field.Extend().Configuration.Type = use.NonNull(Fields(model, function));
+            }
+        }));
+
+    /// <summary>Whether each key is aggregated away in a row, e.g. <c>OrderAggregateRolledUp</c>.</summary>
+    private AthenaTypeRef RolledUp(AthenaAggregationModel model)
+        => Get($"{model.Name}AggregateRolledUp", model.Signature, name => new ObjectType(descriptor =>
+        {
+            descriptor.Name(name);
+
+            foreach (var column in model.KeyColumns)
+            {
+                var alias = AthenaAggregateSchema.GroupingAlias(column);
+
+                descriptor.Field(AthenaAggregateSchema.FieldName(column))
+                    .Description("True in a subtotal that does not group by this key, false in a group of it, null when the request does not group by it.")
+                    .Type(typeof(bool?))
+                    .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(alias, typeof(bool)));
             }
         }));
 

@@ -231,6 +231,14 @@ public class Query
             .WindowAvg(r => r.Moving, r => r.Total, w => w.PartitionBy(r => r.Account).OrderBy(r => r.Day).Rows(1))
             .WindowSum(r => r.All, r => r.Total, w => w.PartitionBy(r => r.Account)));
 
+    // AGG-25
+    public IExecutable<LedgerMarked> GetLedgerMarked(IResolverContext context)
+        => context.AthenaAggregate<Ledger, LedgerMarked>("memory.default.ledger", g => g
+            .Key(r => r.Note, l => l.Note)
+            .Count(r => r.Count)
+            .RolledUp(r => r.IsTotal, r => r.Note)
+            .Rollup());
+
     // AGG-22
     [UseOffsetPaging(IncludeTotalCount = true)]
     [UseSorting]
@@ -531,6 +539,15 @@ public class Ledger
 
     [AthenaExpression("upper(\"account\")")]
     public string? AccountUpper { get; set; }
+}
+
+public class LedgerMarked
+{
+    public string? Note { get; set; }
+
+    public long Count { get; set; }
+
+    public bool IsTotal { get; set; }
 }
 
 public class LedgerWindow

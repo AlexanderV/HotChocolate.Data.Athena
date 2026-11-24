@@ -46,7 +46,7 @@ context.AthenaAggregate<Log, ZoneStats>("logs", g => g
 - **Кожен ключ має бути в якомусь наборі.** Колонка з `groupBy` чи `timeBuckets`, яку не названо в жодному наборі, дає помилку («is a key of the groups but is in none of the `groupingSets`»); у C# — `InvalidOperationException` для `Key`, якого немає в наборах, і для набору, що називає не `Key`.
 - **Однакові набори рахуються один раз, колонка в наборі — теж.** Рушій повторив би групи для кожного дубліката набору (перевірено на Trino: набори `(k), (k)` дали рядки двічі), тому бібліотека їх прибирає. Набори `[A, B]` і `[B, A]` — один набір.
 - **Ключі-вирази** (обчислювана колонка, кошик часу) рушій у `GROUPING SETS` не приймає («GROUP BY expression must be a column reference», перевірено на Trino); їх обчислює похідна таблиця, як для `ROLLUP` ([BUG-32](BUG-32-rollup-by-expression.md)).
-- **`NULL` у ключі двозначний.** Рядок із `NULL` у ключі може бути як підсумком набору без цього ключа, так і групою справжніх порожніх значень: функції `grouping(...)`, яка розрізняє їх, немає — [AGG-25](../checklist.md).
+- **`NULL` у ключі двозначний, позначка його розрізняє.** Рядок із `NULL` у ключі може бути як підсумком набору без цього ключа, так і групою справжніх порожніх значень; поле `rolledUp` каже, який із двох — [AGG-25](AGG-25-rolled-up-marks.md).
 - **Межа.** `MaxGroupingSets` (типово 32, `0` — без межі) — найбільше наборів у запиті; більше дає помилку до запиту. Кожен набір — окрема група для Athena. Прапорець `Sets` у `Groupings` вмикає аргумент; `Groupings = Rollup | Cube` його прибирає. Загальна межа ключів `MaxGroupKeys` і межа складності `having` ([SEC-05](SEC-05-filter-complexity-limits.md)) діють як завжди.
 - **Нове в схемі.** Кожне поле агрегації з ключами отримує аргумент `groupingSets: [[…Field!]!]`; прибрати його можна прапорцем `Groupings`.
 - `having`, `order`, `skip` / `take`, `totalCount` працюють по групах усіх наборів.
@@ -59,6 +59,7 @@ context.AthenaAggregate<Log, ZoneStats>("logs", g => g
 - [AGG-03](AGG-03-percentiles-time-buckets-null-order.md) — Групування за часом
 - [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
 - [BUG-32](BUG-32-rollup-by-expression.md) — `ROLLUP` / `CUBE` за виразом
+- [AGG-25](AGG-25-rolled-up-marks.md) — Позначка підсумкового рядка
 
 ---
 
