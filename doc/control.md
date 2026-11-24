@@ -307,6 +307,7 @@
 | [AGG-02](features/AGG-02-client-shaped-aggregations.md) агрегація з GraphQL | `groupBy`, функції, `having`, `order`, `grouping`, `skip`, `take`, `where` | `.Where()`, `.AllowFullScan()`, `.WithWorkGroup()`; доступ до колонок — `IAthenaColumnAuthorizer`; дозволене клієнтові — [AGG-21](features/AGG-21-aggregation-settings.md) | рішення на користувача щодо функцій і режимів — [HC-17](features/HC-17-final-query-stage.md), над текстом SQL |
 | [AGG-03](features/AGG-03-percentiles-time-buckets-null-order.md) перцентилі, час, порядок `NULL` | `approxPercentile(percentile:)`, `APPROX_PERCENTILE` у `having` / `order`, `timeBuckets` (`unit`, `timeZone`), `nulls` в `order` | доступ до колонок — `IAthenaColumnAuthorizer` (`Group` для кошика, `Aggregate` для перцентиля); одиниці й часові пояси — `TimeUnits`, `TimeZones`, `DefaultTimeZone` ([AGG-21](features/AGG-21-aggregation-settings.md)) | межі для самого перцентиля |
 | [AGG-04](features/AGG-04-having-approximate-rollup.md) `HAVING`, наближені, `ROLLUP` у C# | значення умови — якщо резолвер передасть аргумент | усе фіксує код | |
+| [AGG-05](features/AGG-05-window-functions.md) вікна над групами | вибір поля з рангом, сумою наростанням, сусіднім значенням; `order` за ним | `Rank`, `WindowSum`, `Lag`… у C#-описі: розбиття, порядок, рамка | відібрати групи за вікном (AGG-22) |
 | [AGG-21](features/AGG-21-aggregation-settings.md) дозволене в агрегації | бачить дозволене у схемі: звужені enum колонок, функцій, режимів, одиниць часу | `[UseAthenaAggregation<T>(Functions, GroupByFields, AggregateFields, Groupings, MaxGroupKeys, DefaultGroupBy, TimeUnits, TimeZones, DefaultTimeZone)]`, `descriptor.UseAthenaAggregation<T>(...)`; ліміти груп — `[AthenaSettings]` на полі | на користувача — [HC-17](features/HC-17-final-query-stage.md), над текстом SQL; типові значення на сутність |
 
 ### SQL: джерела, зв'язки, формати таблиць
@@ -414,7 +415,7 @@
 | SRC-24, SRC-14, SRC-27 | аргументи на полі сутності: фільтр і зріз масиву, ключ `map`, шлях JSON, параметр виразу, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
 | AGG-06 – AGG-08, AGG-11 – AGG-16, AGG-19, AGG-20, MIX-02, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
-| AGG-05, AGG-09, AGG-10, AGG-17, SRC-10, SRC-23, MIX-03, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
+| AGG-09, AGG-10, AGG-17, AGG-22, SRC-10, SRC-23, MIX-03, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
 | HC-06 | `first` / `after` на полі зв'язку, поверх SRC-03 | межі — SRC-26, налаштування зв'язку — SRC-29 |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |

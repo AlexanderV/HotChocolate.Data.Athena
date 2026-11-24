@@ -89,6 +89,12 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         var item = Items.FirstOrDefault(i => i.Target == column && !i.IsKey)
             ?? throw new InvalidOperationException($"`{column.Property.Name}` is not a declared aggregate.");
 
+        if (item.IsWindow)
+        {
+            // The engine computes a window after HAVING: there is no value to compare yet.
+            throw new InvalidOperationException($"`{column.Property.Name}` is a window function, `Having` cannot filter by it.");
+        }
+
         var symbol = comparison switch
         {
             AthenaComparison.Equal => "=",
@@ -152,6 +158,103 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         return this;
     }
 
+    /// <summary><c>row_number()</c> over the groups: 1, 2, 3, ... in the order of the window.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> RowNumber<TTarget>(
+        Expression<Func<TResult, TTarget>> target,
+        Action<AthenaWindowBuilder<TResult>>? window = null)
+        => Window(target, "row_number()", AthenaWindowKind.Ranking, window);
+
+    /// <summary><c>rank()</c>: groups that tie share a rank and the next one skips the numbers they took.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> Rank<TTarget>(
+        Expression<Func<TResult, TTarget>> target,
+        Action<AthenaWindowBuilder<TResult>>? window = null)
+        => Window(target, "rank()", AthenaWindowKind.Ranking, window);
+
+    /// <summary><c>dense_rank()</c>: like <see cref="Rank{TTarget}"/> without gaps.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> DenseRank<TTarget>(
+        Expression<Func<TResult, TTarget>> target,
+        Action<AthenaWindowBuilder<TResult>>? window = null)
+        => Window(target, "dense_rank()", AthenaWindowKind.Ranking, window);
+
+    /// <summary><c>percent_rank()</c>: the rank as a share within [0, 1].</summary>
+    public AthenaAggregateBuilder<TSource, TResult> PercentRank<TTarget>(
+        Expression<Func<TResult, TTarget>> target,
+        Action<AthenaWindowBuilder<TResult>>? window = null)
+        => Window(target, "percent_rank()", AthenaWindowKind.Ranking, window);
+
+    /// <summary><c>cume_dist()</c>: the share of the groups that are not after this one.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> CumeDist<TTarget>(
+        Expression<Func<TResult, TTarget>> target,
+        Action<AthenaWindowBuilder<TResult>>? window = null)
+        => Window(target, "cume_dist()", AthenaWindowKind.Ranking, window);
+
+    /// <summary><c>ntile(n)</c>: splits the groups into <paramref name="buckets"/> parts of nearly the same size, numbered from 1.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> Ntile<TTarget>(
+        Expression<Func<TResult, TTarget>> target,
+        int buckets,
+        Action<AthenaWindowBuilder<TResult>>? window = null)
+        => buckets > 0
+            ? Window(target, $"ntile({buckets})", AthenaWindowKind.Ranking, window)
+            : throw new ArgumentOutOfRangeException(nameof(buckets), "The number of parts has to be positive.");
+
+    /// <summary>
+    /// <c>sum(value) OVER (...)</c>: with an order a running total up to the current group, without one the total
+    /// of the whole window. <paramref name="value"/> is a key or an aggregate declared before.
+    /// </summary>
+    public AthenaAggregateBuilder<TSource, TResult> WindowSum<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TResult, TValue>> value,
+        Action<AthenaWindowBuilder<TResult>>? window = null)
+        => Window(target, $"sum({ItemSql(value)})", AthenaWindowKind.Aggregate, window);
+
+    /// <summary><c>avg(value) OVER (...)</c>: with <see cref="AthenaWindowBuilder{TResult}.Rows"/> a moving average.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> WindowAvg<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TResult, TValue>> value,
+        Action<AthenaWindowBuilder<TResult>>? window = null)
+        => Window(target, $"avg({ItemSql(value)})", AthenaWindowKind.Aggregate, window);
+
+    /// <summary><c>min(value) OVER (...)</c></summary>
+    public AthenaAggregateBuilder<TSource, TResult> WindowMin<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TResult, TValue>> value,
+        Action<AthenaWindowBuilder<TResult>>? window = null)
+        => Window(target, $"min({ItemSql(value)})", AthenaWindowKind.Aggregate, window);
+
+    /// <summary><c>max(value) OVER (...)</c></summary>
+    public AthenaAggregateBuilder<TSource, TResult> WindowMax<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TResult, TValue>> value,
+        Action<AthenaWindowBuilder<TResult>>? window = null)
+        => Window(target, $"max({ItemSql(value)})", AthenaWindowKind.Aggregate, window);
+
+    /// <summary><c>count(value) OVER (...)</c>: the groups with a value.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> WindowCount<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TResult, TValue>> value,
+        Action<AthenaWindowBuilder<TResult>>? window = null)
+        => Window(target, $"count({ItemSql(value)})", AthenaWindowKind.Aggregate, window);
+
+    /// <summary><c>lag(value, offset)</c>: the value of the group <paramref name="offset"/> places before this one in the order of the window; <c>NULL</c> for the first. The window needs an order.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> Lag<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TResult, TValue>> value,
+        Action<AthenaWindowBuilder<TResult>> window,
+        int offset = 1)
+        => offset >= 0
+            ? Window(target, $"lag({ItemSql(value)}, {offset})", AthenaWindowKind.Offset, window)
+            : throw new ArgumentOutOfRangeException(nameof(offset), "The offset must not be negative.");
+
+    /// <summary><c>lead(value, offset)</c>: the value of the group <paramref name="offset"/> places after this one; <c>NULL</c> for the last. The window needs an order.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> Lead<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TResult, TValue>> value,
+        Action<AthenaWindowBuilder<TResult>> window,
+        int offset = 1)
+        => offset >= 0
+            ? Window(target, $"lead({ItemSql(value)}, {offset})", AthenaWindowKind.Offset, window)
+            : throw new ArgumentOutOfRangeException(nameof(offset), "The offset must not be negative.");
+
     internal AthenaQueryDefinition Apply(AthenaQueryDefinition query)
         => _predicates.Aggregate(query, (current, predicate) => predicate(current)) with
         {
@@ -159,11 +262,36 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
             GroupingMode = _groupingMode
         };
 
-    private AthenaAggregateBuilder<TSource, TResult> Add(LambdaExpression target, string sql, bool isKey = false)
+    private AthenaAggregateBuilder<TSource, TResult> Add(LambdaExpression target, string sql, bool isKey = false, bool isWindow = false)
     {
-        Items.Add(new AthenaAggregateItem(_resultMap.GetColumn(target), sql, isKey));
+        Items.Add(new AthenaAggregateItem(_resultMap.GetColumn(target), sql, isKey, isWindow));
         return this;
+    }
+
+    private AthenaAggregateBuilder<TSource, TResult> Window(
+        LambdaExpression target,
+        string function,
+        AthenaWindowKind kind,
+        Action<AthenaWindowBuilder<TResult>>? configure)
+    {
+        var window = new AthenaWindowBuilder<TResult>(ItemSql);
+        configure?.Invoke(window);
+
+        return Add(target, window.Over(function, kind), isWindow: true);
+    }
+
+    // A window reads the groups of the result: its keys and aggregates, declared before it.
+    private string ItemSql(LambdaExpression item)
+    {
+        var column = _resultMap.GetColumn(item);
+        var declared = Items.LastOrDefault(i => i.Target == column)
+            ?? throw new InvalidOperationException(
+                $"`{column.Property.Name}` is not a key or an aggregate declared before the window that uses it.");
+
+        return declared.IsWindow
+            ? throw new InvalidOperationException($"`{column.Property.Name}` is a window function: another window cannot read it.")
+            : declared.Sql;
     }
 }
 
-internal sealed record AthenaAggregateItem(AthenaColumn Target, string Sql, bool IsKey);
+internal sealed record AthenaAggregateItem(AthenaColumn Target, string Sql, bool IsKey, bool IsWindow = false);

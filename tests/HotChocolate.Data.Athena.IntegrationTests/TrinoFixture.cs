@@ -61,6 +61,7 @@ public sealed class TrinoFixture : IAsyncLifetime
         await CreateMomentsAsync();
         await CreateCalendarsAsync();
         await CreateBasketsAsync();
+        await CreateLedgerAsync();
         await CreateAccountsAsync();
         await CreateLakeAsync();
 
@@ -214,6 +215,24 @@ public sealed class TrinoFixture : IAsyncLifetime
              ARRAY[CAST(ROW('s-1', BIGINT '1') AS ROW(sku varchar, qty bigint)), CAST(ROW('s-2', BIGINT '2') AS ROW(sku varchar, qty bigint)), CAST(ROW('s-3', BIGINT '3') AS ROW(sku varchar, qty bigint))]),
             ('b-2', ARRAY[], ARRAY[], ARRAY[]),
             ('b-3', NULL, NULL, NULL)
+            """);
+    }
+
+    // AGG-05 - AGG-12: postings of two accounts over three days.
+    private async Task CreateLedgerAsync()
+    {
+        await Runner.ExecuteAsync(
+            "CREATE TABLE memory.default.ledger (id varchar, account varchar, day date, kind varchar, amount decimal(10, 2), qty integer, ok boolean, tags array(varchar), note varchar)");
+
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.ledger VALUES
+            ('l-1', 'a', DATE '2024-01-01', 'sale',   10.00, 1, true,  ARRAY['x', 'y'], 'first'),
+            ('l-2', 'a', DATE '2024-01-02', 'sale',   20.00, 2, true,  ARRAY['x'],      'second'),
+            ('l-3', 'a', DATE '2024-01-02', 'refund', -5.00, 1, false, ARRAY['y'],      NULL),
+            ('l-4', 'a', DATE '2024-01-03', 'sale',   30.00, 3, true,  ARRAY[],         'fourth'),
+            ('l-5', 'b', DATE '2024-01-01', 'sale',   40.00, 4, false, ARRAY['x', 'z'], 'b1'),
+            ('l-6', 'b', DATE '2024-01-03', 'sale',   60.00, 6, true,  NULL,            'b2')
             """);
     }
 

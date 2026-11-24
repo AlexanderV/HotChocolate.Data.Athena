@@ -35,6 +35,7 @@ FROM "logs" GROUP BY ROLLUP ("zone", "species") HAVING count(*) > 5
 - `Rollup()` додає підсумкові рядки: у них ключі, за якими підсумовано, дорівнюють `NULL`. `Cube()` дає підсумки за всіма комбінаціями ключів. Ключ-вираз (обчислювана колонка) під `Rollup()` / `Cube()` рахується в похідній таблиці ([BUG-32](BUG-32-rollup-by-expression.md)).
 - `ApproxPercentile` над колонкою `decimal` рахується як `double` ([BUG-33](BUG-33-percentile-of-decimal.md)).
 - Ті самі функції з боку клієнта: `approxDistinct` — [AGG-02](AGG-02-client-shaped-aggregations.md), `approxPercentile` — [AGG-03](AGG-03-percentiles-time-buckets-null-order.md).
+- [AGG-05](AGG-05-window-functions.md) — Віконні функції над групами агрегації
 
 ---
 

@@ -52,7 +52,7 @@ public sealed class AthenaSqlSources
         "count", "sum", "avg", "min", "max", "approx_distinct", "approx_percentile", "grouping", "date_trunc",
 
         // The rows of each parent of a relation.
-        "row_number",
+        "row_number", "rank", "dense_rank", "percent_rank", "cume_dist", "ntile", "lag", "lead",
 
         // Masks.
         "sha256", "to_utf8", "concat", "regexp_replace"

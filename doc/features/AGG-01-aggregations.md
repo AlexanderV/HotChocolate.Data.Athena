@@ -56,6 +56,7 @@ FROM "logs" WHERE "zone" = 'A' GROUP BY "species" ORDER BY "count" DESC LIMIT 10
 - [AGG-04](AGG-04-having-approximate-rollup.md) — `HAVING`, наближені агрегати, `ROLLUP`
 - [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
+- [AGG-05](AGG-05-window-functions.md) — Віконні функції над групами агрегації
 
 ---
 

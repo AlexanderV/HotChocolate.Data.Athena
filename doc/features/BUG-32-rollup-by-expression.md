@@ -38,6 +38,7 @@ GROUP BY CUBE ("athena_g1") ORDER BY "athena_g1" ASC LIMIT 100
 - [AGG-02](AGG-02-client-shaped-aggregations.md) — Агрегації, якими керує GraphQL-запит
 - [AGG-03](AGG-03-percentiles-time-buckets-null-order.md) — Перцентилі, групування за часом, порядок `NULL`
 - [AGG-04](AGG-04-having-approximate-rollup.md) — `HAVING`, наближені агрегати, `ROLLUP`
+- [AGG-05](AGG-05-window-functions.md) — Віконні функції над групами агрегації
 
 ---
 

@@ -217,6 +217,78 @@ public class Query
     [UseSorting]
     public Task<Connection<Order>> GetNewestOrderConnection(IResolverContext context, CancellationToken ct)
         => context.AthenaQuery<Order>(Table).OrderByDefault(o => o.Created, descending: true).ToConnectionAsync(context, ct);
+
+    // AGG-05
+    [UseSorting]
+    public IExecutable<LedgerWindow> GetLedgerWindows(IResolverContext context)
+        => context.AthenaAggregate<Ledger, LedgerWindow>("memory.default.ledger", g => g
+            .Key(r => r.Account, l => l.Account)
+            .Key(r => r.Day, l => l.Day)
+            .Sum(r => r.Total, l => l.Amount)
+            .Rank(r => r.Position, w => w.PartitionBy(r => r.Account).OrderByDescending(r => r.Total))
+            .WindowSum(r => r.Running, r => r.Total, w => w.PartitionBy(r => r.Account).OrderBy(r => r.Day))
+            .Lag(r => r.Previous, r => r.Total, w => w.PartitionBy(r => r.Account).OrderBy(r => r.Day))
+            .WindowAvg(r => r.Moving, r => r.Total, w => w.PartitionBy(r => r.Account).OrderBy(r => r.Day).Rows(1))
+            .WindowSum(r => r.All, r => r.Total, w => w.PartitionBy(r => r.Account)));
+
+    public IExecutable<LedgerRolledUp> GetLedgerRolledUp(IResolverContext context)
+        => context.AthenaAggregate<Ledger, LedgerRolledUp>("memory.default.ledger", g => g
+            .Key(r => r.AccountUpper, l => l.AccountUpper)
+            .Count(r => r.Count)
+            .WindowSum(r => r.Running, r => r.Count, w => w.OrderBy(r => r.AccountUpper, AthenaNullOrder.First))
+            .Rollup());
+}
+
+public class Ledger
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string? Account { get; set; }
+
+    public DateOnly Day { get; set; }
+
+    public string? Kind { get; set; }
+
+    public decimal Amount { get; set; }
+
+    public int Qty { get; set; }
+
+    public bool Ok { get; set; }
+
+    public List<string>? Tags { get; set; }
+
+    public string? Note { get; set; }
+
+    [AthenaExpression("upper(\"account\")")]
+    public string? AccountUpper { get; set; }
+}
+
+public class LedgerWindow
+{
+    public string? Account { get; set; }
+
+    public DateOnly Day { get; set; }
+
+    public decimal? Total { get; set; }
+
+    public long Position { get; set; }
+
+    public decimal? Running { get; set; }
+
+    public decimal? Previous { get; set; }
+
+    public double? Moving { get; set; }
+
+    public decimal? All { get; set; }
+}
+
+public class LedgerRolledUp
+{
+    public string? AccountUpper { get; set; }
+
+    public long Count { get; set; }
+
+    public long? Running { get; set; }
 }
 
 public class Order
