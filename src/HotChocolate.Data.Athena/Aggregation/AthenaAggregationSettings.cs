@@ -101,6 +101,15 @@ public sealed class AthenaAggregationSettings
 
     /// <summary>The most values <c>arrayAgg</c> returns for a group: its default and the biggest <c>limit</c> a client may ask for.</summary>
     public int MaxCollected { get; set; } = 100;
+
+    /// <summary>
+    /// The fields of the functions and <c>count</c> take a <c>where</c> argument: the function sees only the rows that satisfy it.
+    /// <c>false</c> removes the argument.
+    /// </summary>
+    public bool FieldFilters { get; set; } = true;
+
+    /// <summary>The most fields of one request that may carry a <c>where</c>; not limited when 0.</summary>
+    public int MaxFieldFilters { get; set; } = 8;
 }
 
 /// <summary>
@@ -184,6 +193,11 @@ internal sealed class AthenaAggregationModel
             ? settings.MaxCollected
             : throw new ArgumentException($"`{nameof(settings.MaxCollected)}` has to be positive.");
 
+        HasFieldFilters = settings.FieldFilters;
+        MaxFieldFilters = settings.MaxFieldFilters >= 0
+            ? settings.MaxFieldFilters
+            : throw new ArgumentException($"`{nameof(settings.MaxFieldFilters)}` must not be negative.");
+
         if (DefaultTimeZone is not null && TimeZones is not null && !TimeZones.Contains(DefaultTimeZone))
         {
             throw new ArgumentException(
@@ -232,6 +246,11 @@ internal sealed class AthenaAggregationModel
 
     public int MaxGroupingSets { get; }
 
+    /// <summary>The fields of the functions have the argument <c>where</c>.</summary>
+    public bool HasFieldFilters { get; }
+
+    public int MaxFieldFilters { get; }
+
     /// <summary>The functions that have a field of their own with the columns they apply to.</summary>
     public IEnumerable<AthenaAggregateFunction> ColumnFunctions
         => Functions.Where(f => f != AthenaAggregateFunction.Count && Columns(f).Any());
@@ -262,7 +281,8 @@ internal sealed class AthenaAggregationModel
             string.Join(",", Groupings),
             HasSets,
             MaxGroupingSets,
-            MaxCollected);
+            MaxCollected,
+            HasFieldFilters);
 
     public static AthenaAggregationModel Create(Type entityType, AthenaAggregationSettings settings)
         => new(entityType, settings);

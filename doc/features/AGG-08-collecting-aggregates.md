@@ -74,6 +74,7 @@ FROM "ledger" GROUP BY "account" LIMIT 100
 - [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
 - [AGG-06](AGG-06-conditional-aggregates.md) — Умовні агрегати
 - [AGG-07](AGG-07-min-by-max-by.md) — `min_by` / `max_by`
+- [AGG-23](AGG-23-conditions-on-aggregate-fields.md) — Умова клієнта на полі функції агрегації
 
 ---
 

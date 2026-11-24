@@ -87,9 +87,10 @@ public class CollectingAggregateTests
         var array = Flatten(Block(schema, "type VisitArrayAggFields"));
         var list = Flatten(Block(schema, "type VisitListAggFields"));
 
-        Assert.Contains("tag( orderBy: VisitField direction: AthenaSortDirection! = ASC limit: Int! = 100 ): [String]", array);
-        Assert.Contains("score( orderBy: VisitField direction: AthenaSortDirection! = ASC limit: Int! = 100 ): [Int!]", array);
-        Assert.Contains("tag( orderBy: VisitField direction: AthenaSortDirection! = ASC separator: String! = \", \" ): String", list);
+        Assert.Contains("tag( orderBy: VisitField direction: AthenaSortDirection! = ASC limit: Int! = 100", array);
+        Assert.Contains("score( orderBy: VisitField direction: AthenaSortDirection! = ASC limit: Int! = 100", array);
+        Assert.Contains("tag( orderBy: VisitField direction: AthenaSortDirection! = ASC separator: String! = \", \"", list);
+        Assert.Matches(@"limit: Int! = 100 .*where: VisitFilterInput \): \[String\]", array);
 
         // A function that returns many values cannot be compared or sorted by.
         var functions = Flatten(Block(schema, "enum AthenaAggregateFunction "));

@@ -249,9 +249,9 @@ public class AggregationBucketTests
         // A whole number stays whole, a decimal is computed as a double; text has no percentile.
         var percentiles = schema[schema.IndexOf("type OrderApproxPercentileFields", StringComparison.Ordinal)..];
         percentiles = percentiles[..percentiles.IndexOf('}')];
-        Assert.Contains("amount: Float", percentiles);
-        Assert.Contains("qty: Long", percentiles);
-        Assert.Contains("weight: Float", percentiles);
+        Assert.Matches(@"(?s)amount\(.*?\): Float", percentiles);
+        Assert.Matches(@"(?s)qty\(.*?\): Long", percentiles);
+        Assert.Matches(@"(?s)weight\(.*?\): Float", percentiles);
         Assert.DoesNotContain("customer", percentiles);
 
         Assert.Contains("timeBuckets: [OrderTimeBucketInput!]", schema);

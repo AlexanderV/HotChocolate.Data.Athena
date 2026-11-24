@@ -24,7 +24,7 @@ public class AggregationSettingsTests
 
         var group = Block(schema, "type SalesAggregate ");
         Assert.Contains("keys: SalesAggregateKeys!", group);
-        Assert.Contains("count: Long", group);
+        Assert.Matches(@"(?s)count(\(.*?\))?: Long", group);
         Assert.Contains("sum: SalesSumFields!", group);
         Assert.Contains("avg: SalesAvgFields!", group);
         Assert.DoesNotContain("min", group);
@@ -32,7 +32,7 @@ public class AggregationSettingsTests
         Assert.DoesNotContain("countDistinct", group);
         Assert.DoesNotContain("approxPercentile", group);
 
-        Assert.Equal("amount: Decimal", Block(schema, "type SalesSumFields").Split('@')[0].Trim());
+        Assert.Matches(@"(?s)^amount(\(.*?\))?: Decimal", Block(schema, "type SalesSumFields").Trim());
 
         var keys = Block(schema, "type SalesAggregateKeys");
         Assert.Contains("day", keys);

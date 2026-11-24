@@ -85,6 +85,7 @@ GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LI
 - [AGG-10](AGG-10-latest-row-per-key.md) — Останній рядок на ключ
 - [AGG-11](AGG-11-group-by-array-elements.md) — Групування за елементами масиву
 - [AGG-12](AGG-12-grouping-sets.md) — `GROUPING SETS` з довільними наборами ключів
+- [AGG-23](AGG-23-conditions-on-aggregate-fields.md) — Умова клієнта на полі функції агрегації
 
 ---
 

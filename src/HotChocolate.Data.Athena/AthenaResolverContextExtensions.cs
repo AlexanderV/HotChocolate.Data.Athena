@@ -393,6 +393,18 @@ public static class AthenaResolverContextExtensions
         // The filter is translated to SQL, the default middleware must not apply it again.
         filter.Handled(true);
 
+        var sql = TranslateFilter(context, map, filter, guard, options);
+
+        return sql.IsEmpty ? query : query.AddPredicate(sql.GetSql(), sql.RestrictedColumns, sql.EqualityColumns, sql.RangeBounds, sql.EqualityValueCounts);
+    }
+
+    internal static PrestoSqlContext TranslateFilter(
+        IResolverContext context,
+        AthenaEntityMap map,
+        IFilterContext filter,
+        AthenaColumnGuard guard,
+        AthenaOptions options)
+    {
         var sql = new PrestoSqlContext
         {
             ColumnUsed = column => guard.Demand(column, AthenaColumnUsage.Filter),
@@ -404,7 +416,7 @@ public static class AthenaResolverContextExtensions
         var visitor = context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default;
         visitor.Visit(filter, map, sql);
 
-        return sql.IsEmpty ? query : query.AddPredicate(sql.GetSql(), sql.RestrictedColumns, sql.EqualityColumns, sql.RangeBounds, sql.EqualityValueCounts);
+        return sql;
     }
 
     private static List<AthenaSortItem> GetOrderBy(

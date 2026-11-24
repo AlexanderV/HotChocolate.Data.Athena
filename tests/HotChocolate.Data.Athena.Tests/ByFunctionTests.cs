@@ -42,8 +42,8 @@ public class ByFunctionTests
 
         var fields = Block(schema, "type TicketMaxByFields");
 
-        Assert.Contains("status(by: TicketField!): String", fields.Replace("\n", " ").Replace("  ", " "));
-        Assert.Contains("priority(by: TicketField!)", fields.Replace("\n", " ").Replace("  ", " "));
+        Assert.Matches(@"(?s)status\(.*?by: TicketField!.*?\): String", fields);
+        Assert.Matches(@"(?s)priority\(.*?by: TicketField!", fields);
 
         // `having` and `order` name one column: they cannot name a function that needs two.
         var functions = Block(schema, "enum AthenaAggregateFunction ");

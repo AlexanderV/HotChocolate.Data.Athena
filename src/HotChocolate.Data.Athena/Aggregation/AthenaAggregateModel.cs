@@ -282,10 +282,11 @@ internal static class AthenaAggregateSchema
     /// <c>array_agg</c> of the values that are not <c>NULL</c>, in the order of <paramref name="by"/>, at most <paramref name="limit"/>
     /// of them, read as JSON.
     /// </summary>
-    public static string ArraySql(AthenaColumn column, AthenaColumn? by, bool descending, int limit)
+    public static string ArraySql(AthenaColumn column, AthenaColumn? by, bool descending, int limit, string? condition = null)
     {
         var order = by is null ? string.Empty : $" ORDER BY {by.Sql} {(descending ? "DESC" : "ASC")}";
-        var array = $"slice(array_agg({column.ValueSql}{order}) FILTER (WHERE {column.Sql} IS NOT NULL), 1, {limit})";
+        var rows = condition is null ? $"{column.Sql} IS NOT NULL" : $"{column.Sql} IS NOT NULL AND ({condition})";
+        var array = $"slice(array_agg({column.ValueSql}{order}) FILTER (WHERE {rows}), 1, {limit})";
 
         return AthenaJsonProjection.Build(ArrayType(column), array, array, column.IsFixedLength);
     }

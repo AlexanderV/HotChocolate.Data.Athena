@@ -84,9 +84,9 @@ public class ConditionalAggregateTests
         Assert.Contains("countIf: PaymentCountIfFields!", schema);
         Assert.Contains("boolAnd: PaymentBoolAndFields!", schema);
         Assert.Contains("boolOr: PaymentBoolOrFields!", schema);
-        Assert.Contains("paid: Long", Block(schema, "type PaymentCountIfFields"));
-        Assert.Contains("refunded: Long", Block(schema, "type PaymentCountIfFields"));
-        Assert.Contains("paid: Boolean", Block(schema, "type PaymentBoolAndFields"));
+        Assert.Matches(@"(?s)paid\(.*?\): Long", Block(schema, "type PaymentCountIfFields"));
+        Assert.Matches(@"(?s)refunded\(.*?\): Long", Block(schema, "type PaymentCountIfFields"));
+        Assert.Matches(@"(?s)paid\(.*?\): Boolean", Block(schema, "type PaymentBoolAndFields"));
         Assert.DoesNotContain("amount", Block(schema, "type PaymentBoolAndFields"));
         Assert.Equal(
             "COUNT, COUNT_DISTINCT, APPROX_DISTINCT, SUM, AVG, MIN, MAX, APPROX_PERCENTILE, COUNT_IF, BOOL_AND, BOOL_OR",

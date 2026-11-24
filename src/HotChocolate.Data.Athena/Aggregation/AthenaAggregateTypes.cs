@@ -103,6 +103,20 @@ public sealed class UseAthenaAggregationAttribute<T> : ObjectFieldDescriptorAttr
         set => _settings.MaxCollected = value;
     }
 
+    /// <inheritdoc cref="AthenaAggregationSettings.FieldFilters"/>
+    public bool FieldFilters
+    {
+        get => _settings.FieldFilters;
+        set => _settings.FieldFilters = value;
+    }
+
+    /// <inheritdoc cref="AthenaAggregationSettings.MaxFieldFilters"/>
+    public int MaxFieldFilters
+    {
+        get => _settings.MaxFieldFilters;
+        set => _settings.MaxFieldFilters = value;
+    }
+
     protected override void OnConfigure(
         IDescriptorContext context,
         IObjectFieldDescriptor descriptor,
@@ -245,11 +259,14 @@ internal sealed class AthenaAggregationTypes
 
             if (model.Functions.Contains(AthenaAggregateFunction.Count))
             {
-                descriptor.Field("count")
+                var count = descriptor.Field("count")
                     .Description("The number of rows in the group.")
                     // The scalar bound to long: Long, or BigInt after AddAthenaLongAsString.
                     .Type(typeof(long?))
-                    .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue("count", typeof(long)));
+                    .Resolve(context => context.Parent<AthenaAggregateRow>()
+                        .GetValue("count" + AthenaFieldFilters.Suffix(context.Selection, context), typeof(long)));
+
+                AddWhere(model, count);
             }
 
             foreach (var function in model.ColumnFunctions)
@@ -327,7 +344,8 @@ internal sealed class AthenaAggregationTypes
                             : "The value in the row where `by` is the smallest.")
                         .Argument("by", a => a.Extend().Configuration.Type = use.NonNull(ValueEnum(model)))
                         .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(
-                            AthenaAggregateSchema.ByAlias(function, column, byName[context.ArgumentValue<string>("by")]),
+                            AthenaAggregateSchema.ByAlias(function, column, byName[context.ArgumentValue<string>("by")])
+                                + AthenaFieldFilters.Suffix(context.Selection, context),
                             type));
                 }
                 else if (AthenaAggregateSchema.Collects(function))
@@ -339,14 +357,19 @@ internal sealed class AthenaAggregationTypes
                     field.Resolve(context =>
                     {
                         var parent = context.Parent<AthenaPercentileRow>();
-                        return parent.Row.GetValue(AthenaAggregateSchema.PercentileAlias(column, parent.Percentile), type);
+                        return parent.Row.GetValue(
+                            AthenaAggregateSchema.PercentileAlias(column, parent.Percentile) + AthenaFieldFilters.Suffix(context.Selection, context),
+                            type);
                     });
                 }
                 else
                 {
                     var alias = AthenaAggregateSchema.Alias(function, column);
-                    field.Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(alias, type));
+                    field.Resolve(context => context.Parent<AthenaAggregateRow>()
+                        .GetValue(alias + AthenaFieldFilters.Suffix(context.Selection, context), type));
                 }
+
+                AddWhere(model, field);
             }
         }));
 
@@ -386,8 +409,19 @@ internal sealed class AthenaAggregationTypes
                 ? AthenaAggregateSchema.ArrayAlias(column, by, descending, context.ArgumentValue<int>("limit"))
                 : AthenaAggregateSchema.ListAlias(column, by, descending, context.ArgumentValue<string>("separator"));
 
-            return context.Parent<AthenaAggregateRow>().GetValue(alias, type);
+            return context.Parent<AthenaAggregateRow>().GetValue(alias + AthenaFieldFilters.Suffix(context.Selection, context), type);
         });
+    }
+
+    // The condition the rows of the group have to satisfy for the function to see them.
+    private static void AddWhere(AthenaAggregationModel model, IObjectFieldDescriptor field)
+    {
+        if (model.HasFieldFilters)
+        {
+            field.Argument("where", a => a
+                .Type(typeof(HotChocolate.Data.Filters.FilterInputType<>).MakeGenericType(model.EntityType))
+                .Description("Only the rows of the group that satisfy this condition are given to the function."));
+        }
     }
 
     /// <summary>The columns the client may group by, e.g. <c>OrderField</c> or <c>SalesKeyField</c>.</summary>

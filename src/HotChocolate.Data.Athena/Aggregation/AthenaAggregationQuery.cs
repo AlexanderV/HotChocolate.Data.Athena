@@ -191,13 +191,41 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         }
 
         var items = keys.Select(k => $"{k.Sql} AS {Quote(AthenaAggregateSchema.KeyAlias(k.Column))}").ToList();
+        var entityMap = AthenaEntityMap.For<T>();
+        var filtered = 0;
+
+        // The condition on the field of a function: the rows the function sees, and the suffix of its column.
+        (string? Condition, string Suffix) Where(Selection selection)
+        {
+            var suffix = AthenaFieldFilters.Suffix(selection, context);
+
+            if (suffix.Length == 0)
+            {
+                return (null, suffix);
+            }
+
+            if (!model.HasFieldFilters)
+            {
+                throw new GraphQLException($"`{selection.Field.Name}` takes no `where`: the conditions on the fields are not allowed here.");
+            }
+
+            if (model.MaxFieldFilters > 0 && ++filtered > model.MaxFieldFilters)
+            {
+                throw AthenaFilterLimits.TooComplex(
+                    $"More than {model.MaxFieldFilters} fields have a `where`, `{context.Selection.Field.Name}` allows {model.MaxFieldFilters}.");
+            }
+
+            return (AthenaFieldFilters.Condition(context, selection, entityMap, guard, options), suffix);
+        }
 
         // Only the aggregates of the selection set are computed.
         foreach (var selected in context.GetSelectedField().GetFields())
         {
             if (selected.Field.Name == "count")
             {
-                items.Add($"count(*) AS {Quote("count")}");
+                var (condition, suffix) = Where(selected.Selection);
+
+                items.Add($"{AthenaFieldFilters.With("count(*)", condition)} AS {Quote("count" + suffix)}");
             }
             else if (AthenaAggregateSchema.FunctionOfField(selected.Field.Name) is { } function)
             {
@@ -214,19 +242,21 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
 
                     guard.Demand(column, AthenaColumnUsage.Aggregate);
 
+                    var (condition, suffix) = Where(field.Selection);
+
                     if (AthenaAggregateSchema.NeedsBy(function))
                     {
                         var by = GetBy(context, field.Selection, byEnum) ?? throw new GraphQLException($"`{field.Field.Name}` needs `by`: the field that picks the row.");
                         guard.Demand(by, AthenaColumnUsage.Aggregate);
-                        items.Add($"{AthenaAggregateSchema.BySql(function, column, by)} AS {Quote(AthenaAggregateSchema.ByAlias(function, column, by))}");
+                        items.Add($"{AthenaFieldFilters.With(AthenaAggregateSchema.BySql(function, column, by), condition)} AS {Quote(AthenaAggregateSchema.ByAlias(function, column, by) + suffix)}");
                     }
                     else if (AthenaAggregateSchema.Collects(function))
                     {
-                        items.Add(GetCollected(context, field.Selection, function, column, byEnum, model, guard));
+                        items.Add(GetCollected(context, field.Selection, function, column, byEnum, model, guard, condition, suffix));
                     }
                     else
                     {
-                        items.Add($"{AthenaAggregateSchema.Sql(function, column, percentile)} AS {Quote(AthenaAggregateSchema.Alias(function, column, percentile))}");
+                        items.Add($"{AthenaFieldFilters.With(AthenaAggregateSchema.Sql(function, column, percentile), condition)} AS {Quote(AthenaAggregateSchema.Alias(function, column, percentile) + suffix)}");
                     }
                 }
             }
@@ -386,7 +416,9 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         AthenaColumn column,
         Dictionary<string, AthenaColumn> byEnum,
         AthenaAggregationModel model,
-        AthenaColumnGuard guard)
+        AthenaColumnGuard guard,
+        string? condition,
+        string suffix)
     {
         var by = GetArgument(context, selection, "orderBy") is EnumValueNode name && byEnum.TryGetValue(name.Value, out var ordered) ? ordered : null;
 
@@ -406,7 +438,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
                 throw new GraphQLException($"`limit` of `{selection.Field.Name}` has to be within [1, {model.MaxCollected}].");
             }
 
-            return $"{AthenaAggregateSchema.ArraySql(column, by, descending, limit)} AS {Quote(AthenaAggregateSchema.ArrayAlias(column, by, descending, limit))}";
+            return $"{AthenaAggregateSchema.ArraySql(column, by, descending, limit, condition)} AS {Quote(AthenaAggregateSchema.ArrayAlias(column, by, descending, limit) + suffix)}";
         }
 
         var separator = GetArgument(context, selection, "separator") is StringValueNode text ? text.Value : ", ";
@@ -416,7 +448,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             throw new GraphQLException($"`separator` of `{selection.Field.Name}` is longer than {AthenaAggregateSchema.MaxSeparator} characters.");
         }
 
-        return $"{AthenaAggregateSchema.ListSql(column, by, descending, separator)} AS {Quote(AthenaAggregateSchema.ListAlias(column, by, descending, separator))}";
+        return $"{AthenaFieldFilters.With(AthenaAggregateSchema.ListSql(column, by, descending, separator), condition)} AS {Quote(AthenaAggregateSchema.ListAlias(column, by, descending, separator) + suffix)}";
     }
 
     /// <summary>The argument of an <c>approxPercentile</c> selection: a literal or a variable.</summary>
