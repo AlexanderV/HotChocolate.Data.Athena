@@ -33,6 +33,7 @@
 - [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
 - [FLT-04](FLT-04-map-filters.md) — Фільтри за `map`
 - [FLT-10](FLT-10-array-arguments.md) — Елементи масиву у відповіді
+- [AGG-11](AGG-11-group-by-array-elements.md) — Групування за елементами масиву
 
 ---
 

@@ -59,6 +59,7 @@ FROM "logs" WHERE "zone" = 'A' GROUP BY "species" ORDER BY "count" DESC LIMIT 10
 - [AGG-05](AGG-05-window-functions.md) — Віконні функції над групами агрегації
 - [AGG-09](AGG-09-computed-aggregate-fields.md) — Вирази над агрегатами
 - [AGG-10](AGG-10-latest-row-per-key.md) — Останній рядок на ключ
+- [AGG-11](AGG-11-group-by-array-elements.md) — Групування за елементами масиву
 
 ---
 

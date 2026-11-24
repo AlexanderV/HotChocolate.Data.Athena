@@ -33,7 +33,7 @@ public Task<IReadOnlyList<AthenaAggregateRow>> GetSalesAggregate(IResolverContex
 | --- | --- | --- |
 | `Name` | префікс згенерованих типів (`SalesAggregate`, `SalesKeyField`, …) | назва сутності |
 | `Functions` | функції, які клієнт може рахувати, а також називати в `having` та `order` | усі |
-| `GroupByFields` | властивості, за якими можна групувати (`groupBy`, `timeBuckets`, `order.key`) | усі скалярні колонки |
+| `GroupByFields` | властивості, за якими можна групувати (`groupBy`, `timeBuckets`, `order.key`); назва масиву дозволяє групувати за його елементами (`groupByElement`, [AGG-11](AGG-11-group-by-array-elements.md)) | усі скалярні колонки й усі масиви простих значень |
 | `AggregateFields` | властивості, до яких можна застосувати функцію | усі скалярні колонки |
 | `Groupings` | проміжні підсумки: `Rollup`, `Cube`, обидва або `None` | обидва |
 | `MaxGroupKeys` | найбільша кількість ключів, `groupBy` і `timeBuckets` разом | без межі |
@@ -111,6 +111,7 @@ descriptor.Field("report")
 - [AGG-06](AGG-06-conditional-aggregates.md) — Умовні агрегати
 - [AGG-07](AGG-07-min-by-max-by.md) — `min_by` / `max_by`
 - [AGG-08](AGG-08-collecting-aggregates.md) — Збиральні агрегати
+- [AGG-11](AGG-11-group-by-array-elements.md) — Групування за елементами масиву
 
 ---
 

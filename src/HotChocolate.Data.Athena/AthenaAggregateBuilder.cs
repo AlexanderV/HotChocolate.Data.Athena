@@ -16,6 +16,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     private readonly List<string> _having = [];
     private AthenaGroupingMode _groupingMode;
     private bool _latest;
+    private AthenaUnnest? _unnest;
 
     internal List<AthenaAggregateItem> Items { get; } = [];
 
@@ -268,6 +269,35 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     }
 
     /// <summary>
+    /// Groups by the elements of an array column: every row is counted once for each of its elements, e.g. the number of
+    /// rows per tag. A row whose array is empty or <c>NULL</c> is left out unless <paramref name="keepEmpty"/> is set: then it
+    /// forms a group with the key <c>NULL</c>. Only one array can be a key.
+    /// </summary>
+    /// <exception cref="ArgumentException">The column is not an array of plain values.</exception>
+    /// <exception cref="InvalidOperationException">An array is a key already.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> KeyOfElements<TValue>(
+        Expression<Func<TResult, TValue>> target,
+        Expression<Func<TSource, IEnumerable<TValue>?>> array,
+        bool keepEmpty = false)
+    {
+        var column = _sourceMap.GetColumn(array);
+
+        if (AthenaAggregateSchema.ElementType(column) is null)
+        {
+            throw new ArgumentException($"`{column.Property.Name}` is not an array of plain values.", nameof(array));
+        }
+
+        if (_unnest is not null)
+        {
+            throw new InvalidOperationException("An array is a key already: only one array can be unnested.");
+        }
+
+        _unnest = new AthenaUnnest(column.Sql, keepEmpty);
+
+        return Add(target, AthenaQueryDefinition.ElementAlias, isKey: true);
+    }
+
+    /// <summary>
     /// Reads only the newest row of every <paramref name="key"/>: the current state of a table that stores each change of a
     /// record. The newest row is the one with the biggest <paramref name="orderBy"/>. Every predicate, of the server and of
     /// the client, chooses the rows to pick from; what the picked row has to satisfy is <see cref="WhereLatest"/>.
@@ -471,7 +501,8 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         => _predicates.Aggregate(query, (current, predicate) => predicate(current)) with
         {
             Having = [.. _having],
-            GroupingMode = _groupingMode
+            GroupingMode = _groupingMode,
+            Unnest = _unnest
         };
 
     private AthenaAggregateBuilder<TSource, TResult> Add(LambdaExpression target, string sql, bool isKey = false, bool isWindow = false)

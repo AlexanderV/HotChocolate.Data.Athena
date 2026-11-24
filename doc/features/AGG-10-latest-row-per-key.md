@@ -55,6 +55,7 @@ public Task<IReadOnlyList<AthenaAggregateRow>> GetChangesAggregate(IResolverCont
 - [AGG-05](AGG-05-window-functions.md) — Віконні функції над групами агрегації
 - [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
+- [AGG-11](AGG-11-group-by-array-elements.md) — Групування за елементами масиву
 
 ---
 

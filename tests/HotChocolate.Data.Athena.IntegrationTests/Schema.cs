@@ -339,6 +339,17 @@ public class Query
             .WhereLatest(c => c.Op != "delete")
             .ExecuteAsync(ct);
 
+    // AGG-11
+    public IExecutable<TagCount> GetTagCounts(IResolverContext context)
+        => context.AthenaAggregate<Order, TagCount>(Table, g => g
+            .KeyOfElements(r => r.Tag, o => o.Tags)
+            .Count(r => r.Count));
+
+    public IExecutable<TagCount> GetAllTagCounts(IResolverContext context)
+        => context.AthenaAggregate<Order, TagCount>(Table, g => g
+            .KeyOfElements(r => r.Tag, o => o.Tags, keepEmpty: true)
+            .Count(r => r.Count));
+
     [UseAthenaAggregation<Ledger>]
     public Task<IReadOnlyList<AthenaAggregateRow>> GetLedgerAggregate(IResolverContext context, CancellationToken ct)
         => context.AthenaAggregation<Ledger>("memory.default.ledger").ExecuteAsync(ct);
@@ -445,6 +456,13 @@ public class ChangeStats
     public long Count { get; set; }
 
     public long? Total { get; set; }
+}
+
+public class TagCount
+{
+    public string? Tag { get; set; }
+
+    public long Count { get; set; }
 }
 
 public class Ledger

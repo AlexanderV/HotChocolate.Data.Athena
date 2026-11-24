@@ -155,6 +155,15 @@ internal static class AthenaAggregationField
             descriptor.Argument("groupBy", a => a.Extend().Configuration.Type = use.List(types.KeyEnum(model)));
         }
 
+        if (model.HasElements)
+        {
+            descriptor.Argument("groupByElement", a =>
+            {
+                a.Description("Groups by the elements of an array: a row is counted once for each of its elements.");
+                a.Extend().Configuration.Type = use.Nullable(types.ElementEnum(model));
+            });
+        }
+
         // An entity without a date or a time has nothing to put into buckets.
         if (model.HasTimeBuckets)
         {
@@ -166,7 +175,7 @@ internal static class AthenaAggregationField
             descriptor.Argument("having", a => a.Extend().Configuration.Type = use.List(types.ConditionInput(model)));
         }
 
-        if (model.HasFunctions || model.KeyColumns.Length > 0)
+        if (model.HasFunctions || model.KeyColumns.Length > 0 || model.HasElements)
         {
             descriptor.Argument("order", a => a.Extend().Configuration.Type = use.List(types.OrderInput(model)));
         }
@@ -210,7 +219,7 @@ internal sealed class AthenaAggregationTypes
 
             descriptor.Name(name);
 
-            if (model.KeyColumns.Length > 0)
+            if (model.KeyColumns.Length > 0 || model.HasElements)
             {
                 descriptor.Field("keys")
                     .Description("The values of the keys the rows are grouped by, other fields are null.")
@@ -264,6 +273,17 @@ internal sealed class AthenaAggregationTypes
                 var type = AthenaAggregateSchema.KeyType(column);
 
                 descriptor.Field(AthenaAggregateSchema.FieldName(column))
+                    .Type(type)
+                    .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(alias, type));
+            }
+
+            foreach (var column in model.ElementColumns)
+            {
+                var alias = AthenaAggregateSchema.KeyAlias(column);
+                var type = AthenaAggregateSchema.ElementKeyType(column);
+
+                descriptor.Field(AthenaAggregateSchema.FieldName(column))
+                    .Description("An element of the array, when the groups are made of the elements of this array.")
                     .Type(type)
                     .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(alias, type));
             }
@@ -357,6 +377,10 @@ internal sealed class AthenaAggregationTypes
     /// <summary>The columns the client may group by, e.g. <c>OrderField</c> or <c>SalesKeyField</c>.</summary>
     public AthenaTypeRef KeyEnum(AthenaAggregationModel model) => ColumnEnum(model, model.KeyColumns, "Key");
 
+    /// <summary>The array columns the client may group by the elements of, e.g. <c>OrderElementField</c>.</summary>
+    public AthenaTypeRef ElementEnum(AthenaAggregationModel model)
+        => Columns($"{model.Name}ElementField", model.EntityType, model.ElementColumns);
+
     /// <summary>The columns the client may apply a function to, e.g. <c>OrderField</c> or <c>SalesValueField</c>.</summary>
     private AthenaTypeRef ValueEnum(AthenaAggregationModel model) => ColumnEnum(model, model.ValueColumns, "Value");
 
@@ -420,6 +444,15 @@ internal sealed class AthenaAggregationTypes
             else
             {
                 descriptor.Field(o => o.Key).Ignore();
+            }
+
+            if (model.HasElements)
+            {
+                descriptor.Field(o => o.Element).Extend().Configuration.Type = use.Nullable(ElementEnum(model));
+            }
+            else
+            {
+                descriptor.Field(o => o.Element).Ignore();
             }
 
             if (model.HasFunctions)

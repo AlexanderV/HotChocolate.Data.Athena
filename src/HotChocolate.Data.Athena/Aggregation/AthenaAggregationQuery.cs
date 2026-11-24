@@ -139,16 +139,23 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
 
         var groupBy = Argument<IReadOnlyList<string>?>(context, "groupBy");
         var buckets = Argument<IReadOnlyList<AthenaTimeBucket>?>(context, "timeBuckets");
+        var element = Argument<string?>(context, "groupByElement");
 
         // An empty `groupBy` asks for the totals, only a request that names no keys at all gets the default ones.
-        var plain = (groupBy is null && buckets is null ? model.DefaultKeys.Select(c => c.Property.Name) : groupBy ?? [])
+        var plain = (groupBy is null && buckets is null && element is null ? model.DefaultKeys.Select(c => c.Property.Name) : groupBy ?? [])
             .Select(name => byProperty[name])
             .Distinct()
             .ToArray();
 
+        // The elements of an array are read as rows; the array is the one the current user sees.
+        var elementColumn = element is null
+            ? null
+            : guard.Mask(AthenaAggregateSchema.ArrayColumns(typeof(T)).First(c => c.Property.Name == element));
+
         // The buckets come first: with ROLLUP the subtotals are then per bucket.
         var keys = GetBuckets(buckets ?? [], model, byProperty, plain)
             .Concat(plain.Select(column => new Key(column, column.ValueSql)))
+            .Concat(elementColumn is null ? [] : [new Key(elementColumn, AthenaQueryDefinition.ElementAlias)])
             .ToArray();
 
         if (model.MaxGroupKeys > 0 && keys.Length > model.MaxGroupKeys)
@@ -231,6 +238,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             GroupingMode = Argument<AthenaGroupingMode?>(context, "grouping") ?? AthenaGroupingMode.Default,
             Having = having,
             OrderByExpressions = orderBy,
+            Unnest = elementColumn is null ? null : new AthenaUnnest(elementColumn.Sql, false),
             IsAggregate = true,
             Skip = context.ArgumentValue<int?>("skip"),
             Take = context.ArgumentValue<int?>("take")
@@ -424,7 +432,14 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
     {
         string expression;
 
-        if (order.Key is not null)
+        if (order.Element is not null)
+        {
+            var array = keys.FirstOrDefault(k => AthenaAggregateSchema.ElementType(k.Column) is not null && k.Column.Property.Name == order.Element);
+
+            expression = array?.Sql
+                ?? throw new GraphQLException($"`order` uses the element `{order.Element}`, which is not the `groupByElement`.");
+        }
+        else if (order.Key is not null)
         {
             var column = byProperty[order.Key];
 

@@ -168,6 +168,9 @@ public sealed class AthenaAggregateOrder
 
     /// <summary>Where the groups without a value go; the engine puts them last when nothing is said.</summary>
     public AthenaNullOrder? Nulls { get; set; }
+
+    /// <summary>The array column whose elements the groups are sorted by, see <c>groupByElement</c>.</summary>
+    public string? Element { get; set; }
 }
 
 /// <summary>
@@ -205,6 +208,44 @@ internal static class AthenaAggregateSchema
     }
 
     public static string KeyAlias(AthenaColumn column) => $"k_{column.Name}";
+
+    /// <summary>The array columns whose elements can be grouped by.</summary>
+    public static IEnumerable<AthenaColumn> ArrayColumns(Type entityType)
+        => AthenaEntityMap.For(entityType).Columns.Where(c => ElementType(c) is not null);
+
+    /// <summary>The type of the elements of an array of plain values, <c>null</c> for anything else.</summary>
+    public static Type? ElementType(AthenaColumn column)
+    {
+        if (column.Kind != AthenaColumnKind.Json)
+        {
+            return null;
+        }
+
+        var type = column.Property.PropertyType;
+        var element = type.IsArray
+            ? type.GetElementType()
+            : type == typeof(string)
+                ? null
+                : type.GetInterfaces().Append(type)
+                    .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+                    ?.GetGenericArguments()[0];
+
+        element = element is null ? null : Nullable.GetUnderlyingType(element) ?? element;
+
+        return element is not null && IsPlain(element) ? element : null;
+    }
+
+    private static bool IsPlain(Type type)
+        => type.IsPrimitive || type.IsEnum
+            || type == typeof(string) || type == typeof(decimal) || type == typeof(AthenaDecimal) || type == typeof(Guid)
+            || type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly) || type == typeof(TimeOnly);
+
+    /// <summary>The nullable type of a key that is an element of <paramref name="column"/>.</summary>
+    public static Type ElementKeyType(AthenaColumn column)
+    {
+        var type = ElementType(column)!;
+        return type.IsValueType ? typeof(Nullable<>).MakeGenericType(type) : type;
+    }
 
     /// <summary>The function takes a second column that picks the row: the field of a group has an argument <c>by</c>.</summary>
     public static bool NeedsBy(AthenaAggregateFunction function) => function is AthenaAggregateFunction.MinBy or AthenaAggregateFunction.MaxBy;

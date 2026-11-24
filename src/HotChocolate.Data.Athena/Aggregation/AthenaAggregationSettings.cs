@@ -65,7 +65,10 @@ public sealed class AthenaAggregationSettings
     /// <summary>The functions the client may compute, filter the groups by and sort by.</summary>
     public AthenaAggregateFunctions Functions { get; set; } = AthenaAggregateFunctions.All;
 
-    /// <summary>The properties the client may group by; all scalar columns when <c>null</c>.</summary>
+    /// <summary>
+    /// The properties the client may group by; all scalar columns and all arrays of plain values when <c>null</c>.
+    /// The name of an array lets the client group by its elements (<c>groupByElement</c>).
+    /// </summary>
     public string[]? GroupByFields { get; set; }
 
     /// <summary>The properties the client may apply a function to; all scalar columns when <c>null</c>.</summary>
@@ -116,7 +119,18 @@ internal sealed class AthenaAggregationModel
         var columns = AthenaAggregateSchema.Columns(entityType).ToArray();
 
         AllColumns = columns;
-        KeyColumns = Pick(columns, settings.GroupByFields, nameof(settings.GroupByFields));
+        var arrays = AthenaAggregateSchema.ArrayColumns(entityType).ToArray();
+
+        foreach (var name in settings.GroupByFields ?? [])
+        {
+            if (columns.Concat(arrays).All(c => c.Property.Name != name))
+            {
+                throw new ArgumentException($"`{nameof(settings.GroupByFields)}` names `{name}`, which is not a column the aggregation can use.");
+            }
+        }
+
+        KeyColumns = Pick(columns, settings.GroupByFields?.Where(n => columns.Any(c => c.Property.Name == n)).ToArray(), nameof(settings.GroupByFields));
+        ElementColumns = Pick(arrays, settings.GroupByFields?.Where(n => arrays.Any(c => c.Property.Name == n)).ToArray(), nameof(settings.GroupByFields));
         ValueColumns = Pick(columns, settings.AggregateFields, nameof(settings.AggregateFields));
         Functions = s_functions.Where(f => settings.Functions.HasFlag((AthenaAggregateFunctions)(1 << (int)f))).ToArray();
         TimeUnits = Enum.GetValues<AthenaTimeUnit>().Where(u => settings.TimeUnits.HasFlag((AthenaTimeUnits)(1 << (int)u))).ToArray();
@@ -129,7 +143,7 @@ internal sealed class AthenaAggregationModel
                 .Prepend(AthenaGroupingMode.Default)
                 .ToArray();
 
-        if (!Functions.Contains(AthenaAggregateFunction.Count) && !ColumnFunctions.Any() && KeyColumns.Length == 0)
+        if (!Functions.Contains(AthenaAggregateFunction.Count) && !ColumnFunctions.Any() && KeyColumns.Length == 0 && ElementColumns.Length == 0)
         {
             throw new ArgumentException("Neither a key nor a function is allowed, the field would have nothing to return.");
         }
@@ -177,6 +191,11 @@ internal sealed class AthenaAggregationModel
 
     public AthenaColumn[] KeyColumns { get; }
 
+    /// <summary>The array columns <c>groupByElement</c> can name.</summary>
+    public AthenaColumn[] ElementColumns { get; }
+
+    public bool HasElements => ElementColumns.Length > 0;
+
     public AthenaColumn[] ValueColumns { get; }
 
     /// <summary>The key columns <c>timeBuckets</c> can group by.</summary>
@@ -222,6 +241,7 @@ internal sealed class AthenaAggregationModel
             "|",
             EntityType.FullName,
             Names(KeyColumns),
+            Names(ElementColumns),
             Names(ValueColumns),
             string.Join(",", Functions),
             string.Join(",", TimeUnits),

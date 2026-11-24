@@ -154,6 +154,7 @@
 | [AGG-08](AGG-08-collecting-aggregates.md) | Збиральні агрегати: `array_agg`, `listagg`, `map_agg` | клієнт |
 | [AGG-09](AGG-09-computed-aggregate-fields.md) | Вирази над агрегатами: частка, середнє, відсоток | сервер |
 | [AGG-10](AGG-10-latest-row-per-key.md) | Останній рядок на ключ (дедуплікація потоку змін) | сервер |
+| [AGG-11](AGG-11-group-by-array-elements.md) | Групування за елементами масиву | клієнт |
 | [AGG-21](AGG-21-aggregation-settings.md) | Що сервер дозволяє в агрегації з GraphQL | сервер |
 
 ### SQL: джерела, зв'язки, формати таблиць

@@ -88,6 +88,15 @@ public sealed partial record AthenaQueryDefinition
     /// </summary>
     public AthenaLatestRows? Latest { get; init; }
 
+    /// <summary>
+    /// The array whose elements are read as rows: every row of the table is read once for each element, and the elements are
+    /// grouped by <see cref="ElementAlias"/>.
+    /// </summary>
+    public AthenaUnnest? Unnest { get; init; }
+
+    /// <summary>The name the elements of <see cref="Unnest"/> are known by.</summary>
+    public const string ElementAlias = "\"athena_e\"";
+
     /// <summary>The name of the number of a row among the rows of its key, see <see cref="Latest"/>.</summary>
     public const string LatestRank = "\"athena_latest\"";
 
@@ -647,6 +656,14 @@ public sealed partial record AthenaQueryDefinition
             where = string.Empty;
         }
 
+        if (Unnest is { } unnest)
+        {
+            // The predicates read the columns of the row, the element only joins it.
+            from += unnest.KeepEmpty
+                ? $" LEFT JOIN UNNEST({unnest.Array}) AS \"athena_u\"({ElementAlias}) ON TRUE"
+                : $" CROSS JOIN UNNEST({unnest.Array}) AS \"athena_u\"({ElementAlias})";
+        }
+
         sql.Append(derived.Length > 0
             ? $" FROM (SELECT *, {string.Join(", ", derived.Select(d => $"{d.Sql} AS {d.Alias}"))} FROM {from}{where})"
             : $" FROM {from}{where}");
@@ -669,6 +686,11 @@ public sealed partial record AthenaQueryDefinition
         }
     }
 }
+
+/// <summary>An array read as rows, see <see cref="AthenaQueryDefinition.Unnest"/>.</summary>
+/// <param name="Array">The expression of the array.</param>
+/// <param name="KeepEmpty">A row whose array is empty or <c>NULL</c> is read once, with a <c>NULL</c> element.</param>
+public sealed record AthenaUnnest(string Array, bool KeepEmpty);
 
 /// <summary>
 /// The rows that are read: the newest one of every key, see <see cref="AthenaQueryDefinition.Latest"/>.
