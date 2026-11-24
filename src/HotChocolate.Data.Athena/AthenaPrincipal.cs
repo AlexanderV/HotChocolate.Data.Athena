@@ -30,6 +30,26 @@ public interface IAthenaClientFactory
     IAmazonAthena CreateClient(string principal);
 }
 
+/// <summary>
+/// Gives the key a client chose for its request, so that a repeat of the request (a timeout, a retry of the
+/// HTTP client) does not start the same queries in Athena again. Registered as a scoped service, see
+/// <c>AddAthenaIdempotencyKey</c>.
+/// </summary>
+public interface IAthenaIdempotencyKeyProvider
+{
+    /// <summary>
+    /// The key of the request, <c>null</c> when the client gave none. It is asked once per request. It is only hashed:
+    /// it is never written to Athena, logs or the audit.
+    /// </summary>
+    string? GetKey();
+}
+
+internal sealed class DelegateAthenaIdempotencyKeyProvider(Func<IServiceProvider, string?> resolve, IServiceProvider services)
+    : IAthenaIdempotencyKeyProvider
+{
+    public string? GetKey() => resolve(services);
+}
+
 internal sealed class DelegateAthenaPrincipalProvider(Func<IServiceProvider, string?> resolve, IServiceProvider services)
     : IAthenaPrincipalProvider
 {

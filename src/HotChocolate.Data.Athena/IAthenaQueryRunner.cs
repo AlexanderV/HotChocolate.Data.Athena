@@ -62,6 +62,14 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     public AthenaResultReader? ResultReader { get; init; }
 
     /// <summary>
+    /// What makes a repeat of the request the same request (<see cref="IAthenaIdempotencyKeyProvider"/>). With it the
+    /// <c>ClientRequestToken</c> of the start call is a hash of the key, the principal, the workgroup and the
+    /// statement, so Athena hands the query that is already there back instead of starting another one.
+    /// <c>null</c>: every start gets a token of its own.
+    /// </summary>
+    public string? IdempotencyKey { get; init; }
+
+    /// <summary>
     /// The tenant or user the statement runs for (<see cref="IAthenaPrincipalProvider"/>). Statements of
     /// different principals never share a run or a cached result, and each runs with the client of its principal.
     /// </summary>

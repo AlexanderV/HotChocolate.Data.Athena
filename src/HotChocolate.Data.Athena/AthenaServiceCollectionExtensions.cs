@@ -74,6 +74,24 @@ public static class AthenaServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Makes the queries of a request that a client repeats the same queries: <paramref name="resolve"/> returns the key
+    /// the client chose (an <c>Idempotency-Key</c> header, for instance), and the <c>ClientRequestToken</c> of every
+    /// start call becomes a hash of the key, the path of the field and the statement. A repeat of the request, while the
+    /// first one runs or after it, finds the queries Athena already has instead of starting them again and paying for
+    /// the scan twice. Without a key every start is new.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="resolve">
+    /// Returns the key from the services of the request, <c>null</c> for a request without one. It is called once per request.
+    /// </param>
+    public static IServiceCollection AddAthenaIdempotencyKey(this IServiceCollection services, Func<IServiceProvider, string?> resolve)
+    {
+        ArgumentNullException.ThrowIfNull(resolve);
+
+        return services.AddScoped<IAthenaIdempotencyKeyProvider>(sp => new DelegateAthenaIdempotencyKeyProvider(resolve, sp));
+    }
+
+    /// <summary>
     /// Runs the statements of a principal (<see cref="AddAthenaPrincipal"/>) with a client of its own — its role,
     /// session tags, region or account — so that IAM and Lake Formation apply the rights of that principal.
     /// Statements without a principal, the startup checks and the health check use the registered

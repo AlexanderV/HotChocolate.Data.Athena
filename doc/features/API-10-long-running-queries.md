@@ -72,6 +72,7 @@ SELECT "id" FROM "events" LIMIT 5000   -- StartQueryExecution, відповід�
 - [TEN-01](TEN-01-client-per-principal.md) — Клієнти принципалів
 - [SEC-14](SEC-14-client-error-policy.md) — Помилки для клієнта
 - [API-16](API-16-query-history.md) — Історія запитів і статистика етапів
+- [API-22](API-22-idempotency-key.md) — Ключ ідемпотентності запиту клієнта
 
 ---
 

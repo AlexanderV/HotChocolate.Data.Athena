@@ -1318,6 +1318,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             // A layer may have lifted the limit.
             MaxResultBytes = _options.MaxResultBytes ?? long.MaxValue,
             ResultReader = _options.ResultReader,
+            // The path tells the fields of one request apart; a repeat of the request has the same ones.
+            IdempotencyKey = _scope?.IdempotencyKey is { } idempotencyKey ? $"{idempotencyKey}\n{_origin?.Path}" : null,
             Principal = _scope?.Principal
         };
     }

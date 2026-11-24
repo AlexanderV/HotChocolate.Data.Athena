@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Security.Cryptography;
 using Amazon.Athena;
 using Amazon.Athena.Model;
 using Amazon.Runtime;
@@ -247,7 +248,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         using var lease = Rent(statement.Principal);
 
         // The token makes a repeated start call idempotent; a query that runs on its own is not restarted.
-        var request = CreateRequest(statement, Guid.NewGuid().ToString("N"));
+        var request = CreateRequest(statement, CreateClientRequestToken(statement, 0));
 
         try
         {
@@ -406,7 +407,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         {
             try
             {
-                return await ExecuteOnceAsync(client, statement, readRows, cancellationToken);
+                return await ExecuteOnceAsync(client, statement, readRows, attempt, cancellationToken);
             }
             catch (RetryableQueryException ex) when (attempt < (statement.MaxRetries ?? _options.MaxRetries))
             {
@@ -432,10 +433,11 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         IAmazonAthena client,
         AthenaStatement statement,
         bool readRows,
+        int attempt,
         CancellationToken cancellationToken)
     {
         // The token makes retries of the start call idempotent.
-        var request = CreateRequest(statement, Guid.NewGuid().ToString("N"));
+        var request = CreateRequest(statement, CreateClientRequestToken(statement, attempt));
 
         if (_logger.IsEnabled(LogLevel.Debug))
         {
@@ -483,6 +485,35 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         return readRows
             ? await ReadResultsAsync(client, statistics, execution.StatementType, statement, cancellationToken)
             : new AthenaResultSet([], [], statistics);
+    }
+
+    // Without a key every start is a new query. With one, the same request of a client gives the same token, and a
+    // restart after a failure another one: Athena would hand the failed query back for the token of the failed one.
+    private string CreateClientRequestToken(AthenaStatement statement, int attempt)
+    {
+        if (statement.IdempotencyKey is not { } key)
+        {
+            return Guid.NewGuid().ToString("N");
+        }
+
+        var builder = new StringBuilder();
+
+        // Every part has its length in front of it, so that no part can be moved into the next one.
+        foreach (var part in new[]
+        {
+            key,
+            statement.Principal ?? string.Empty,
+            statement.WorkGroup ?? _options.WorkGroup ?? string.Empty,
+            statement.Sql,
+            string.Join('\u001f', statement.Parameters),
+            attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        })
+        {
+            builder.Append(part.Length).Append(':').Append(part).Append(';');
+        }
+
+        // 64 characters: Athena takes 32 to 128. The key itself is not sent.
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()))).ToLowerInvariant();
     }
 
     private StartQueryExecutionRequest CreateRequest(AthenaStatement statement, string clientRequestToken)

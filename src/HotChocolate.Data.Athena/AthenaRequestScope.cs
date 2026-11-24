@@ -16,7 +16,8 @@ public sealed class AthenaRequestScope(
     IAthenaScanQuotaProvider? quotaProvider = null,
     TimeProvider? timeProvider = null,
     IEnumerable<IAthenaAuditSink>? auditSinks = null,
-    ILogger<AthenaRequestScope>? logger = null) : IAsyncDisposable, IDisposable
+    ILogger<AthenaRequestScope>? logger = null,
+    IAthenaIdempotencyKeyProvider? idempotencyKeyProvider = null) : IAsyncDisposable, IDisposable
 {
     /// <summary>The key the scope is stored with in the context data of the request.</summary>
     public const string ContextDataKey = "HotChocolate.Data.Athena.RequestScope";
@@ -45,6 +46,14 @@ public sealed class AthenaRequestScope(
     /// It is asked once per request.
     /// </summary>
     public string? Principal => _principal.Value;
+
+    private readonly Lazy<string?> _idempotencyKey = new(() => idempotencyKeyProvider?.GetKey() is { Length: > 0 } key && !string.IsNullOrWhiteSpace(key) ? key : null);
+
+    /// <summary>
+    /// The key the client chose for the request, <c>null</c> without an <see cref="IAthenaIdempotencyKeyProvider"/>
+    /// or when the client gave none (an empty key is none). It is asked once per request.
+    /// </summary>
+    public string? IdempotencyKey => _idempotencyKey.Value;
 
     private Lazy<AthenaScanQuota?>? _quota;
     private IReadOnlyList<AthenaScanQuotaUsage> _quotaUsage = [];
