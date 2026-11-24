@@ -124,6 +124,15 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             check.Layer($"{nameof(options.Fields)}[\"{key}\"]", settings);
         }
 
+        foreach (var (key, operation) in options.Operations)
+        {
+            var at = $"{nameof(options.Operations)}[\"{key}\"]";
+
+            check.Layer($"{at}.{nameof(operation.Query)}", operation.Query);
+            check.Positive($"{at}.{nameof(operation.MaxScannedBytesPerRequest)}", operation.MaxScannedBytesPerRequest);
+            check.Positive($"{at}.{nameof(operation.MaxQueriesPerRequest)}", operation.MaxQueriesPerRequest);
+        }
+
         return check.Failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(check.Failures);
     }
 

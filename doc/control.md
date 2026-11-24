@@ -241,6 +241,7 @@
 | [COST-15](features/COST-15-count-with-page.md) сторінка й `totalCount` одним запитом | не потрібно: відповідь та сама | `TotalCountWithPage` (типово вимкнено) — глобально, на сутність і поле | вибір за оцінкою розміру вибірки; сторінки `Connection` |
 | [COST-16](features/COST-16-result-size-limit.md) межа розміру результату | нічого: розмір відповіді клієнт визначає вибором полів і рядків | `MaxResultBytes` — глобально (типово 100 МіБ, `null` — без межі), на сутність і поле (атрибут, код, конфігурація; `long.MaxValue` знімає) | межа сторінок збереженого результату лише глобальна; на користувача (TEN-04) |
 | [COST-17](features/COST-17-cost-estimate.md) оцінка вартості й джерело результату | клієнт читає `extensions.athena.cost` і `queryDetails` | `PricePerTerabyte`, `PriceCurrency`, `MinBilledBytesPerQuery`, `IncludeStatisticsInExtensions` — глобально | показ клієнтові за роллю; ціна на принципала (TEN-04) |
+| [COST-18](features/COST-18-operation-settings.md) налаштування й бюджет операції | не потрібно: клієнт лише звужує директивою | `Operations[хеш]` — налаштування запитів і бюджет запиту; хеш видно в `extensions.athena.operationHash` | ключ за іменем persisted operation; бюджет на принципала (TEN-04) |
 | [COST-22](features/COST-22-limit-overflow-policy.md) `take` і `skip` понад межу | `@athena(strict: true)` — відмова замість зменшення для всієї операції; лише звужує ([GQL-25](features/GQL-25-request-directive.md)) | `TakeOverLimit` (типово зменшити), `SkipOverLimit` (типово відмовити) — глобально, на сутність і поле (атрибут, `.WithSettings()`, конфігурація); аргумент `strict` вимикається в `AthenaDirectiveOptions`; `IAthenaRequestLimitsProvider` робить запит суворим сам | на користувача (TEN-04) |
 | [COST-23](features/COST-23-default-cost-limits.md) типові межі вартості | нічого | типові значення чотирьох меж в `AthenaOptions`; зняти межу — `null` у коді | |
 | [COST-04](features/COST-04-scan-budget.md) бюджет сканування | нічого | `MaxScannedBytesPerRequest` — глобально (типово 10 ГБ, `null` — без межі) | клієнт звужує через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)); на операцію (COST-18), на користувача (TEN-04) |
@@ -423,7 +424,7 @@
 
 | Область | Пункти |
 | --- | --- |
-| Рівні серверного керування | SRC-29, FLT-23, DX-09, TEN-04, COST-18 |
+| Рівні серверного керування | SRC-29, FLT-23, DX-09, TEN-04 |
 | API Athena | API-15, API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-13, SEC-16, TEN-03 – TEN-05 |

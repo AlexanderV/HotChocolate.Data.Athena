@@ -91,6 +91,14 @@ public sealed class AthenaOptions
     /// </summary>
     public IDictionary<string, AthenaSettings> Fields { get; } = new Dictionary<string, AthenaSettings>(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The settings and the budget of operations the server knows, by the hash of the operation document
+    /// (<c>IOperation.Hash</c>; the response says it with <see cref="IncludeStatisticsInExtensions"/>). A known operation has a
+    /// known ceiling of cost. The settings come after those of the field, so the operation has the last word, and
+    /// <c>.WithSettings(...)</c> in code still comes after them. A client cannot make up the hash of another document.
+    /// </summary>
+    public IDictionary<string, AthenaOperationSettings> Operations { get; } = new Dictionary<string, AthenaOperationSettings>(StringComparer.Ordinal);
+
     /// <summary>A copy for one query, which the layers of <see cref="AthenaSettings"/> are written into.</summary>
     internal AthenaOptions Clone()
     {

@@ -6,6 +6,25 @@ using HotChocolate.Types;
 namespace HotChocolate.Data.Athena;
 
 /// <summary>
+/// What the server fixes for an operation it knows (<see cref="AthenaOptions.Operations"/>): the settings of its
+/// queries and the budget of the whole request. What is not set stays what it is without the operation.
+/// </summary>
+public sealed class AthenaOperationSettings
+{
+    /// <summary>The settings of every query of the operation; they come after those of the entity and of the field.</summary>
+    public AthenaSettings Query { get; set; } = new();
+
+    /// <summary>
+    /// The bytes all the queries of the request may scan together, instead of <see cref="AthenaOptions.MaxScannedBytesPerRequest"/>.
+    /// The operation is known, so this may be more than the global limit as well as less. A client may still narrow it.
+    /// </summary>
+    public long? MaxScannedBytesPerRequest { get; set; }
+
+    /// <summary>The queries the request may run, instead of <see cref="AthenaOptions.MaxQueriesPerRequest"/>.</summary>
+    public int? MaxQueriesPerRequest { get; set; }
+}
+
+/// <summary>
 /// The settings of <see cref="AthenaOptions"/> that can differ per entity and per field. Every value is
 /// optional: what a layer does not set comes from the layer before it. The order is global
 /// (<see cref="AthenaOptions"/>), entity, field; the narrower layer wins and may lower a value as well as raise it.
@@ -224,14 +243,15 @@ public sealed class AthenaSettings
         // The field of a type extension has its method in ResolverMember only.
         var member = context.Selection.Field is ObjectField field ? field.ResolverMember ?? field.Member : null;
 
-        return Resolve(global, entityType, $"{context.Selection.DeclaringType.Name}.{context.Selection.Field.Name}", member);
+        return Resolve(global, entityType, $"{context.Selection.DeclaringType.Name}.{context.Selection.Field.Name}", member, context.Operation.Hash);
     }
 
     /// <param name="global">The global options.</param>
     /// <param name="entityType">The entity.</param>
     /// <param name="fieldKey">The GraphQL type and field name (<c>Query.orders</c>) of the field, if there is one.</param>
     /// <param name="fieldMember">The method or property that resolves the field.</param>
-    internal static AthenaOptions Resolve(AthenaOptions global, Type entityType, string? fieldKey, MemberInfo? fieldMember)
+    /// <param name="operationHash">The hash of the document of the operation, whose layer comes after the one of the field.</param>
+    internal static AthenaOptions Resolve(AthenaOptions global, Type entityType, string? fieldKey, MemberInfo? fieldMember, string? operationHash = null)
     {
         var layers = new List<AthenaSettings>(4);
 
@@ -244,6 +264,11 @@ public sealed class AthenaSettings
         {
             Add(fieldMember?.GetCustomAttribute<AthenaSettingsAttribute>()?.Settings);
             Add(Find(global.Fields, fieldKey));
+        }
+
+        if (!string.IsNullOrEmpty(operationHash) && global.Operations.TryGetValue(operationHash, out var operation))
+        {
+            Add(operation.Query);
         }
 
         if (layers.Count == 0)

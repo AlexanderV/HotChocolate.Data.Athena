@@ -118,6 +118,8 @@ public sealed class AthenaRequestScope(
             }
 
             _limits = AthenaRequestLimits.Read(context);
+            _operationHash = context.Operation.Hash;
+            _operation = !string.IsNullOrEmpty(_operationHash) && _options.Operations.TryGetValue(_operationHash, out var operation) ? operation : null;
             _limitsRead = true;
 
             if (_limits.Timeout is { } timeout)
@@ -127,9 +129,13 @@ public sealed class AthenaRequestScope(
         }
     }
 
-    private long? ScanBudget => AthenaRequestLimits.Smaller(_options.MaxScannedBytesPerRequest, _limits.MaxScannedBytes);
+    // The server fixes what a known operation may do; a client may narrow it, as it does the global limit.
+    private AthenaOperationSettings? _operation;
+    private string? _operationHash;
 
-    private int? MaxQueries => AthenaRequestLimits.Smaller(_options.MaxQueriesPerRequest, _limits.MaxQueries);
+    private long? ScanBudget => AthenaRequestLimits.Smaller(_operation?.MaxScannedBytesPerRequest ?? _options.MaxScannedBytesPerRequest, _limits.MaxScannedBytes);
+
+    private int? MaxQueries => AthenaRequestLimits.Smaller(_operation?.MaxQueriesPerRequest ?? _options.MaxQueriesPerRequest, _limits.MaxQueries);
 
     /// <summary>The request refuses a <c>take</c> or <c>skip</c> above the limits instead of lowering it.</summary>
     internal bool Strict => _limits.Strict;
@@ -555,6 +561,11 @@ public sealed class AthenaRequestScope(
                 ["queryExecutionIds"] = new List<string>(_queryExecutionIds),
                 ["queryDetails"] = _details.Select(d => new Dictionary<string, object?>(d)).ToList()
             };
+
+            if (!string.IsNullOrEmpty(_operationHash))
+            {
+                extension["operationHash"] = _operationHash;
+            }
 
             if (_options.PricePerTerabyte is { } price)
             {
