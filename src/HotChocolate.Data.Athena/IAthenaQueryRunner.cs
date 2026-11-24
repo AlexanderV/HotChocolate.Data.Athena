@@ -77,6 +77,13 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     public string? IdempotencyKey { get; init; }
 
     /// <summary>
+    /// Where Athena stores the result instead of <see cref="AthenaOptions.OutputLocation"/>; the encryption and the
+    /// owner of the bucket stay those of the options. Part of what makes a statement the same one for the cache of the
+    /// gateway and for the idempotency token.
+    /// </summary>
+    public string? OutputLocation { get; init; }
+
+    /// <summary>
     /// The tenant or user the statement runs for (<see cref="IAthenaPrincipalProvider"/>). Statements of
     /// different principals never share a run or a cached result, and each runs with the client of its principal.
     /// </summary>

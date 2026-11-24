@@ -129,6 +129,21 @@ public class WorkGroupCheckTests
         Assert.Empty(await CheckAsync());
     }
 
+    // TEN-03
+    [Fact]
+    public async Task A_location_for_each_principal_that_the_workgroup_overrides_is_found()
+    {
+        _options.PrincipalOutputLocation = "s3://mine/{principal}/";
+        Returns(Good());
+
+        Assert.Equal(
+            ["The workgroup `reports` enforces its configuration: PrincipalOutputLocation of the gateway is ignored, the results of all principals go to one location."],
+            await CheckAsync());
+
+        Returns(Good(w => w.Configuration.EnforceWorkGroupConfiguration = false));
+        Assert.Empty(await CheckAsync());
+    }
+
     [Fact]
     public async Task A_missing_result_location_is_found()
     {

@@ -518,6 +518,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             key,
             statement.Principal ?? string.Empty,
             statement.WorkGroup ?? _options.WorkGroup ?? string.Empty,
+            statement.OutputLocation ?? _options.OutputLocation ?? string.Empty,
             statement.Sql,
             string.Join('\u001f', statement.Parameters),
             attempt.ToString(System.Globalization.CultureInfo.InvariantCulture)
@@ -561,7 +562,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             request.WorkGroup = workGroup;
         }
 
-        if (CreateResultConfiguration() is { } resultConfiguration)
+        if (CreateResultConfiguration(statement.OutputLocation ?? _options.OutputLocation) is { } resultConfiguration)
         {
             request.ResultConfiguration = resultConfiguration;
         }
@@ -584,10 +585,10 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         return request;
     }
 
-    private ResultConfiguration? CreateResultConfiguration()
+    private ResultConfiguration? CreateResultConfiguration(string? outputLocation)
     {
-        var configuration = new ResultConfiguration { OutputLocation = _options.OutputLocation };
-        var set = _options.OutputLocation is not null;
+        var configuration = new ResultConfiguration { OutputLocation = outputLocation };
+        var set = outputLocation is not null;
 
         if (_options.ResultEncryption != AthenaResultEncryption.None)
         {

@@ -41,6 +41,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 | `RetryDelay`, `RelationBatchWindow`, `CacheDuration` | не від'ємні |
 | `ResultReuseMaxAge` | нуль (вимкнено) або цілі хвилини від 1 хвилини до 7 днів — Athena рахує цілі хвилини |
 | `OutputLocation` | починається з `s3://` |
+| `PrincipalOutputLocation` | починається з `s3://`, `{principal}` один раз у префіксі, не в назві бакета ([TEN-03](TEN-03-output-location-per-principal.md)) |
 | `CursorSigningKey` | не порожній масив |
 | `PreviousCursorSigningKeys`, `EncryptCursors` | не порожні ключі; обидва потребують `CursorSigningKey` ([SEC-18](SEC-18-cursor-key-rotation.md), [SEC-13](SEC-13-cursor-encryption.md)) |
 | `FilterLimits` | додатні |

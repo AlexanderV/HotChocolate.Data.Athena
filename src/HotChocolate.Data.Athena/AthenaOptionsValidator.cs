@@ -75,10 +75,7 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         check.Reuse(nameof(options.ResultReuseMaxAge), options.ResultReuseMaxAge);
 
         // Places and keys.
-        if (options.OutputLocation is { } location && !location.StartsWith("s3://", StringComparison.Ordinal))
-        {
-            check.Fail($"{nameof(options.OutputLocation)} (\"{location}\") is not an S3 location: it starts with \"s3://\".");
-        }
+        check.Locations(string.Empty, options.OutputLocation, options.PrincipalOutputLocation);
 
         var needsKey = options.ResultEncryption is AthenaResultEncryption.SseKms or AthenaResultEncryption.CseKms;
 
@@ -282,8 +279,25 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         }
 
         // The values a layer sets; AthenaSettings.Unlimited and long.MaxValue lift a limit.
+        // at names the layer, it is empty for the global options.
+        public void Locations(string at, string? location, string? template)
+        {
+            var prefix = at.Length == 0 ? string.Empty : $"{at}.";
+
+            if (location is not null && !location.StartsWith("s3://", StringComparison.Ordinal))
+            {
+                Fail($"{prefix}{nameof(AthenaOptions.OutputLocation)} (\"{location}\") is not an S3 location: it starts with \"s3://\".");
+            }
+
+            if (template is not null && AthenaOutputLocation.Problem(template) is { } problem)
+            {
+                Fail($"{prefix}{nameof(AthenaOptions.PrincipalOutputLocation)} (\"{template}\") {problem}.");
+            }
+        }
+
         public void Layer(string at, AthenaSettings settings)
         {
+            Locations(at, settings.OutputLocation, settings.PrincipalOutputLocation);
             Positive($"{at}.{nameof(settings.DefaultLimit)}", settings.DefaultLimit);
             Positive($"{at}.{nameof(settings.MaxLimit)}", settings.MaxLimit);
 

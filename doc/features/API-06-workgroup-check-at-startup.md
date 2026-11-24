@@ -64,6 +64,7 @@ var findings = await app.Services.GetRequiredService<AthenaWorkGroupChecker>().C
 - [OBS-04](OBS-04-health-check.md) — Health check
 - [COST-04](COST-04-scan-budget.md) — Бюджет сканування на GraphQL-запит
 - [API-01](API-01-query-lifecycle.md) — Життєвий цикл запиту
+- [TEN-03](TEN-03-output-location-per-principal.md) — Місце результатів на орендаря чи користувача
 
 ---
 

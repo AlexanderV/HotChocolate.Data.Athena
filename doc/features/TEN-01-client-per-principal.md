@@ -122,6 +122,7 @@ throw new GraphQLException(ErrorBuilder.New().SetMessage("Unknown tenant.").SetC
 - [API-04](API-04-stored-result-paging.md) — Сторінки зі збереженого результату
 - [SEC-14](SEC-14-client-error-policy.md) — Політика помилок для клієнта
 - [OBS-02](OBS-02-audit.md) — Аудит запитів; суб'єкт запиту є в кожному записі
+- [TEN-03](TEN-03-output-location-per-principal.md) — Місце результатів на орендаря чи користувача
 
 ---
 

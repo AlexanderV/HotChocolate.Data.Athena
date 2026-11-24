@@ -1377,15 +1377,20 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             ? timeout
             : _options.TotalTimeout;
 
+        // A principal with a prefix of its own: Athena would hand back a result that lies under the prefix of another one.
+        var principal = _scope?.Principal;
+        var prefixed = principal is not null && _options.PrincipalOutputLocation is not null;
+
         // The runner has the global options only: what the layers of this query say travels with the statement.
         // A result of now() or rand() is right for its own run only.
         return statement with
         {
             WorkGroup = _query.WorkGroup ?? _options.WorkGroup,
+            OutputLocation = prefixed ? AthenaOutputLocation.Expand(_options.PrincipalOutputLocation!, principal!) : _options.OutputLocation,
             Timeout = _scope is null ? total : _scope.NarrowTimeout(total),
             QueryTimeout = _options.QueryTimeout,
             MaxRetries = _options.MaxRetries,
-            ResultReuseMaxAge = changing is not null ? TimeSpan.Zero
+            ResultReuseMaxAge = changing is not null || prefixed ? TimeSpan.Zero
                 : _scope is null ? _options.ResultReuseMaxAge : _scope.NarrowReuse(_options.ResultReuseMaxAge),
             CacheDuration = changing is not null ? TimeSpan.Zero
                 : _scope is null ? _options.CacheDuration : _scope.NarrowAge(_options.CacheDuration),
@@ -1397,7 +1402,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             Attribution = Attribution(),
             // The path tells the fields of one request apart; a repeat of the request has the same ones.
             IdempotencyKey = _scope?.IdempotencyKey is { } idempotencyKey ? $"{idempotencyKey}\n{_origin?.Path}" : null,
-            Principal = _scope?.Principal
+            Principal = principal
         };
     }
 

@@ -154,7 +154,7 @@
 | --- | --- | --- | --- | --- |
 | База, каталог | `Database`, `Catalog` | — | ім'я таблиці з префіксом | — |
 | Workgroup | `WorkGroup` | `AthenaSettings` | `AthenaSettings`, `.WithWorkGroup()` | — (TEN-04) |
-| `OutputLocation` | так | — | — | — (TEN-03) |
+| `OutputLocation`, `PrincipalOutputLocation` | так | `AthenaSettings` | `AthenaSettings` | — (TEN-04) |
 | `DefaultLimit`, `MaxLimit` | так | `AthenaSettings` | `AthenaSettings` | — (TEN-04) |
 | `MaxOffset` | так | `AthenaSettings` | `AthenaSettings`, `.WithMaxOffset()` | — (TEN-04) |
 | Складність фільтра | `FilterLimits` | `AthenaSettings` | `AthenaSettings`, `[AthenaFilterLimits]` | — (TEN-04) |
@@ -278,6 +278,7 @@
 | Пункт | На сервері | Бракує |
 | --- | --- | --- |
 | [TEN-01](features/TEN-01-client-per-principal.md) клієнт на суб'єкта | `AddAthenaPrincipal` — суб'єкт запиту; `AddAthenaClientFactory` — його клієнт; `MaxPrincipalClients`, `PrincipalClientLifetime`, `ResultReuseForPrincipals` — глобально | workgroup і межі на суб'єкта (TEN-04); черга на суб'єкта (TEN-06) |
+| [TEN-03](features/TEN-03-output-location-per-principal.md) місце результатів | нічого: клієнт не бачить, куди йдуть результати | `PrincipalOutputLocation` із `{principal}` — глобально і в шарах; `OutputLocation` у шарах | ключ KMS на орендаря; життєвий цикл префіксів (бакет, IaC) |
 | [TEN-06](features/TEN-06-fair-concurrency.md) справедливий паралелізм | нічого: черговість вирішує сервер; класи пріоритету — PERF-14 | суб'єкт — `AddAthenaPrincipal`; `MaxConcurrentQueriesPerPrincipal`, `PrincipalConcurrency` — глобально; суб'єкти завжди беруть вільні місця по черзі | узгодження між екземплярами шлюзу |
 | [TEN-02](features/TEN-02-scan-quota.md) квота сканування | `DailyScanQuota`, `MonthlyScanQuota` — глобально; `AddAthenaScanQuota` — на суб'єкта; `IAthenaQuotaStore`, `AllowQueriesWithoutQuotaStore`; клієнт бачить стан квоти в `extensions.athena.quota`, коли статистику ввімкнено | квота за кількістю запитів і часом рушія; інший часовий пояс і ковзне вікно; атомарний лічильник для Redis |
 
@@ -429,7 +430,7 @@
 | Рівні серверного керування | SRC-29, FLT-23, DX-09, TEN-04 |
 | API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
-| Безпека, орендарі | SEC-16, TEN-03 – TEN-05 |
+| Безпека, орендарі | SEC-16, TEN-04, TEN-05 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |

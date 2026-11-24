@@ -76,6 +76,12 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.WorkGroup"/>
     public string? WorkGroup { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.OutputLocation"/>
+    public string? OutputLocation { get; set; }
+
+    /// <inheritdoc cref="AthenaOptions.PrincipalOutputLocation"/>
+    public string? PrincipalOutputLocation { get; set; }
+
     /// <summary>
     /// The time a query may take altogether, see <see cref="AthenaOptions.TotalTimeout"/>.
     /// <see cref="Timeout.InfiniteTimeSpan"/> lifts it.
@@ -179,6 +185,8 @@ public sealed class AthenaSettings
         options.RequireAllPartitionFilters = RequireAllPartitionFilters ?? options.RequireAllPartitionFilters;
         options.RequireBoundedPartitionRanges = RequireBoundedPartitionRanges ?? options.RequireBoundedPartitionRanges;
         options.WorkGroup = WorkGroup ?? options.WorkGroup;
+        options.OutputLocation = OutputLocation ?? options.OutputLocation;
+        options.PrincipalOutputLocation = PrincipalOutputLocation ?? options.PrincipalOutputLocation;
         options.TotalTimeout = TotalTimeout ?? options.TotalTimeout;
         options.QueryTimeout = QueryTimeout ?? options.QueryTimeout;
         options.MaxRetries = MaxRetries ?? options.MaxRetries;
@@ -486,6 +494,20 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.WorkGroup;
         set => Settings.WorkGroup = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.OutputLocation"/>
+    public string? OutputLocation
+    {
+        get => Settings.OutputLocation;
+        set => Settings.OutputLocation = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.PrincipalOutputLocation"/>
+    public string? PrincipalOutputLocation
+    {
+        get => Settings.PrincipalOutputLocation;
+        set => Settings.PrincipalOutputLocation = value;
     }
 
     /// <summary><see cref="AthenaSettings.TotalTimeout"/> in seconds; a negative number lifts the limit.</summary>

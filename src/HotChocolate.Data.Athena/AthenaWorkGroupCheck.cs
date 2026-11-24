@@ -150,6 +150,13 @@ public sealed partial class AthenaWorkGroupChecker(IAmazonAthena athenaClient, I
                 + $"is ignored, the results go to `{location ?? "the location Athena manages"}`.");
         }
 
+        if (enforced && _options.PrincipalOutputLocation is not null)
+        {
+            findings.Add(
+                $"The workgroup `{name}` enforces its configuration: {nameof(AthenaOptions.PrincipalOutputLocation)} of the gateway "
+                + "is ignored, the results of all principals go to one location.");
+        }
+
         if (location is null
             && configuration?.ManagedQueryResultsConfiguration?.Enabled != true
             && (enforced || _options.OutputLocation is null))

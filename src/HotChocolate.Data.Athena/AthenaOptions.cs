@@ -45,6 +45,16 @@ public sealed class AthenaOptions
     public string? OutputLocation { get; set; }
 
     /// <summary>
+    /// A location of results for each tenant or user, e.g. <c>s3://my-athena-results/{principal}/</c>: the principal of the
+    /// request (<see cref="IAthenaPrincipalProvider"/>) is written in place of <c>{principal}</c>, as one safe segment
+    /// of the key, so the results of different principals lie under different prefixes and a policy of the bucket can tell
+    /// them apart. A request without a principal uses <see cref="OutputLocation"/>. Athena does not reuse results for the
+    /// queries that go here (<see cref="ResultReuseMaxAge"/>): it would hand back a result of another prefix.
+    /// A workgroup that enforces its configuration overrides this.
+    /// </summary>
+    public string? PrincipalOutputLocation { get; set; }
+
+    /// <summary>
     /// How Athena encrypts the query results in S3. <see cref="AthenaResultEncryption.None"/> leaves it to the
     /// workgroup or the bucket. A workgroup that enforces its configuration overrides this.
     /// </summary>
