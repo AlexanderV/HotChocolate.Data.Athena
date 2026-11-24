@@ -80,6 +80,7 @@ GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LI
 - [COST-04](COST-04-scan-budget.md) — Бюджет сканування на GraphQL-запит
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 - [AGG-06](AGG-06-conditional-aggregates.md) — Умовні агрегати
+- [AGG-07](AGG-07-min-by-max-by.md) — `min_by` / `max_by`
 
 ---
 

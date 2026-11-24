@@ -268,12 +268,26 @@ internal sealed class AthenaAggregationTypes
         {
             descriptor.Name(name);
 
+            var use = new AthenaTypeUse(descriptor.Extend().Configuration.Dependencies);
+            var byName = model.ValueColumns.ToDictionary(c => c.Property.Name);
+
             foreach (var column in model.Columns(function))
             {
                 var type = AthenaAggregateSchema.ResultType(function, column);
                 var field = descriptor.Field(AthenaAggregateSchema.FieldName(column)).Type(type);
 
-                if (function == AthenaAggregateFunction.ApproxPercentile)
+                if (AthenaAggregateSchema.NeedsBy(function))
+                {
+                    field
+                        .Description(function == AthenaAggregateFunction.MaxBy
+                            ? "The value in the row where `by` is the biggest."
+                            : "The value in the row where `by` is the smallest.")
+                        .Argument("by", a => a.Extend().Configuration.Type = use.NonNull(ValueEnum(model)))
+                        .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(
+                            AthenaAggregateSchema.ByAlias(function, column, byName[context.ArgumentValue<string>("by")]),
+                            type));
+                }
+                else if (function == AthenaAggregateFunction.ApproxPercentile)
                 {
                     field.Resolve(context =>
                     {
@@ -388,7 +402,7 @@ internal sealed class AthenaAggregationTypes
             model,
             "AthenaAggregateFunction",
             "AggregateFunction",
-            model.Functions.Where(f => f == AthenaAggregateFunction.Count || model.Columns(f).Any()).ToArray(),
+            model.ConditionFunctions,
             s_numericFunctions);
 
     // All values of an enum are one type for the whole schema, a part of them belongs to the aggregation.

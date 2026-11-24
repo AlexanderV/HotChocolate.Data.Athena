@@ -250,6 +250,16 @@ public class Query
             .Sum(r => r.SaleTotal, l => l.Amount).Filter(l => l.Kind == "sale")
             .Count(r => r.Big).Filter(l => l.Amount >= 30));
 
+    // AGG-07
+    public IExecutable<LedgerExtremes> GetLedgerExtremes(IResolverContext context)
+        => context.AthenaAggregate<Ledger, LedgerExtremes>("memory.default.ledger", g => g
+            .Key(r => r.Account, l => l.Account)
+            .MaxBy(r => r.Newest, l => l.Note, l => l.Day)
+            .MinBy(r => r.Oldest, l => l.Note, l => l.Day)
+            .MaxBy(r => r.Biggest, l => l.Id, l => l.Amount)
+            .MinBy(r => r.Smallest, l => l.Id, l => l.Amount)
+            .MaxBy(r => r.BiggestDay, l => l.Day, l => l.Amount));
+
     [UseAthenaAggregation<Ledger>]
     public Task<IReadOnlyList<AthenaAggregateRow>> GetLedgerAggregate(IResolverContext context, CancellationToken ct)
         => context.AthenaAggregation<Ledger>("memory.default.ledger").ExecuteAsync(ct);
@@ -272,6 +282,21 @@ public class LedgerConditions
     public decimal? SaleTotal { get; set; }
 
     public long Big { get; set; }
+}
+
+public class LedgerExtremes
+{
+    public string? Account { get; set; }
+
+    public string? Newest { get; set; }
+
+    public string? Oldest { get; set; }
+
+    public string? Biggest { get; set; }
+
+    public string? Smallest { get; set; }
+
+    public DateOnly? BiggestDay { get; set; }
 }
 
 public class Ledger

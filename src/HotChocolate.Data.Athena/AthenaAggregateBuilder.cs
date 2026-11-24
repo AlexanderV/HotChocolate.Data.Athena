@@ -99,6 +99,24 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         => Add(target, $"bool_or({AthenaPredicateTranslator.ToSql(condition, _sourceMap)})");
 
     /// <summary>
+    /// <c>max_by(value, by)</c>: the value of <paramref name="value"/> in the row of the group where <paramref name="by"/> is
+    /// the biggest, e.g. the status of the newest record. Rows where <paramref name="by"/> is <c>NULL</c> are skipped;
+    /// when several rows tie, the engine picks one of them.
+    /// </summary>
+    public AthenaAggregateBuilder<TSource, TResult> MaxBy<TTarget, TValue, TBy>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> value,
+        Expression<Func<TSource, TBy>> by)
+        => Add(target, AthenaAggregateSchema.BySql(AthenaAggregateFunction.MaxBy, _sourceMap.GetColumn(value), _sourceMap.GetColumn(by)));
+
+    /// <summary><c>min_by(value, by)</c>: like <see cref="MaxBy{TTarget, TValue, TBy}"/> for the smallest <paramref name="by"/>, e.g. the first record.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> MinBy<TTarget, TValue, TBy>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> value,
+        Expression<Func<TSource, TBy>> by)
+        => Add(target, AthenaAggregateSchema.BySql(AthenaAggregateFunction.MinBy, _sourceMap.GetColumn(value), _sourceMap.GetColumn(by)));
+
+    /// <summary>
     /// Restricts the aggregate declared last to the rows that satisfy <paramref name="condition"/>:
     /// <c>FILTER (WHERE ...)</c>. The other aggregates of the group still see all of its rows.
     /// </summary>

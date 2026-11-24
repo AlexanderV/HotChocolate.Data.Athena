@@ -16,7 +16,9 @@ public enum AthenaAggregateFunction
     ApproxPercentile,
     CountIf,
     BoolAnd,
-    BoolOr
+    BoolOr,
+    MinBy,
+    MaxBy
 }
 
 public enum AthenaSortDirection
@@ -198,6 +200,17 @@ internal static class AthenaAggregateSchema
 
     public static string KeyAlias(AthenaColumn column) => $"k_{column.Name}";
 
+    /// <summary>The function takes a second column, so it cannot be named by <c>field</c> alone in <c>having</c> and <c>order</c>.</summary>
+    public static bool NeedsBy(AthenaAggregateFunction function) => function is AthenaAggregateFunction.MinBy or AthenaAggregateFunction.MaxBy;
+
+    /// <summary><c>maxby_status_updated</c>: the value column and the column that picks the row.</summary>
+    public static string ByAlias(AthenaAggregateFunction function, AthenaColumn column, AthenaColumn by)
+        => $"{function.ToString().ToLowerInvariant()}_{column.Name}_{by.Name}";
+
+    /// <summary><c>max_by(status, updated)</c>: the value of the row with the biggest (or smallest) <paramref name="by"/>.</summary>
+    public static string BySql(AthenaAggregateFunction function, AthenaColumn column, AthenaColumn by)
+        => $"{(function == AthenaAggregateFunction.MinBy ? "min_by" : "max_by")}({column.ValueSql}, {by.Sql})";
+
     /// <summary>The field of a group that holds the values of <paramref name="function"/>: <c>countDistinct</c>.</summary>
     public static string FunctionFieldName(AthenaAggregateFunction function)
     {
@@ -294,7 +307,7 @@ internal static class AthenaAggregateSchema
                 return typeof(double?);
             case AthenaAggregateFunction.ApproxPercentile:
                 return s_integers.Contains(type) ? typeof(long?) : typeof(double?);
-            case AthenaAggregateFunction.Min or AthenaAggregateFunction.Max:
+            case AthenaAggregateFunction.Min or AthenaAggregateFunction.Max or AthenaAggregateFunction.MinBy or AthenaAggregateFunction.MaxBy:
                 return KeyType(column);
             case AthenaAggregateFunction.BoolAnd or AthenaAggregateFunction.BoolOr:
                 return typeof(bool?);

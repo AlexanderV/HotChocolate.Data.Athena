@@ -103,6 +103,7 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
         var columns = AthenaAggregateSchema.Columns(typeof(T)).Select(guard.Mask).ToArray();
         var byProperty = columns.ToDictionary(c => c.Property.Name);
         var byField = columns.ToDictionary(AthenaAggregateSchema.FieldName);
+        var byEnum = columns.ToDictionary(AthenaAggregateSchema.EnumName);
 
         // What the server allows is in the schema of the field; the rest of its settings is applied here.
         var model = context.Selection.Field.Features.Get<AthenaAggregationModel>()
@@ -151,9 +152,21 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
 
                 foreach (var field in selected.GetFields())
                 {
-                    if (byField.TryGetValue(field.Field.Name, out var column))
+                    if (!byField.TryGetValue(field.Field.Name, out var column))
                     {
-                        guard.Demand(column, AthenaColumnUsage.Aggregate);
+                        continue;
+                    }
+
+                    guard.Demand(column, AthenaColumnUsage.Aggregate);
+
+                    if (AthenaAggregateSchema.NeedsBy(function))
+                    {
+                        var by = GetBy(context, field.Selection, byEnum);
+                        guard.Demand(by, AthenaColumnUsage.Aggregate);
+                        items.Add($"{AthenaAggregateSchema.BySql(function, column, by)} AS {Quote(AthenaAggregateSchema.ByAlias(function, column, by))}");
+                    }
+                    else
+                    {
                         items.Add($"{AthenaAggregateSchema.Sql(function, column, percentile)} AS {Quote(AthenaAggregateSchema.Alias(function, column, percentile))}");
                     }
                 }
@@ -257,6 +270,27 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
 
             yield return new Key(column, $"date_trunc('{bucket.Unit.ToString().ToLowerInvariant()}', {value})");
         }
+    }
+
+    /// <summary>The argument <c>by</c> of a field of <c>minBy</c> or <c>maxBy</c>: the column that picks the row.</summary>
+    private static AthenaColumn GetBy(IResolverContext context, Selection selection, Dictionary<string, AthenaColumn> byEnum)
+    {
+        foreach (var node in selection.SyntaxNodes)
+        {
+            if (node.Node.Arguments.FirstOrDefault(a => a.Name.Value == "by") is { } argument)
+            {
+                var value = argument.Value is VariableNode variable
+                    ? context.Variables.GetValue<IValueNode>(variable.Name.Value)
+                    : argument.Value;
+
+                if (value is EnumValueNode name && byEnum.TryGetValue(name.Value, out var column))
+                {
+                    return column;
+                }
+            }
+        }
+
+        throw new GraphQLException($"`{selection.Field.Name}` needs `by`: the field that picks the row.");
     }
 
     /// <summary>The argument of an <c>approxPercentile</c> selection: a literal or a variable.</summary>

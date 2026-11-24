@@ -18,7 +18,9 @@ public enum AthenaAggregateFunctions
     CountIf = 256,
     BoolAnd = 512,
     BoolOr = 1024,
-    All = 2047
+    MinBy = 2048,
+    MaxBy = 4096,
+    All = 8191
 }
 
 /// <summary>The subtotals a client may ask for, see <see cref="AthenaAggregationSettings.Groupings"/>.</summary>
@@ -122,7 +124,7 @@ internal sealed class AthenaAggregationModel
                 .Prepend(AthenaGroupingMode.Default)
                 .ToArray();
 
-        if (!HasFunctions && KeyColumns.Length == 0)
+        if (!Functions.Contains(AthenaAggregateFunction.Count) && !ColumnFunctions.Any() && KeyColumns.Length == 0)
         {
             throw new ArgumentException("Neither a key nor a function is allowed, the field would have nothing to return.");
         }
@@ -190,8 +192,12 @@ internal sealed class AthenaAggregationModel
     public IEnumerable<AthenaAggregateFunction> ColumnFunctions
         => Functions.Where(f => f != AthenaAggregateFunction.Count && Columns(f).Any());
 
+    /// <summary>The functions <c>having</c> and <c>order</c> can name: a function of two columns cannot be named by one <c>field</c>.</summary>
+    public AthenaAggregateFunction[] ConditionFunctions
+        => Functions.Where(f => f == AthenaAggregateFunction.Count || (!AthenaAggregateSchema.NeedsBy(f) && Columns(f).Any())).ToArray();
+
     /// <summary>Functions exist that <c>having</c> and <c>order</c> can name.</summary>
-    public bool HasFunctions => Functions.Contains(AthenaAggregateFunction.Count) || ColumnFunctions.Any();
+    public bool HasFunctions => ConditionFunctions.Length > 0;
 
     public bool HasGrouping => Groupings.Length > 1;
 
