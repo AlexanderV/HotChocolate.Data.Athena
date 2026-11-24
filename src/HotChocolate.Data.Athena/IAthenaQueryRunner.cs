@@ -71,6 +71,24 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
 }
 
 /// <summary>
+/// What Athena says about a column of a result.
+/// </summary>
+/// <param name="Name">The name of the column.</param>
+/// <param name="Type">The Athena type: <c>varchar</c>, <c>bigint</c>, <c>decimal</c>, <c>timestamp</c>, <c>array</c>, ...</param>
+/// <param name="Precision">The precision; for <c>decimal</c> the number of digits. Other types carry what Athena sends, often a maximum.</param>
+/// <param name="Scale">The number of digits after the point of a <c>decimal</c>.</param>
+/// <param name="Nullable">Whether the column may be <c>NULL</c>; <c>null</c> when Athena does not know.</param>
+public sealed record AthenaColumnInfo(string Name, string? Type, int? Precision, int? Scale, bool? Nullable)
+{
+    /// <summary>The type for a message: <c>decimal(38,2)</c> for a decimal, the plain name for the rest.</summary>
+    public string? Describe()
+        => Type is null ? null
+            : string.Equals(Type, "decimal", StringComparison.OrdinalIgnoreCase) && Precision is { } precision
+                ? $"decimal({precision},{Scale ?? 0})"
+                : Type;
+}
+
+/// <summary>
 /// The rows of a query, without the header row. Values are in the textual form Athena returns.
 /// </summary>
 public sealed record AthenaResultSet(
@@ -80,6 +98,12 @@ public sealed record AthenaResultSet(
 {
     /// <summary>The result was served from the memory of the gateway, Athena was not called.</summary>
     public bool FromCache { get; init; }
+
+    /// <summary>
+    /// The type Athena gave each column, in the order of <see cref="Columns"/>; <c>null</c> when the rows did not
+    /// come from <c>GetQueryResults</c> (the CSV file of <see cref="AthenaResultReader.S3"/> has no types).
+    /// </summary>
+    public IReadOnlyList<AthenaColumnInfo>? ColumnInfo { get; init; }
 }
 
 /// <summary>

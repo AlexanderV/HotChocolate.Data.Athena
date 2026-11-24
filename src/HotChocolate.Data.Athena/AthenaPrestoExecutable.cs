@@ -484,6 +484,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         var started = audited ? _scope!.Time.GetUtcNow() : default;
         var tick = audited ? _scope!.Time.GetTimestamp() : 0;
         IReadOnlyList<string> columns = [];
+        IReadOnlyList<AthenaColumnInfo>? columnInfo = null;
         string? token = null;
         var read = 0;
         var completed = false;
@@ -507,6 +508,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
                 // A page may come without the names of the columns: those of the first one stay.
                 columns = page.Result.Columns.Count > 0 ? page.Result.Columns : columns;
+                columnInfo = page.Result.ColumnInfo ?? columnInfo;
                 var rows = page.Result.Rows;
 
                 // One row beyond the limit proves that the result was cut off.
@@ -516,7 +518,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                     failure = Truncated(limit.Value);
                 }
 
-                foreach (var item in AthenaRowMapper.Map<T>(new AthenaResultSet(columns, rows), _options))
+                foreach (var item in AthenaRowMapper.Map<T>(new AthenaResultSet(columns, rows) { ColumnInfo = columnInfo }, _options))
                 {
                     read++;
                     yield return item;
@@ -1068,6 +1070,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         var rows = new List<IReadOnlyList<string?>>();
         var cursors = new List<AthenaStoredResultCursor>();
         IReadOnlyList<string> columns = [];
+        IReadOnlyList<AthenaColumnInfo>? columnInfo = null;
         var hasNextPage = false;
 
         if (includeItems)
@@ -1108,6 +1111,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                     var index = position.Index;
 
                     columns = page.Result.Columns;
+                    columnInfo = page.Result.ColumnInfo;
 
                     for (; index < pageRows.Count && rows.Count < size; index++)
                     {
@@ -1159,7 +1163,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             }
         }
 
-        var items = AthenaRowMapper.Map<T>(new AthenaResultSet(columns, rows), _options);
+        var items = AthenaRowMapper.Map<T>(new AthenaResultSet(columns, rows) { ColumnInfo = columnInfo }, _options);
         var edges = items
             .Select((item, i) => new Edge<T>(item, cursors[i].Encode(signingKey, binding)))
             .ToArray();
@@ -1349,13 +1353,13 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         if (count)
         {
             var total = results.Sum(r => long.Parse(r.Rows[0][0]!, CultureInfo.InvariantCulture));
-            return new AthenaResultSet(results[0].Columns, [[total.ToString(CultureInfo.InvariantCulture)]]);
+            return new AthenaResultSet(results[0].Columns, [[total.ToString(CultureInfo.InvariantCulture)]]) { ColumnInfo = results[0].ColumnInfo };
         }
 
         // Every part was limited on its own.
         var rows = results.SelectMany(r => r.Rows);
 
-        return new AthenaResultSet(results[0].Columns, [.. query.Take is { } take ? rows.Take(take) : rows]);
+        return new AthenaResultSet(results[0].Columns, [.. query.Take is { } take ? rows.Take(take) : rows]) { ColumnInfo = results[0].ColumnInfo };
     }
 
     /// <exception cref="GraphQLException">The query cannot be split, or a part with a single value is still too long.</exception>

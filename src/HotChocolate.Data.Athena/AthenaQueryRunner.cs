@@ -133,7 +133,10 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         }
 
         return new AthenaResultPage(
-            new AthenaResultSet((response.ResultSet?.ResultSetMetadata?.ColumnInfo ?? []).Select(c => c.Name).ToArray(), rows),
+            new AthenaResultSet((response.ResultSet?.ResultSetMetadata?.ColumnInfo ?? []).Select(c => c.Name).ToArray(), rows)
+            {
+                ColumnInfo = CreateColumnInfo(response.ResultSet?.ResultSetMetadata)
+            },
             string.IsNullOrEmpty(response.NextToken) ? null : response.NextToken);
     }
 
@@ -664,6 +667,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
 
         var request = new GetQueryResultsRequest { QueryExecutionId = statistics.QueryExecutionId };
         var columns = new List<string>();
+        IReadOnlyList<AthenaColumnInfo>? columnInfo = null;
         var rows = new List<IReadOnlyList<string?>>();
         var isFirstPage = true;
         var bytes = 0L;
@@ -678,6 +682,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             if (isFirstPage)
             {
                 columns.AddRange((response.ResultSet?.ResultSetMetadata?.ColumnInfo ?? []).Select(c => c.Name));
+                columnInfo = CreateColumnInfo(response.ResultSet?.ResultSetMetadata);
             }
 
             foreach (var row in pageRows)
@@ -706,8 +711,18 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         }
         while (!string.IsNullOrEmpty(request.NextToken));
 
-        return new AthenaResultSet(columns, rows, statistics);
+        return new AthenaResultSet(columns, rows, statistics) { ColumnInfo = columnInfo };
     }
+
+    private static IReadOnlyList<AthenaColumnInfo>? CreateColumnInfo(ResultSetMetadata? metadata)
+        => metadata?.ColumnInfo is { Count: > 0 } info
+            ? [.. info.Select(c => new AthenaColumnInfo(
+                c.Name,
+                c.Type,
+                c.Precision,
+                c.Scale,
+                c.Nullable == ColumnNullable.NOT_NULL ? false : c.Nullable == ColumnNullable.NULLABLE ? true : null))]
+            : null;
 
     // The CSV file Athena wrote for a query. null: the result is not read like this and the caller reads the pages.
     private async Task<AthenaResultSet?> TryReadFileAsync(

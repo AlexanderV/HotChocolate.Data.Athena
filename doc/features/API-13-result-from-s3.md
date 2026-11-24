@@ -64,6 +64,7 @@ builder.Services.AddAthenaS3ClientFactory((principal, sp) => CreateS3ClientFor(p
 - [API-17](API-17-result-configuration.md) — Шифрування й власник бакета результатів
 - [COST-16](COST-16-result-size-limit.md) — Межа обсягу результату
 - [TYPE-10](../checklist.md) — `NULL` і порожній рядок у CSV
+- [API-18](API-18-column-types.md) — Типи колонок результату (з файлу S3 їх немає)
 
 ---
 

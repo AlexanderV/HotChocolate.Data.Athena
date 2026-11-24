@@ -93,6 +93,7 @@ public static class AthenaRowMapper
     {
         var map = AthenaEntityMap.For<T>();
         var columns = resultSet.Columns.Select(map.FindByColumn).ToArray();
+        var info = resultSet.ColumnInfo;
         var list = new List<T>(resultSet.Rows.Count);
         var nullHandling = options?.NullHandling ?? AthenaNullHandling.Error;
         var invalidValueHandling = options?.InvalidValueHandling ?? AthenaInvalidValueHandling.Error;
@@ -127,7 +128,7 @@ public static class AthenaRowMapper
                     {
                         if ((column.InvalidValueHandling ?? invalidValueHandling) == AthenaInvalidValueHandling.Error)
                         {
-                            throw InvalidValue(column.Name, column.Property.PropertyType, ex, list.Count + 1);
+                            throw InvalidValue(column.Name, column.Property.PropertyType, ex, list.Count + 1, info is { } known && i < known.Count ? known[i].Describe() : null);
                         }
 
                         AthenaDiagnostics.ValuesReplaced.Add(1);
@@ -201,7 +202,7 @@ public static class AthenaRowMapper
     /// The error for a value that cannot be read into its property. The value itself is not part of the
     /// message: it may be personal data.
     /// </summary>
-    internal static GraphQLException InvalidValue(string name, Type type, Exception exception, int? row = null)
+    internal static GraphQLException InvalidValue(string name, Type type, Exception exception, int? row = null, string? athenaType = null)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
 
@@ -217,6 +218,11 @@ public static class AthenaRowMapper
             : overflow is null
                 ? $"The value of `{name}`{where}{path} cannot be read as {type.Name}."
                 : $"The value of `{name}`{where}{path} does not fit into {type.Name}.";
+
+        if (athenaType is not null && exception is not NonFiniteException)
+        {
+            message += $" The column is {athenaType} in Athena.";
+        }
 
         if (overflow is not null && type == typeof(decimal))
         {

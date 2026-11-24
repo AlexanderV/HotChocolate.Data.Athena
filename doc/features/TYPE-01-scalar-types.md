@@ -60,6 +60,7 @@ public class AnimalLog
 - [BUG-02](BUG-02-large-decimals.md) — Числа `decimal` понад 28 цифр
 - [BUG-19](BUG-19-time-zones.md) — Час із часовим поясом
 - [TYPE-02](TYPE-02-complex-types.md) — Складні типи
+- [API-18](API-18-column-types.md) — Типи колонок результату (тип Athena в повідомленні про помилку)
 
 ---
 
