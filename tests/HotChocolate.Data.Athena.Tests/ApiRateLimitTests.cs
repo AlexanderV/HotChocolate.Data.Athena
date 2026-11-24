@@ -11,6 +11,8 @@ namespace HotChocolate.Data.Athena.Tests;
 // API-25: the calls to the Athena API leave the gateway no faster than its own limit.
 public class ApiRateLimitTests
 {
+    // The tests that count the calls which waited use a slow rate (one call a second): with a fast one the gap between two
+    // calls of a busy machine is longer than the interval, the second call does not wait, and nothing is counted.
     // The meter is shared by every test of the process: only what this test counts is kept.
     private static readonly AsyncLocal<List<string>?> s_current = new();
 
@@ -160,8 +162,9 @@ public class ApiRateLimitTests
         using var listener = Listen(counted);
         var (runner, _) = Runner(o =>
         {
-            o.ApiRateLimits.Start = new AthenaApiRate { CallsPerSecond = 50, Burst = 1 };
-            o.ApiRateLimits.Results = new AthenaApiRate { CallsPerSecond = 5, Burst = 1 };
+            o.ApiRateLimits.Start = new AthenaApiRate { CallsPerSecond = 1, Burst = 1 };
+            // The wait for the start comes first and uses up a second: the results have to be slower than that.
+            o.ApiRateLimits.Results = new AthenaApiRate { CallsPerSecond = 0.4, Burst = 1 };
         });
 
         await runner.ExecuteAsync("SELECT 1");
@@ -176,7 +179,7 @@ public class ApiRateLimitTests
         var counted = new List<string>();
         s_current.Value = counted;
         using var listener = Listen(counted);
-        var (runner, athena) = Runner(o => o.ApiRateLimits.Start = new AthenaApiRate { CallsPerSecond = 5, Burst = 1 });
+        var (runner, athena) = Runner(o => o.ApiRateLimits.Start = new AthenaApiRate { CallsPerSecond = 1, Burst = 1 });
         var starts = 0;
         athena.StartQueryExecutionAsync(Arg.Any<StartQueryExecutionRequest>(), Arg.Any<CancellationToken>())
             .Returns(_ => ++starts == 1
@@ -195,7 +198,7 @@ public class ApiRateLimitTests
         var counted = new List<string>();
         s_current.Value = counted;
         using var listener = Listen(counted);
-        var (runner, athena) = Runner(o => o.ApiRateLimits.Other = new AthenaApiRate { CallsPerSecond = 50, Burst = 1 });
+        var (runner, athena) = Runner(o => o.ApiRateLimits.Other = new AthenaApiRate { CallsPerSecond = 1, Burst = 1 });
         athena.ListQueryExecutionsAsync(Arg.Any<ListQueryExecutionsRequest>(), Arg.Any<CancellationToken>())
             .Returns(new ListQueryExecutionsResponse { QueryExecutionIds = [] });
 
