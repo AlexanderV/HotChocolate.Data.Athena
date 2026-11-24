@@ -38,6 +38,7 @@ builder.Services.AddAthenaGateway(o =>
 - [API-01](API-01-query-lifecycle.md) — Життєвий цикл запиту
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
 - [TEN-01](TEN-01-client-per-principal.md) — Клієнти принципалів
+- [API-25](API-25-api-rate-limit.md) — Обмежувач частоти викликів API
 
 ---
 

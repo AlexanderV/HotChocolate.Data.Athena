@@ -390,6 +390,12 @@ public sealed class AthenaOptions
     public string? AttributionApplication { get; set; }
 
     /// <summary>
+    /// The limits the gateway puts on its own calls to the Athena API, a token bucket for each kind of call (start,
+    /// state, results, the rest), see <see cref="AthenaApiRateLimits"/>. Nothing is limited by default.
+    /// </summary>
+    public AthenaApiRateLimits ApiRateLimits { get; set; } = new();
+
+    /// <summary>
     /// The number of queries that run in Athena at the same time, further queries wait in the gateway.
     /// </summary>
     public int MaxConcurrentQueries { get; set; } = 10;

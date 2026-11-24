@@ -32,6 +32,11 @@ public static class AthenaDiagnostics
             "athena.values.replaced",
             description: "The values that could not be read and were replaced as the value handling settings say.");
 
+    internal static readonly Counter<long> ApiRateLimited =
+        s_meter.CreateCounter<long>(
+            "athena.api.rate_limited",
+            description: "The calls to the Athena API that waited for the rate limit of the gateway, by the kind of call.");
+
     internal static readonly Counter<long> QueryFailures =
         s_meter.CreateCounter<long>(
             "athena.query.failures",

@@ -106,6 +106,10 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             options.FilterLimits.MaxListSize,
             options.FilterLimits.MaxPatternLength);
         check.Arguments(nameof(options.Arguments), options.Arguments);
+        check.Rate($"{nameof(options.ApiRateLimits)}.{nameof(options.ApiRateLimits.Start)}", options.ApiRateLimits.Start);
+        check.Rate($"{nameof(options.ApiRateLimits)}.{nameof(options.ApiRateLimits.Status)}", options.ApiRateLimits.Status);
+        check.Rate($"{nameof(options.ApiRateLimits)}.{nameof(options.ApiRateLimits.Results)}", options.ApiRateLimits.Results);
+        check.Rate($"{nameof(options.ApiRateLimits)}.{nameof(options.ApiRateLimits.Other)}", options.ApiRateLimits.Other);
 
         foreach (var (key, settings) in options.Entities)
         {
@@ -128,6 +132,24 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         public List<string> Failures { get; } = [];
 
         public void Fail(string message) => Failures.Add($"AthenaOptions.{message}");
+
+        public void Rate(string at, AthenaApiRate? rate)
+        {
+            if (rate is null)
+            {
+                return;
+            }
+
+            if (!double.IsFinite(rate.CallsPerSecond) || rate.CallsPerSecond <= 0)
+            {
+                Fail($"{at}.{nameof(rate.CallsPerSecond)} ({rate.CallsPerSecond}) has to be a number above zero.");
+            }
+
+            if (rate.Burst < 1)
+            {
+                Fail($"{at}.{nameof(rate.Burst)} ({rate.Burst}) has to be at least 1.");
+            }
+        }
 
         public void Positive(string at, long? value)
         {

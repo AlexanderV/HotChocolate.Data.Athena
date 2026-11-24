@@ -23,6 +23,7 @@ public sealed partial class AthenaQueryRunner : IAthenaHistoryRunner
         try
         {
             var list = await InvokeAsync(
+                AthenaApiCall.Other,
                 () => lease.Client.ListQueryExecutionsAsync(
                     new ListQueryExecutionsRequest
                     {
@@ -42,6 +43,7 @@ public sealed partial class AthenaQueryRunner : IAthenaHistoryRunner
             }
 
             var batch = await InvokeAsync(
+                AthenaApiCall.Status,
                 () => lease.Client.BatchGetQueryExecutionAsync(new BatchGetQueryExecutionRequest { QueryExecutionIds = ids }, cancellationToken),
                 cancellationToken);
 
@@ -73,6 +75,7 @@ public sealed partial class AthenaQueryRunner : IAthenaHistoryRunner
         try
         {
             var response = await InvokeAsync(
+                AthenaApiCall.Other,
                 () => lease.Client.GetQueryRuntimeStatisticsAsync(
                     new GetQueryRuntimeStatisticsRequest { QueryExecutionId = queryExecutionId },
                     cancellationToken),

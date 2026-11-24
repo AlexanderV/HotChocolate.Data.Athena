@@ -24,6 +24,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     private readonly ILogger _logger;
     private readonly AthenaQueryScheduler _scheduler;
     private readonly AthenaStatusPoller? _poller;
+    private readonly AthenaApiRateLimiter?[] _limiters;
     private readonly ConcurrentDictionary<string, IAmazonAthena> _running = new();
     private readonly Lazy<ClientPool<IAmazonS3>?> _files;
     private readonly bool _hasFileClientFactory;
@@ -49,6 +50,13 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         _clients = new AthenaClientPool(athenaClient, clientFactory, _options);
         _logger = logger ?? NullLogger<AthenaQueryRunner>.Instance;
         _scheduler = new AthenaQueryScheduler(_options);
+        _limiters =
+        [
+            _options.ApiRateLimits.Start is { } start ? new AthenaApiRateLimiter(start) : null,
+            _options.ApiRateLimits.Status is { } status ? new AthenaApiRateLimiter(status) : null,
+            _options.ApiRateLimits.Results is { } results ? new AthenaApiRateLimiter(results) : null,
+            _options.ApiRateLimits.Other is { } other ? new AthenaApiRateLimiter(other) : null
+        ];
         _hasFileClientFactory = s3ClientFactory is not null;
         _files = new Lazy<ClientPool<IAmazonS3>?>(
             () => s3Client is null ? null : new ClientPool<IAmazonS3>(s3Client(), s3ClientFactory is null ? null : s3ClientFactory.CreateClient, _options),
@@ -60,6 +68,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             _poller = new AthenaStatusPoller(
                 _options.StatusPollBatchWindow,
                 (client, ids) => InvokeAsync(
+                    AthenaApiCall.Status,
                     () => client.BatchGetQueryExecutionAsync(
                         new BatchGetQueryExecutionRequest { QueryExecutionIds = ids },
                         CancellationToken.None),
@@ -104,6 +113,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         try
         {
             response = await InvokeAsync(
+                AthenaApiCall.Results,
                 () => client.GetQueryResultsAsync(request, cancellationToken),
                 cancellationToken);
         }
@@ -253,6 +263,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         try
         {
             var response = await InvokeAsync(
+                AthenaApiCall.Start,
                 () => lease.Client.StartQueryExecutionAsync(request, cancellationToken),
                 cancellationToken);
 
@@ -275,6 +286,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         try
         {
             var response = await InvokeAsync(
+                AthenaApiCall.Status,
                 () => lease.Client.GetQueryExecutionAsync(new GetQueryExecutionRequest { QueryExecutionId = queryExecutionId }, cancellationToken),
                 cancellationToken);
 
@@ -294,6 +306,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         try
         {
             await InvokeAsync(
+                AthenaApiCall.Other,
                 () => lease.Client.StopQueryExecutionAsync(new StopQueryExecutionRequest { QueryExecutionId = queryExecutionId }, cancellationToken),
                 cancellationToken);
 
@@ -445,6 +458,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         }
 
         var startResponse = await InvokeAsync(
+            AthenaApiCall.Start,
             () => client.StartQueryExecutionAsync(request, cancellationToken),
             cancellationToken);
         var queryExecutionId = startResponse.QueryExecutionId;
@@ -620,7 +634,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         {
             // No word from the batch call this time: the query counts as still running.
             var execution = _poller is null
-                ? (await InvokeAsync(() => client.GetQueryExecutionAsync(request, cancellationToken), cancellationToken)).QueryExecution
+                ? (await InvokeAsync(AthenaApiCall.Status, () => client.GetQueryExecutionAsync(request, cancellationToken), cancellationToken)).QueryExecution
                 : await _poller.GetAsync(client, queryExecutionId, cancellationToken)
                     ?? new QueryExecution { Status = new QueryExecutionStatus { State = QueryExecutionState.RUNNING } };
             var status = execution.Status;
@@ -710,6 +724,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         do
         {
             var response = await InvokeAsync(
+                AthenaApiCall.Results,
                 () => client.GetQueryResultsAsync(request, cancellationToken),
                 cancellationToken);
             var pageRows = response.ResultSet?.Rows ?? [];
@@ -870,13 +885,18 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             .Build());
     }
 
-    // Retries a single API call while Athena throttles it.
-    private async Task<TResponse> InvokeAsync<TResponse>(Func<Task<TResponse>> call, CancellationToken cancellationToken)
+    // Retries a single API call while Athena throttles it; every attempt waits for its place under the limit of the gateway.
+    private async Task<TResponse> InvokeAsync<TResponse>(AthenaApiCall kind, Func<Task<TResponse>> call, CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
+                if (_limiters[(int)kind] is { } limiter && await limiter.WaitAsync(cancellationToken))
+                {
+                    AthenaDiagnostics.ApiRateLimited.Add(1, new KeyValuePair<string, object?>("call", kind.ToString().ToLowerInvariant()));
+                }
+
                 return await call();
             }
             catch (AmazonAthenaException ex) when (IsThrottling(ex))

@@ -64,6 +64,7 @@
 | [API-22](API-22-idempotency-key.md) | Ключ ідемпотентності запиту клієнта (`ClientRequestToken`) | сервер |
 | [API-23](API-23-sql-attribution.md) | Коментар-атрибуція на початку SQL | сервер |
 | [API-24](API-24-failure-metrics.md) | Категорія й тип помилки Athena як теги метрики | бібліотека |
+| [API-25](API-25-api-rate-limit.md) | Обмежувач частоти викликів API | сервер |
 
 ### Вартість і партиції
 
