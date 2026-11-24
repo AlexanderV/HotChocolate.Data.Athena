@@ -427,7 +427,7 @@
 | Область | Пункти |
 | --- | --- |
 | Рівні серверного керування | SRC-29, FLT-23, DX-09, TEN-04 |
-| API Athena | API-15, API-28 – API-33 |
+| API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16, TEN-03 – TEN-05 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
