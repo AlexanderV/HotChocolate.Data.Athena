@@ -254,6 +254,10 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
                     {
                         items.Add(GetCollected(context, field.Selection, function, column, byEnum, model, guard, condition, suffix));
                     }
+                    else if (function == AthenaAggregateFunction.MapAgg)
+                    {
+                        items.Add(GetMap(context, field.Selection, column, byEnum, model, guard, condition, suffix));
+                    }
                     else
                     {
                         items.Add($"{AthenaFieldFilters.With(AthenaAggregateSchema.Sql(function, column, percentile), condition)} AS {Quote(AthenaAggregateSchema.Alias(function, column, percentile) + suffix)}");
@@ -407,6 +411,33 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
     /// <summary>The argument <c>by</c> of a field of <c>minBy</c> or <c>maxBy</c>: the column that picks the row.</summary>
     private static AthenaColumn? GetBy(IResolverContext context, Selection selection, Dictionary<string, AthenaColumn> byEnum)
         => GetArgument(context, selection, "by") is EnumValueNode name && byEnum.TryGetValue(name.Value, out var column) ? column : null;
+
+    /// <summary>The select item of a field of <c>mapAgg</c>: the values of the column by the values of <c>key</c>.</summary>
+    private static string GetMap(
+        IResolverContext context,
+        Selection selection,
+        AthenaColumn column,
+        Dictionary<string, AthenaColumn> byEnum,
+        AthenaAggregationModel model,
+        AthenaColumnGuard guard,
+        string? condition,
+        string suffix)
+    {
+        var key = GetArgument(context, selection, "key") is EnumValueNode name && byEnum.TryGetValue(name.Value, out var keyColumn)
+            ? keyColumn
+            : throw new GraphQLException($"`{selection.Field.Name}` needs `key`: the field whose values are the keys.");
+
+        guard.Demand(key, AthenaColumnUsage.Aggregate);
+
+        var limit = GetArgument(context, selection, "limit") is IntValueNode number ? number.ToInt32() : model.MaxCollected;
+
+        if (limit < 1 || limit > model.MaxCollected)
+        {
+            throw new GraphQLException($"`limit` of `{selection.Field.Name}` has to be within [1, {model.MaxCollected}].");
+        }
+
+        return $"{AthenaAggregateSchema.MapSql(column, key, limit, condition)} AS {Quote(AthenaAggregateSchema.MapAlias(column, key, limit) + suffix)}";
+    }
 
     /// <summary>The select item of a field of <c>arrayAgg</c> or <c>listAgg</c>.</summary>
     private static string GetCollected(

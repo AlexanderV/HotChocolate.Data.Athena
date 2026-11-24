@@ -36,7 +36,7 @@ SELECT "customer" AS "k_customer", count(*) AS "count",
 FROM "orders" GROUP BY "customer" LIMIT 100
 ```
 
-Аргумент `where` приймає той самий тип, що й `where` сутності: усі оператори, `and`, `or`, змінні (`where: $w`). Він є на `count` і на кожному полі функцій: `sum`, `avg`, `min`, `max`, `countDistinct`, `approxDistinct`, `approxPercentile`, `countIf`, `boolAnd`, `boolOr`, `maxBy`, `minBy`, `arrayAgg`, `listAgg`.
+Аргумент `where` приймає той самий тип, що й `where` сутності: усі оператори, `and`, `or`, змінні (`where: $w`). Він є на `count` і на кожному полі функцій: `sum`, `avg`, `min`, `max`, `countDistinct`, `approxDistinct`, `approxPercentile`, `countIf`, `boolAnd`, `boolOr`, `maxBy`, `minBy`, `arrayAgg`, `listAgg`, `mapAgg`.
 
 ## Особливості й обмеження
 
@@ -58,6 +58,7 @@ FROM "orders" GROUP BY "customer" LIMIT 100
 - [AGG-02](AGG-02-client-shaped-aggregations.md) — Агрегації, якими керує GraphQL-запит
 - [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
 - [SEC-05](SEC-05-filter-complexity-limits.md) — Межі складності фільтра
+- [AGG-24](AGG-24-map-aggregate.md) — `map_agg` з GraphQL
 
 ---
 

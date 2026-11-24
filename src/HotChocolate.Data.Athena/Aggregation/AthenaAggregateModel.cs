@@ -21,7 +21,8 @@ public enum AthenaAggregateFunction
     MinBy,
     MaxBy,
     ArrayAgg,
-    ListAgg
+    ListAgg,
+    MapAgg
 }
 
 public enum AthenaSortDirection
@@ -68,6 +69,9 @@ internal sealed record AthenaPercentileRow(AthenaAggregateRow Row, double Percen
 /// <summary>
 /// A group of an aggregation that was requested through GraphQL: its keys and aggregate values.
 /// </summary>
+/// <summary>One entry of the dictionary <c>mapAgg</c> returns.</summary>
+internal sealed record AthenaMapPair(string Key, object? Value);
+
 public sealed class AthenaAggregateRow
 {
     private readonly IReadOnlyDictionary<string, string?> _values;
@@ -257,7 +261,7 @@ internal static class AthenaAggregateSchema
     /// The function has no single number to compare with or to sort by: it cannot be named by <c>field</c>
     /// alone in <c>having</c> and <c>order</c>.
     /// </summary>
-    public static bool IsFieldOnly(AthenaAggregateFunction function) => NeedsBy(function) || Collects(function);
+    public static bool IsFieldOnly(AthenaAggregateFunction function) => NeedsBy(function) || Collects(function) || function == AthenaAggregateFunction.MapAgg;
 
     /// <summary>The longest separator of <c>listAgg</c>.</summary>
     public const int MaxSeparator = 16;
@@ -274,6 +278,25 @@ internal static class AthenaAggregateSchema
     /// <summary><c>listagg_note_day_asc_2c20</c>: the value column, the order and the separator in hex.</summary>
     public static string ListAlias(AthenaColumn column, AthenaColumn? by, bool descending, string separator)
         => $"listagg_{column.Name}_{(by is null ? "none" : $"{by.Name}_{Direction(descending)}")}_{Convert.ToHexString(Encoding.UTF8.GetBytes(separator))}";
+
+    /// <summary><c>mapagg_amount_customer_100</c>: the value column, the column of the keys and the number of entries.</summary>
+    public static string MapAlias(AthenaColumn column, AthenaColumn key, int limit) => $"mapagg_{column.Name}_{key.Name}_{limit}";
+
+    /// <summary>The type of the dictionary <c>mapAgg</c> reads for <paramref name="column"/>: the keys are text.</summary>
+    public static Type MapType(AthenaColumn column) => typeof(Dictionary<,>).MakeGenericType(typeof(string), KeyType(column));
+
+    /// <summary>
+    /// <c>map_agg</c> of the keys (as text) and the values of the group, the first <paramref name="limit"/> entries in the order
+    /// of the keys, read as JSON. A row whose key is <c>NULL</c> is skipped, when a key occurs in several rows the engine keeps one
+    /// of the values.
+    /// </summary>
+    public static string MapSql(AthenaColumn column, AthenaColumn key, int limit, string? condition = null)
+    {
+        var map = AthenaFieldFilters.With($"map_agg(CAST({key.ValueSql} AS varchar), {column.ValueSql})", condition);
+        var sorted = $"map_from_entries(slice(array_sort(map_entries({map})), 1, {limit}))";
+
+        return AthenaJsonProjection.Build(MapType(column), sorted, sorted, column.IsFixedLength);
+    }
 
     /// <summary>The element type of the list <c>arrayAgg</c> returns for <paramref name="column"/>.</summary>
     public static Type ArrayType(AthenaColumn column) => typeof(List<>).MakeGenericType(Unwrap(column));
@@ -419,6 +442,8 @@ internal static class AthenaAggregateSchema
                 return ArrayType(column);
             case AthenaAggregateFunction.ListAgg:
                 return typeof(string);
+            case AthenaAggregateFunction.MapAgg:
+                return MapType(column);
             default:
                 return typeof(long?);
         }

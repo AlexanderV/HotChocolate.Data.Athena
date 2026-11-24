@@ -22,7 +22,8 @@ public enum AthenaAggregateFunctions
     MaxBy = 4096,
     ArrayAgg = 8192,
     ListAgg = 16384,
-    All = 32767
+    MapAgg = 32768,
+    All = 65535
 }
 
 /// <summary>The subtotals a client may ask for, see <see cref="AthenaAggregationSettings.Groupings"/>.</summary>

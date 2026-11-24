@@ -38,7 +38,7 @@ public Task<IReadOnlyList<AthenaAggregateRow>> GetSalesAggregate(IResolverContex
 | `Groupings` | проміжні підсумки: `Rollup`, `Cube`, `Sets` ([AGG-12](AGG-12-grouping-sets.md)), будь-яка їх комбінація або `None` | усі три |
 | `MaxGroupingSets` | найбільше наборів у `groupingSets` | 32 |
 | `MaxGroupKeys` | найбільша кількість ключів, `groupBy` і `timeBuckets` разом | без межі |
-| `MaxCollected` | найбільше значень, які `arrayAgg` повертає для групи, і типовий `limit` ([AGG-08](AGG-08-collecting-aggregates.md)) | 100 |
+| `MaxCollected` | найбільше значень, які `arrayAgg` повертає для групи, і типовий `limit` ([AGG-08](AGG-08-collecting-aggregates.md)); так само для записів `mapAgg` ([AGG-24](AGG-24-map-aggregate.md)) | 100 |
 | `FieldFilters` | поля функцій і `count` приймають `where` ([AGG-23](AGG-23-conditions-on-aggregate-fields.md)); `false` прибирає аргумент | `true` |
 | `MaxFieldFilters` | найбільше полів з `where` в одному запиті; `0` — без межі | 8 |
 | `DefaultGroupBy` | ключі запиту, який не назвав жодного | підсумки без групування |

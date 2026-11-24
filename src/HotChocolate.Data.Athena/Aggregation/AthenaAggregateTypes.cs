@@ -352,6 +352,10 @@ internal sealed class AthenaAggregationTypes
                 {
                     AddCollectedField(model, use, field, function, column, type);
                 }
+                else if (function == AthenaAggregateFunction.MapAgg)
+                {
+                    AddMapField(model, use, field, column);
+                }
                 else if (function == AthenaAggregateFunction.ApproxPercentile)
                 {
                     field.Resolve(context =>
@@ -412,6 +416,49 @@ internal sealed class AthenaAggregationTypes
             return context.Parent<AthenaAggregateRow>().GetValue(alias + AthenaFieldFilters.Suffix(context.Selection, context), type);
         });
     }
+
+    // The entries of a group as pairs: the keys are text, the values have the type of the column.
+    private void AddMapField(AthenaAggregationModel model, AthenaTypeUse use, IObjectFieldDescriptor field, AthenaColumn column)
+    {
+        var byName = model.ValueColumns.ToDictionary(c => c.Property.Name);
+        var type = AthenaAggregateSchema.MapType(column);
+
+        field
+            .Description($"The values of the group by the value of the column `key`, at most `limit` (up to {model.MaxCollected}) entries in the order of the keys. A row whose key is null is left out; a key that occurs in several rows has one of the values.")
+            .Argument("key", a => a.Extend().Configuration.Type = use.NonNull(ValueEnum(model)))
+            .Argument("limit", a => a.Type<NonNullType<IntType>>().DefaultValue(model.MaxCollected))
+            .Resolve(context =>
+            {
+                var key = byName[context.ArgumentValue<string>("key")];
+                var alias = AthenaAggregateSchema.MapAlias(column, key, context.ArgumentValue<int>("limit"))
+                    + AthenaFieldFilters.Suffix(context.Selection, context);
+
+                return context.Parent<AthenaAggregateRow>().GetValue(alias, type) is System.Collections.IDictionary entries
+                    ? entries.Keys.Cast<string>()
+                        .Order(StringComparer.Ordinal)
+                        .Select(name => new AthenaMapPair(name, entries[name]))
+                        .ToList()
+                    : null;
+            });
+
+        field.Extend().Configuration.Type = use.List(MapEntry(model, column));
+    }
+
+    /// <summary>The pair of a key and a value, e.g. <c>OrderAmountMapEntry</c>.</summary>
+    private AthenaTypeRef MapEntry(AthenaAggregationModel model, AthenaColumn column)
+        => Get($"{model.Name}{column.Property.Name}MapEntry", model.Signature, name => new ObjectType(descriptor =>
+        {
+            descriptor.Name(name);
+            descriptor.Description("An entry of a dictionary of one group: the key as text and the value.");
+
+            descriptor.Field("key")
+                .Type<NonNullType<StringType>>()
+                .Resolve(context => new ValueTask<object?>(context.Parent<AthenaMapPair>().Key));
+
+            descriptor.Field("value")
+                .Type(AthenaAggregateSchema.KeyType(column))
+                .Resolve(context => new ValueTask<object?>(context.Parent<AthenaMapPair>().Value));
+        }));
 
     // The condition the rows of the group have to satisfy for the function to see them.
     private static void AddWhere(AthenaAggregationModel model, IObjectFieldDescriptor field)
