@@ -270,6 +270,43 @@ public class Query
             .MapAgg(r => r.Amounts, l => l.Id, l => l.Amount)
             .ArrayAgg(r => r.Notes2, l => l.Note, l => l.Amount, skipNulls: true));
 
+    // AGG-09
+    [UseFiltering(typeof(Ledger))]
+    [UseSorting]
+    public IExecutable<LedgerRatios> GetLedgerRatios(IResolverContext context)
+        => context.AthenaAggregate<Ledger, LedgerRatios>("memory.default.ledger", g => RatioDescription(g));
+
+    [UseFiltering(typeof(Ledger))]
+    public IExecutable<LedgerRatios> GetLedgerRatioTotals(IResolverContext context)
+        => context.AthenaAggregate<Ledger, LedgerRatios>("memory.default.ledger", g => g
+            .Sum(r => r.Total, l => l.Amount)
+            .Count(r => r.Count)
+            .CountIf(r => r.Refunds, l => l.Kind == "refund")
+            .Compute(r => r.Average, r => r.Total / r.Count)
+            .Compute(r => r.RefundRate, r => (double)r.Refunds / r.Count));
+
+    public IExecutable<LedgerRatios> GetLedgerBigAverages(IResolverContext context)
+        => context.AthenaAggregate<Ledger, LedgerRatios>("memory.default.ledger", g => RatioDescription(g)
+            .Having(r => r.Average, AthenaComparison.GreaterThan, 20));
+
+    public IExecutable<LedgerLabels> GetLedgerLabels(IResolverContext context)
+        => context.AthenaAggregate<Ledger, LedgerLabels>("memory.default.ledger", g => g
+            .Key(r => r.AccountUpper, l => l.AccountUpper)
+            .Compute(r => r.Label, r => r.AccountUpper + "!")
+            .Rollup());
+
+    private static AthenaAggregateBuilder<Ledger, LedgerRatios> RatioDescription(AthenaAggregateBuilder<Ledger, LedgerRatios> g)
+        => g.Key(r => r.Account, l => l.Account)
+            .Sum(r => r.Total, l => l.Amount)
+            .Count(r => r.Count)
+            .CountIf(r => r.Refunds, l => l.Kind == "refund")
+            .Compute(r => r.Average, r => r.Total / r.Count)
+            .Compute(r => r.RefundRate, r => (double)r.Refunds / r.Count)
+            .WindowSum(r => r.Grand, r => r.Total)
+            .Compute(r => r.Share, r => r.Total / r.Grand)
+            .Compute(r => r.Percent, r => Math.Round(r.Share!.Value * 100, 1))
+            .Compute(r => r.Level, r => r.Count > 3 ? "many" : "few");
+
     [UseAthenaAggregation<Ledger>]
     public Task<IReadOnlyList<AthenaAggregateRow>> GetLedgerAggregate(IResolverContext context, CancellationToken ct)
         => context.AthenaAggregation<Ledger>("memory.default.ledger").ExecuteAsync(ct);
@@ -322,6 +359,36 @@ public class LedgerCollected
     public Dictionary<string, decimal>? Amounts { get; set; }
 
     public List<string>? Notes2 { get; set; }
+}
+
+public class LedgerRatios
+{
+    public string? Account { get; set; }
+
+    public decimal? Total { get; set; }
+
+    public long Count { get; set; }
+
+    public long Refunds { get; set; }
+
+    public double? Average { get; set; }
+
+    public double? RefundRate { get; set; }
+
+    public decimal? Grand { get; set; }
+
+    public double? Share { get; set; }
+
+    public double? Percent { get; set; }
+
+    public string? Level { get; set; }
+}
+
+public class LedgerLabels
+{
+    public string? AccountUpper { get; set; }
+
+    public string? Label { get; set; }
 }
 
 public class Ledger

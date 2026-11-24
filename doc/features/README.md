@@ -152,6 +152,7 @@
 | [AGG-06](AGG-06-conditional-aggregates.md) | Умовні агрегати: `count_if`, `FILTER`, `bool_and` / `bool_or` | клієнт |
 | [AGG-07](AGG-07-min-by-max-by.md) | `min_by` / `max_by`: значення з рядка з найбільшим ключем | клієнт |
 | [AGG-08](AGG-08-collecting-aggregates.md) | Збиральні агрегати: `array_agg`, `listagg`, `map_agg` | клієнт |
+| [AGG-09](AGG-09-computed-aggregate-fields.md) | Вирази над агрегатами: частка, середнє, відсоток | сервер |
 | [AGG-21](AGG-21-aggregation-settings.md) | Що сервер дозволяє в агрегації з GraphQL | сервер |
 
 ### SQL: джерела, зв'язки, формати таблиць

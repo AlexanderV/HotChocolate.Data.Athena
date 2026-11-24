@@ -570,8 +570,8 @@ public sealed partial record AthenaQueryDefinition
             }
         }
 
-        // A window function names the keys inside of its clause.
-        if (derived.Length > 0 && item.Contains(" OVER (", StringComparison.Ordinal))
+        // A window function and an expression over aggregates name the keys inside of themselves.
+        if (derived.Length > 0)
         {
             return derived.Aggregate(item, (text, d) => text.Replace(d.Sql, d.Alias, StringComparison.Ordinal));
         }

@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Reflection;
 using HotChocolate.Data.Athena.Metadata;
 using HotChocolate.Data.Athena.Sql;
 
@@ -439,6 +440,34 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         });
 
         return this;
+    }
+
+    /// <summary>
+    /// A property computed from the others: <c>Compute(r => r.Share, r => r.Total / r.Count)</c>. The expression reads the
+    /// properties of the result declared before it and may use numbers, arithmetic, comparisons, <c>&amp;&amp;</c>, <c>||</c>,
+    /// <c>?:</c>, <c>??</c>, <c>== null</c> and <c>Math</c> (<c>Abs</c>, <c>Round</c>, <c>Floor</c>, <c>Ceiling</c>, <c>Sqrt</c>,
+    /// <c>Pow</c>, <c>Max</c>, <c>Min</c>). A division is always a fraction, and <c>NULL</c> when the divisor is zero.
+    /// </summary>
+    /// <exception cref="NotSupportedException">A part of the expression has no translation into SQL.</exception>
+    /// <exception cref="InvalidOperationException">The expression reads a property that was not declared before.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> Compute<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TResult, TValue>> expression)
+    {
+        var (sql, hasWindow) = AthenaAggregateExpressions.Translate(expression, ItemOf);
+
+        return Add(target, sql, isWindow: hasWindow);
+    }
+
+    // The item a property of the result was declared as.
+    private AthenaAggregateItem ItemOf(MemberInfo member)
+    {
+        var column = _resultMap.FindByMember(member)
+            ?? throw new InvalidOperationException($"`{member.Name}` is not a mapped property of the result.");
+
+        return Items.LastOrDefault(i => i.Target == column)
+            ?? throw new InvalidOperationException(
+                $"`{member.Name}` is not a key or an aggregate declared before the expression that uses it.");
     }
 
     private AthenaAggregateBuilder<TSource, TResult> Window(
