@@ -51,6 +51,7 @@ public Task<List<Archived>> GetArchive(IResolverContext context) => …
 - [API-06](API-06-workgroup-check-at-startup.md) — Перевірка workgroup під час старту
 - [API-13](API-13-result-from-s3.md) — Результат із S3
 - [DX-01](DX-01-options-validation.md) — Перевірка налаштувань під час старту
+- [TEN-04](TEN-04-user-settings.md) — Шар користувача в налаштуваннях
 
 ---
 

@@ -74,7 +74,7 @@ builder.Services.AddSingleton<IAthenaRequestLimitsProvider, HeaderLimits>();
 - [COST-05](COST-05-query-count-limit.md) — Ліміт кількості запитів
 - [BUG-12](BUG-12-total-timeout.md) — Загальний дедлайн запиту
 - [SRC-26](SRC-26-client-argument-policy.md) — Політика аргументів клієнта
-- PERF-09, OBS-12, COST-18, TEN-04 — відкриті пункти [чекліста](../checklist.md)
+- PERF-09, OBS-12 — відкриті пункти [чекліста](../checklist.md); [COST-18](COST-18-operation-settings.md) і [TEN-04](TEN-04-user-settings.md) — зроблено
 
 ---
 

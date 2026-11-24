@@ -123,6 +123,7 @@ throw new GraphQLException(ErrorBuilder.New().SetMessage("Unknown tenant.").SetC
 - [SEC-14](SEC-14-client-error-policy.md) — Політика помилок для клієнта
 - [OBS-02](OBS-02-audit.md) — Аудит запитів; суб'єкт запиту є в кожному записі
 - [TEN-03](TEN-03-output-location-per-principal.md) — Місце результатів на орендаря чи користувача
+- [TEN-04](TEN-04-user-settings.md) — Шар користувача в налаштуваннях
 
 ---
 

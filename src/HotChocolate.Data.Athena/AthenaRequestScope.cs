@@ -17,7 +17,8 @@ public sealed class AthenaRequestScope(
     TimeProvider? timeProvider = null,
     IEnumerable<IAthenaAuditSink>? auditSinks = null,
     ILogger<AthenaRequestScope>? logger = null,
-    IAthenaIdempotencyKeyProvider? idempotencyKeyProvider = null) : IAsyncDisposable, IDisposable
+    IAthenaIdempotencyKeyProvider? idempotencyKeyProvider = null,
+    IServiceProvider? services = null) : IAsyncDisposable, IDisposable
 {
     /// <summary>The key the scope is stored with in the context data of the request.</summary>
     public const string ContextDataKey = "HotChocolate.Data.Athena.RequestScope";
@@ -120,6 +121,7 @@ public sealed class AthenaRequestScope(
             _limits = AthenaRequestLimits.Read(context);
             _operationHash = context.Operation.Hash;
             _operation = !string.IsNullOrEmpty(_operationHash) && _options.Operations.TryGetValue(_operationHash, out var operation) ? operation : null;
+            _user = ReadUserSettings();
             _limitsRead = true;
 
             if (_limits.Timeout is { } timeout)
@@ -130,12 +132,38 @@ public sealed class AthenaRequestScope(
     }
 
     // The server fixes what a known operation may do; a client may narrow it, as it does the global limit.
+    // ... and the server fixes what the user may do, after the operation.
     private AthenaOperationSettings? _operation;
+    private AthenaUserSettings? _user;
     private string? _operationHash;
 
-    private long? ScanBudget => AthenaRequestLimits.Smaller(_operation?.MaxScannedBytesPerRequest ?? _options.MaxScannedBytesPerRequest, _limits.MaxScannedBytes);
+    private long? ScanBudget => AthenaRequestLimits.Smaller(
+        _user?.MaxScannedBytesPerRequest ?? _operation?.MaxScannedBytesPerRequest ?? _options.MaxScannedBytesPerRequest,
+        _limits.MaxScannedBytes);
 
-    private int? MaxQueries => AthenaRequestLimits.Smaller(_operation?.MaxQueriesPerRequest ?? _options.MaxQueriesPerRequest, _limits.MaxQueries);
+    private int? MaxQueries => AthenaRequestLimits.Smaller(
+        _user?.MaxQueriesPerRequest ?? _operation?.MaxQueriesPerRequest ?? _options.MaxQueriesPerRequest,
+        _limits.MaxQueries);
+
+    // The function of the server is told the budget the request has so far: that of the operation, else the global one.
+    private AthenaUserSettings? ReadUserSettings()
+    {
+        if (services?.GetService(typeof(IAthenaUserSettingsProvider)) is null)
+        {
+            return null;
+        }
+
+        var current = _options.Clone();
+        current.MaxScannedBytesPerRequest = _operation?.MaxScannedBytesPerRequest ?? current.MaxScannedBytesPerRequest;
+        current.MaxQueriesPerRequest = _operation?.MaxQueriesPerRequest ?? current.MaxQueriesPerRequest;
+
+        if (_operation is not null)
+        {
+            _operation.Query.ApplyTo(current);
+        }
+
+        return AthenaUserLayer.ForRequest(services, Principal, current, _operationHash);
+    }
 
     /// <summary>The request refuses a <c>take</c> or <c>skip</c> above the limits instead of lowering it.</summary>
     internal bool Strict => _limits.Strict;

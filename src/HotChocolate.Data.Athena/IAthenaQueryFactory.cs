@@ -35,7 +35,12 @@ internal sealed class AthenaQueryFactory(
         var columns = map.Columns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)).ToArray();
 
         // Outside of a resolver there is no field: the settings of the entity apply.
-        var settings = AthenaSettings.Resolve(options.Value, typeof(T));
+        var settings = AthenaSettings.Resolve(
+            options.Value,
+            typeof(T),
+            fieldKey: null,
+            fieldMember: null,
+            user: AthenaUserLayer.For(services, typeof(T), fieldKey: null, operationHash: null));
 
         if (columns.Length == 0)
         {

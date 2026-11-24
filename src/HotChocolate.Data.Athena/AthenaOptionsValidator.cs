@@ -151,6 +151,18 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         return check.Failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(check.Failures);
     }
 
+    /// <summary>What is wrong with the settings a function returned for a user, with the same rules as for a layer in the options.</summary>
+    internal static IReadOnlyList<string> Check(AthenaUserSettings settings)
+    {
+        var check = new Findings();
+
+        check.Layer(nameof(settings.Query), settings.Query);
+        check.Positive(nameof(settings.MaxScannedBytesPerRequest), settings.MaxScannedBytesPerRequest);
+        check.Positive(nameof(settings.MaxQueriesPerRequest), settings.MaxQueriesPerRequest);
+
+        return [.. check.Failures.Select(failure => failure["AthenaOptions.".Length..])];
+    }
+
     private sealed class Findings
     {
         // Athena reuses a result for 7 days at most.

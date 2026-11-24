@@ -75,6 +75,26 @@ public static class AthenaServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Sets the limits, the workgroup, the timeouts, the cache and the rest that depend on who asks: a tenant with a larger
+    /// plan, a user with a stricter budget. The layer comes last, after the global settings, the entity, the field and
+    /// the operation, and only the code of the resolver (<c>.WithSettings(...)</c>) comes after it. The client cannot
+    /// reach it: it only narrows a request with <c>@athena</c>.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="resolve">
+    /// Told the principal and the values the layers before it made, returns what changes for this user, or <c>null</c>.
+    /// It is called for every query of a request and once for the budget of the request; keep it quick.
+    /// </param>
+    public static IServiceCollection AddAthenaUserSettings(
+        this IServiceCollection services,
+        Func<AthenaUserSettingsContext, AthenaUserSettings?> resolve)
+    {
+        ArgumentNullException.ThrowIfNull(resolve);
+
+        return services.AddScoped<IAthenaUserSettingsProvider>(_ => new DelegateAthenaUserSettingsProvider(resolve));
+    }
+
+    /// <summary>
     /// Makes the queries of a request that a client repeats the same queries: <paramref name="resolve"/> returns the key
     /// the client chose (an <c>Idempotency-Key</c> header, for instance), and the <c>ClientRequestToken</c> of every
     /// start call becomes a hash of the key, the path of the field and the statement. A repeat of the request, while the

@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Область | API Athena і життєвий цикл запиту |
-| Стан | реалізовано (шар користувача — TEN-04) |
+| Стан | реалізовано |
 | Хто керує | сервер — атрибутом, кодом або конфігурацією |
 
 ## Призначення
@@ -11,7 +11,7 @@
 Більшість налаштувань шлюзу була лише глобальною: одна межа рядків, один таймаут, один строк кешу для всіх таблиць і всіх полів. Поле експорту потребує більшої межі й довшого таймауту, таблиця журналів — іншого workgroup, довідник — довшого кешу. Тепер є один тип `AthenaSettings`, у якому кожне значення необов'язкове, і шари, що накладаються один на один:
 
 ```text
-глобально (AthenaOptions) → сутність → поле → код резолвера
+глобально (AthenaOptions) → сутність → поле → операція → користувач → код резолвера
 ```
 
 Вужчий шар має перевагу й може значення як зменшити, так і збільшити. Чого шар не задав, те береться з попереднього.
@@ -86,7 +86,9 @@ builder.Services.Configure<AthenaOptions>(builder.Configuration.GetSection("Athe
 3. `AthenaOptions.Entities` (конфігурація, `ConfigureAthenaEntity<T>`);
 4. `[AthenaSettings]` на резолвері поля;
 5. `AthenaOptions.Fields` (конфігурація, `ConfigureAthenaField`);
-6. `.WithSettings(...)` у резолвері.
+6. `AthenaOptions.Operations[хеш]` — відома операція ([COST-18](COST-18-operation-settings.md));
+7. шар користувача — `AddAthenaUserSettings` ([TEN-04](TEN-04-user-settings.md));
+8. `.WithSettings(...)` у резолвері.
 
 ## Особливості й обмеження
 
@@ -97,12 +99,12 @@ builder.Services.Configure<AthenaOptions>(builder.Configuration.GetSection("Athe
 - `.WithWorkGroup(...)`, `.WithMaxOffset(...)`, `.AllowFullScan()` і `[AthenaFilterLimits]` діють, як і раніше, і мають перевагу над шарами.
 - Кеш шлюзу ([PERF-02](PERF-02-single-flight-and-cache.md)) віддає результат не старший, ніж дозволяє поле, яке читає, — хоч би хто його зберіг. Запити з різними таймаутами, повторами чи строком повторного використання між собою не об'єднуються.
 - **Не входять у шари** й лишаються глобальними:
-  - бюджет сканування на GraphQL-запит (`MaxScannedBytesPerRequest`) і кількість запитів — вони стосуються всього запиту, а не поля (COST-18, TEN-04);
+  - бюджет сканування на GraphQL-запит (`MaxScannedBytesPerRequest`) і кількість запитів — вони стосуються всього запиту, а не поля ([COST-18](COST-18-operation-settings.md) і [TEN-04](TEN-04-user-settings.md) задають їх окремо);
   - паралелізм, черга, затримка повторів, інтервали опитування — це стан одного `AthenaQueryRunner` (TEN-06);
-  - ключ підпису курсорів, `OutputLocation`, база й каталог, вікно пакетування зв'язків (SRC-29).
+  - ключ підпису курсорів, база й каталог, вікно пакетування зв'язків (SRC-29).
 - Власний `IAthenaQueryRunner` дістає значення шарів у `AthenaStatement` (`WorkGroup`, `Timeout`, `QueryTimeout`, `MaxRetries`, `ResultReuseMaxAge`, `CacheDuration`); `null` означає глобальне значення.
 - Помилка в ключі `Fields` (`Query.order` замість `Query.orders`) нічого не змінює; її знаходить перевірка налаштувань `AddAthenaSettingsCheck()`, а значення шарів перевіряються під час старту — [DX-01](DX-01-options-validation.md). Ключі `Entities` зі схемою не звіряються.
-- Шар користувача (значення залежно від ролі чи орендаря) — TEN-04.
+- Шар користувача (значення залежно від ролі чи орендаря) — [TEN-04](TEN-04-user-settings.md).
 
 ## Пов'язані пункти
 
@@ -115,6 +117,7 @@ builder.Services.Configure<AthenaOptions>(builder.Configuration.GetSection("Athe
 - [HC-01](HC-01-settings-consistency-check.md) — Звірка таймаутів, `MaxLimit` і `DefaultLimit` рівнів із налаштуваннями Hot Chocolate
 - [COST-18](COST-18-operation-settings.md) — Налаштування й бюджет відомої операції
 - [TEN-03](TEN-03-output-location-per-principal.md) — Місце результатів на орендаря чи користувача
+- [TEN-04](TEN-04-user-settings.md) — Шар користувача в налаштуваннях
 
 ---
 

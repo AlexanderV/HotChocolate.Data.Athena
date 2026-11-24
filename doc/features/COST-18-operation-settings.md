@@ -43,6 +43,7 @@ builder.Services.AddAthenaGateway(o =>
 - [COST-13](COST-13-scan-budget-reservation.md) — Резервування бюджету для паралельних запитів
 - [GQL-25](GQL-25-request-directive.md) — Директива запиту `@athena`
 - [SEC-16](../checklist.md) — Маніфест SQL для persisted operations
+- [TEN-04](TEN-04-user-settings.md) — Шар користувача в налаштуваннях
 
 ---
 

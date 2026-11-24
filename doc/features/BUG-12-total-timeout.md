@@ -58,7 +58,7 @@ public IExecutable<Event> GetLatest(IResolverContext context)
 - [PERF-03](PERF-03-bounded-queue.md) — Обмежена черга шлюзу
 - [API-20](API-20-settings-layers.md) — Шари серверних налаштувань
 - [GQL-25](GQL-25-request-directive.md) — Директива операції `@athena`
-- TEN-04 — відкритий пункт [чекліста](../checklist.md)
+- [TEN-04](TEN-04-user-settings.md) — Шар користувача в налаштуваннях
 
 ---
 

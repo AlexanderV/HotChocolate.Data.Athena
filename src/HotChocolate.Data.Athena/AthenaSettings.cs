@@ -250,8 +250,15 @@ public sealed class AthenaSettings
 
         // The field of a type extension has its method in ResolverMember only.
         var member = context.Selection.Field is ObjectField field ? field.ResolverMember ?? field.Member : null;
+        var fieldKey = $"{context.Selection.DeclaringType.Name}.{context.Selection.Field.Name}";
 
-        return Resolve(global, entityType, $"{context.Selection.DeclaringType.Name}.{context.Selection.Field.Name}", member, context.Operation.Hash);
+        return Resolve(
+            global,
+            entityType,
+            fieldKey,
+            member,
+            context.Operation.Hash,
+            AthenaUserLayer.For(context.RequestServices, entityType, fieldKey, context.Operation.Hash));
     }
 
     /// <param name="global">The global options.</param>
@@ -259,7 +266,16 @@ public sealed class AthenaSettings
     /// <param name="fieldKey">The GraphQL type and field name (<c>Query.orders</c>) of the field, if there is one.</param>
     /// <param name="fieldMember">The method or property that resolves the field.</param>
     /// <param name="operationHash">The hash of the document of the operation, whose layer comes after the one of the field.</param>
-    internal static AthenaOptions Resolve(AthenaOptions global, Type entityType, string? fieldKey, MemberInfo? fieldMember, string? operationHash = null)
+    /// <param name="user">
+    /// The layer of the user: told the values the layers before it made, it returns what the user changes. It is the last layer.
+    /// </param>
+    internal static AthenaOptions Resolve(
+        AthenaOptions global,
+        Type entityType,
+        string? fieldKey,
+        MemberInfo? fieldMember,
+        string? operationHash = null,
+        Func<AthenaOptions, AthenaSettings?>? user = null)
     {
         var layers = new List<AthenaSettings>(4);
 
@@ -279,7 +295,7 @@ public sealed class AthenaSettings
             Add(operation.Query);
         }
 
-        if (layers.Count == 0)
+        if (layers.Count == 0 && user is null)
         {
             return global;
         }
@@ -290,6 +306,9 @@ public sealed class AthenaSettings
         {
             layer.ApplyTo(options);
         }
+
+        // The user layer is told what the others made, and has the last word over them.
+        user?.Invoke(options)?.ApplyTo(options);
 
         return options;
 

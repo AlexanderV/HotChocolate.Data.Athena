@@ -102,7 +102,7 @@ builder.Services.AddAthenaAudit((entry, ct) =>
 - [HC-17](HC-17-final-query-stage.md) — відмова останнього етапу сервера
 - [SEC-05](SEC-05-filter-complexity-limits.md), [SRC-26](SRC-26-client-argument-policy.md), [COST-03](COST-03-offset-limit.md) — межі фільтра, аргументів і `skip`
 - [API-04](API-04-stored-result-paging.md) — курсор збереженого результату
-- Відкриті пункти [чекліста](../checklist.md): TEN-04 (шар користувача для `AuditDetail`), OBS-08 (подія для сповіщень про дорогі запити)
+- Відкриті пункти [чекліста](../checklist.md): OBS-08 (подія для сповіщень про дорогі запити)
 
 ---
 

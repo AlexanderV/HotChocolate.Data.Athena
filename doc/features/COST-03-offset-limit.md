@@ -56,7 +56,7 @@ public Task<CollectionSegment<Species>> GetSpecies(IResolverContext context, Can
 - Межа діє скрізь, де з'являється `OFFSET`: аргумент `skip` ([GQL-07](GQL-07-query-options-as-arguments.md)), `.Skip(...)` у коді резолвера, сторінки `[UseOffsetPaging]` ([GQL-04](GQL-04-offset-paging.md)) і агрегації. Код сервера, якому потрібен глибший `skip`, підіймає межу через `.WithMaxOffset(...)`.
 - Запит лише за `totalCount` рядків не пропускає, тому межа його не стосується.
 - Курсорна пагінація ([GQL-05](GQL-05-cursor-paging.md)) `OFFSET` не використовує і межі не має — це й є спосіб дістатися далеких рядків.
-- Межу на сутність і поле задають також шари налаштувань ([API-20](API-20-settings-layers.md)); на користувача — ще ні (TEN-04).
+- Межу на сутність і поле задають також шари налаштувань ([API-20](API-20-settings-layers.md)); на користувача — [TEN-04](TEN-04-user-settings.md).
 
 ## Пов'язані пункти
 
