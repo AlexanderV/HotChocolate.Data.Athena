@@ -89,7 +89,7 @@ descriptor.Field("report")
 ## Особливості й обмеження
 
 - **Що діє через схему, а що під час виконання.** Функції, колонки, режими `grouping` й одиниці часу звужують типи схеми — запит поза ними відхиляє валідація. `MaxGroupKeys`, `TimeZones`, `DefaultGroupBy` і `DefaultTimeZone` перевіряються й застосовуються під час виконання, до звернення до Athena.
-- **Назви типів.** Enum, що містить усі значення, зберігає загальну назву (`OrderField`, `AthenaAggregateFunction`, `AthenaGroupingMode`, `AthenaTimeUnit`); звужений отримує назву з префіксом поля й призначенням (`SalesKeyField`, `SalesValueField`, `SalesAggregateFunction`, `SalesGroupingMode`, `SalesTimeUnit`). Поле без налаштувань над сутністю з числовими колонками має ту саму схему, що й раніше; у сутності без них enum функцій тепер звужений до придатних (`NoteAggregateFunction` без `SUM`, `AVG`, `APPROX_PERCENTILE`).
+- **Назви типів.** Enum, що містить усі значення, зберігає загальну назву (`OrderField`, `AthenaAggregateFunction`, `AthenaGroupingMode`, `AthenaTimeUnit`); звужений отримує назву з префіксом поля й призначенням (`SalesKeyField`, `SalesValueField`, `SalesAggregateFunction`, `SalesGroupingMode`, `SalesTimeUnit`). Поле без налаштувань над сутністю з числовими колонками має ту саму схему, що й раніше; у сутності без них enum функцій тепер звужений до придатних (`NoteAggregateFunction` без `SUM`, `AVG`, `APPROX_PERCENTILE`). Загальну назву `AthenaAggregateFunction` має лише набір із восьми функцій (від `COUNT` до `APPROX_PERCENTILE`): у сутності з булевою колонкою до нього додаються `COUNT_IF`, `BOOL_AND`, `BOOL_OR` ([AGG-06](AGG-06-conditional-aggregates.md)), і enum отримує назву `{Сутність}AggregateFunction`.
 - **Два поля над однією сутністю.** Якщо вони дозволяють те саме, вони ділять типи. Якщо різне — одному з них потрібен `Name`, інакше схема не збирається з поясненням, який тип конфліктує.
 - Аргумент, у якому нема з чого вибирати, зникає: `grouping` — коли підсумки заборонені або нема ключів; `timeBuckets` — коли нема одиниць чи колонок дати й часу серед ключів; `groupBy` і поле `keys` — коли `GroupByFields` порожній; `having` — коли не лишилося жодної функції.
 - Функція, для якої серед `AggregateFields` нема придатної колонки (наприклад `Sum` без числових), зникає разом зі своїм полем і значенням enum.
@@ -107,6 +107,7 @@ descriptor.Field("report")
 - [API-20](API-20-settings-layers.md) — Шари налаштувань: сутність, поле, запит
 - [SEC-04](SEC-04-column-authorization.md) — Авторизація колонок
 - [SEC-05](SEC-05-filter-complexity-limits.md) — Межі складності фільтра
+- [AGG-06](AGG-06-conditional-aggregates.md) — Умовні агрегати
 
 ---
 

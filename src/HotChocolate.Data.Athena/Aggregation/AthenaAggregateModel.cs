@@ -13,7 +13,10 @@ public enum AthenaAggregateFunction
     Avg,
     Min,
     Max,
-    ApproxPercentile
+    ApproxPercentile,
+    CountIf,
+    BoolAnd,
+    BoolOr
 }
 
 public enum AthenaSortDirection
@@ -257,12 +260,23 @@ internal static class AthenaAggregateSchema
             AthenaAggregateFunction.Avg => $"avg({column!.Sql})",
             AthenaAggregateFunction.Min => $"min({column!.ValueSql})",
             AthenaAggregateFunction.Max => $"max({column!.ValueSql})",
+            AthenaAggregateFunction.CountIf => $"count_if({column!.Sql})",
+            AthenaAggregateFunction.BoolAnd => $"bool_and({column!.Sql})",
+            AthenaAggregateFunction.BoolOr => $"bool_or({column!.Sql})",
             _ => throw new ArgumentOutOfRangeException(nameof(function))
         };
 
     public static bool Supports(AthenaAggregateFunction function, AthenaColumn column)
-        => function is not (AthenaAggregateFunction.Sum or AthenaAggregateFunction.Avg or AthenaAggregateFunction.ApproxPercentile)
-            || IsNumeric(column);
+        => function switch
+        {
+            AthenaAggregateFunction.Sum or AthenaAggregateFunction.Avg or AthenaAggregateFunction.ApproxPercentile => IsNumeric(column),
+            AthenaAggregateFunction.CountIf or AthenaAggregateFunction.BoolAnd or AthenaAggregateFunction.BoolOr => IsBoolean(column),
+            _ => true
+        };
+
+    /// <summary>The functions that give a truth value: it has no number to compare with in <c>having</c>.</summary>
+    public static bool IsBooleanResult(AthenaAggregateFunction function)
+        => function is AthenaAggregateFunction.BoolAnd or AthenaAggregateFunction.BoolOr;
 
     /// <summary>The nullable .NET type of the result of <paramref name="function"/>.</summary>
     public static Type ResultType(AthenaAggregateFunction function, AthenaColumn column)
@@ -282,6 +296,8 @@ internal static class AthenaAggregateSchema
                 return s_integers.Contains(type) ? typeof(long?) : typeof(double?);
             case AthenaAggregateFunction.Min or AthenaAggregateFunction.Max:
                 return KeyType(column);
+            case AthenaAggregateFunction.BoolAnd or AthenaAggregateFunction.BoolOr:
+                return typeof(bool?);
             default:
                 return typeof(long?);
         }
@@ -292,6 +308,8 @@ internal static class AthenaAggregateSchema
         var type = Unwrap(column);
         return type.IsValueType ? typeof(Nullable<>).MakeGenericType(type) : type;
     }
+
+    private static bool IsBoolean(AthenaColumn column) => Unwrap(column) == typeof(bool);
 
     private static bool IsNumeric(AthenaColumn column)
         => s_integers.Contains(Unwrap(column)) || s_fractions.Contains(Unwrap(column));

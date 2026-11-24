@@ -79,6 +79,7 @@ GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LI
 - [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
 - [COST-04](COST-04-scan-budget.md) — Бюджет сканування на GraphQL-запит
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
+- [AGG-06](AGG-06-conditional-aggregates.md) — Умовні агрегати
 
 ---
 

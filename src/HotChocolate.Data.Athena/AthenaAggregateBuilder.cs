@@ -77,6 +77,58 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     }
 
     /// <summary>
+    /// <c>count_if(condition)</c>: how many rows of the group satisfy <paramref name="condition"/>,
+    /// e.g. <c>l => l.Kind == "refund"</c> or a boolean column <c>l => l.Paid</c>.
+    /// </summary>
+    /// <exception cref="NotSupportedException">A part of the condition has no translation into SQL.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> CountIf<TTarget>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, bool>> condition)
+        => Add(target, $"count_if({AthenaPredicateTranslator.ToSql(condition, _sourceMap)})");
+
+    /// <summary><c>bool_and(condition)</c>: whether every row of the group satisfies <paramref name="condition"/>; <c>NULL</c> for no rows.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> BoolAnd<TTarget>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, bool>> condition)
+        => Add(target, $"bool_and({AthenaPredicateTranslator.ToSql(condition, _sourceMap)})");
+
+    /// <summary><c>bool_or(condition)</c>: whether at least one row of the group satisfies <paramref name="condition"/>; <c>NULL</c> for no rows.</summary>
+    public AthenaAggregateBuilder<TSource, TResult> BoolOr<TTarget>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, bool>> condition)
+        => Add(target, $"bool_or({AthenaPredicateTranslator.ToSql(condition, _sourceMap)})");
+
+    /// <summary>
+    /// Restricts the aggregate declared last to the rows that satisfy <paramref name="condition"/>:
+    /// <c>FILTER (WHERE ...)</c>. The other aggregates of the group still see all of its rows.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The last item is not an aggregate, or has a filter already.</exception>
+    /// <exception cref="NotSupportedException">A part of the condition has no translation into SQL.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> Filter(Expression<Func<TSource, bool>> condition)
+    {
+        var last = Items.Count > 0 ? Items[^1] : null;
+
+        if (last is null or { IsKey: true } or { IsWindow: true })
+        {
+            throw new InvalidOperationException("`Filter` restricts the aggregate declared just before it.");
+        }
+
+        if (last.IsFiltered)
+        {
+            throw new InvalidOperationException(
+                $"`{last.Target.Property.Name}` has a filter already: join the conditions with `&&` in one `Filter`.");
+        }
+
+        Items[^1] = last with
+        {
+            Sql = $"{last.Sql} FILTER (WHERE {AthenaPredicateTranslator.ToSql(condition, _sourceMap)})",
+            IsFiltered = true
+        };
+
+        return this;
+    }
+
+    /// <summary>
     /// Keeps the groups whose aggregate <paramref name="target"/> compares to <paramref name="value"/>.
     /// The aggregate has to be declared before.
     /// </summary>
@@ -294,4 +346,8 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     }
 }
 
-internal sealed record AthenaAggregateItem(AthenaColumn Target, string Sql, bool IsKey, bool IsWindow = false);
+internal sealed record AthenaAggregateItem(AthenaColumn Target, string Sql, bool IsKey, bool IsWindow = false)
+{
+    /// <summary>The aggregate has a <c>FILTER (WHERE ...)</c> clause.</summary>
+    public bool IsFiltered { get; init; }
+}

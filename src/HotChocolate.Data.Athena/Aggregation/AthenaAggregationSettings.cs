@@ -15,7 +15,10 @@ public enum AthenaAggregateFunctions
     Min = 32,
     Max = 64,
     ApproxPercentile = 128,
-    All = 255
+    CountIf = 256,
+    BoolAnd = 512,
+    BoolOr = 1024,
+    All = 2047
 }
 
 /// <summary>The subtotals a client may ask for, see <see cref="AthenaAggregationSettings.Groupings"/>.</summary>

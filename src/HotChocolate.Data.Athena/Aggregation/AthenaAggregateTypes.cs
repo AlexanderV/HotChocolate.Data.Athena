@@ -375,18 +375,32 @@ internal sealed class AthenaAggregationTypes
     public AthenaTypeRef GroupingEnum(AthenaAggregationModel model)
         => Values(model, "AthenaGroupingMode", "GroupingMode", model.Groupings);
 
+    // The functions an entity without a boolean column gets: the enum of all of them keeps its name.
+    private static readonly AthenaAggregateFunction[] s_numericFunctions =
+    [
+        AthenaAggregateFunction.Count, AthenaAggregateFunction.CountDistinct, AthenaAggregateFunction.ApproxDistinct,
+        AthenaAggregateFunction.Sum, AthenaAggregateFunction.Avg, AthenaAggregateFunction.Min,
+        AthenaAggregateFunction.Max, AthenaAggregateFunction.ApproxPercentile
+    ];
+
     private AthenaTypeRef FunctionEnum(AthenaAggregationModel model)
         => Values(
             model,
             "AthenaAggregateFunction",
             "AggregateFunction",
-            model.Functions.Where(f => f == AthenaAggregateFunction.Count || model.Columns(f).Any()).ToArray());
+            model.Functions.Where(f => f == AthenaAggregateFunction.Count || model.Columns(f).Any()).ToArray(),
+            s_numericFunctions);
 
     // All values of an enum are one type for the whole schema, a part of them belongs to the aggregation.
-    private AthenaTypeRef Values<TEnum>(AthenaAggregationModel model, string fullName, string kind, TEnum[] values)
+    private AthenaTypeRef Values<TEnum>(
+        AthenaAggregationModel model,
+        string fullName,
+        string kind,
+        TEnum[] values,
+        TEnum[]? plain = null)
         where TEnum : struct, Enum
     {
-        var name = values.Length == Enum.GetValues<TEnum>().Length ? fullName : $"{model.Name}{kind}";
+        var name = values.SequenceEqual(plain ?? Enum.GetValues<TEnum>()) ? fullName : $"{model.Name}{kind}";
 
         return Get(name, string.Join(",", values), _ => new EnumType<TEnum>(descriptor =>
         {

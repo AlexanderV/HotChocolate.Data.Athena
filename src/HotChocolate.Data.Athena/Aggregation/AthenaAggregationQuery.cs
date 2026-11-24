@@ -368,6 +368,11 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             return AthenaAggregateSchema.Sql(function, null);
         }
 
+        if (argument == "having" && AthenaAggregateSchema.IsBooleanResult(function))
+        {
+            throw new GraphQLException($"`having`: the function `{function}` gives true or false, which has no number to compare with.");
+        }
+
         if (field is null)
         {
             throw new GraphQLException($"`{argument}` with the function `{function}` requires `field`.");

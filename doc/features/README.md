@@ -149,6 +149,7 @@
 | [AGG-03](AGG-03-percentiles-time-buckets-null-order.md) | Перцентилі, групування за часом, порядок `NULL` в агрегаціях | клієнт |
 | [AGG-04](AGG-04-having-approximate-rollup.md) | `HAVING`, наближені агрегати, `ROLLUP` | сервер |
 | [AGG-05](AGG-05-window-functions.md) | Віконні функції над групами агрегації | сервер |
+| [AGG-06](AGG-06-conditional-aggregates.md) | Умовні агрегати: `count_if`, `FILTER`, `bool_and` / `bool_or` | клієнт |
 | [AGG-21](AGG-21-aggregation-settings.md) | Що сервер дозволяє в агрегації з GraphQL | сервер |
 
 ### SQL: джерела, зв'язки, формати таблиць

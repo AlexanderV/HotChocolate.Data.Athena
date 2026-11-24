@@ -46,6 +46,18 @@ internal sealed class AthenaPredicateTranslator
         return query;
     }
 
+    /// <summary>
+    /// The SQL of <paramref name="predicate"/> as a condition of its own, for <c>count_if</c> and <c>FILTER (WHERE ...)</c>:
+    /// no partition column is restricted by it.
+    /// </summary>
+    /// <exception cref="NotSupportedException">A part of the predicate has no translation.</exception>
+    public static string ToSql(LambdaExpression predicate, AthenaEntityMap map)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+
+        return new AthenaPredicateTranslator(map, predicate.Parameters[0]).Translate(predicate.Body).Sql;
+    }
+
     // ---- the translated predicate
 
     private abstract record Term

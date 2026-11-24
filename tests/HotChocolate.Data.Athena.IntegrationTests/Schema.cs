@@ -237,6 +237,41 @@ public class Query
             .Count(r => r.Count)
             .WindowSum(r => r.Running, r => r.Count, w => w.OrderBy(r => r.AccountUpper, AthenaNullOrder.First))
             .Rollup());
+
+    // AGG-06
+    public IExecutable<LedgerConditions> GetLedgerConditions(IResolverContext context)
+        => context.AthenaAggregate<Ledger, LedgerConditions>("memory.default.ledger", g => g
+            .Key(r => r.Account, l => l.Account)
+            .Count(r => r.Count)
+            .CountIf(r => r.Refunds, l => l.Kind == "refund")
+            .CountIf(r => r.OkCount, l => l.Ok)
+            .BoolAnd(r => r.AllOk, l => l.Ok)
+            .BoolOr(r => r.AnyRefund, l => l.Kind == "refund")
+            .Sum(r => r.SaleTotal, l => l.Amount).Filter(l => l.Kind == "sale")
+            .Count(r => r.Big).Filter(l => l.Amount >= 30));
+
+    [UseAthenaAggregation<Ledger>]
+    public Task<IReadOnlyList<AthenaAggregateRow>> GetLedgerAggregate(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregation<Ledger>("memory.default.ledger").ExecuteAsync(ct);
+}
+
+public class LedgerConditions
+{
+    public string? Account { get; set; }
+
+    public long Count { get; set; }
+
+    public long Refunds { get; set; }
+
+    public long OkCount { get; set; }
+
+    public bool? AllOk { get; set; }
+
+    public bool? AnyRefund { get; set; }
+
+    public decimal? SaleTotal { get; set; }
+
+    public long Big { get; set; }
 }
 
 public class Ledger

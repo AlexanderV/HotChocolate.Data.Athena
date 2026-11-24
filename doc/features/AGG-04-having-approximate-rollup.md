@@ -36,6 +36,7 @@ FROM "logs" GROUP BY ROLLUP ("zone", "species") HAVING count(*) > 5
 - `ApproxPercentile` над колонкою `decimal` рахується як `double` ([BUG-33](BUG-33-percentile-of-decimal.md)).
 - Ті самі функції з боку клієнта: `approxDistinct` — [AGG-02](AGG-02-client-shaped-aggregations.md), `approxPercentile` — [AGG-03](AGG-03-percentiles-time-buckets-null-order.md).
 - [AGG-05](AGG-05-window-functions.md) — Віконні функції над групами агрегації
+- [AGG-06](AGG-06-conditional-aggregates.md) — Умовні агрегати
 
 ---
 

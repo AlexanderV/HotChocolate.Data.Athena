@@ -281,7 +281,7 @@
 
 - [x] **AGG-04** `HAVING`, `approx_distinct`, `approx_percentile`, `ROLLUP`, `CUBE` у C#-описі агрегата — [опис](features/AGG-04-having-approximate-rollup.md)
 - [x] **AGG-05** Віконні функції над групами агрегації як окремий API (ранг, наростаючий підсумок), а не лише через `[AthenaExpression]` Зроблено: методи опису агрегата `RowNumber`, `Rank`, `DenseRank`, `PercentRank`, `CumeDist`, `Ntile`, `WindowSum` / `WindowAvg` / `WindowMin` / `WindowMax` / `WindowCount`, `Lag`, `Lead` з вікном `PartitionBy` / `OrderBy` / `Rows`; вікно називає ключі й агрегати результату за властивостями, клієнт вибирає поле й сортує за ним. Віконні функції над рядками без групування лишаються в `[AthenaExpression]`; відібрати групи за вікном — AGG-22 — [опис](features/AGG-05-window-functions.md)
-- [ ] **AGG-06** Умовні агрегати: `count_if`, `FILTER (WHERE ...)`, `bool_and` / `bool_or`.
+- [x] **AGG-06** Умовні агрегати: `count_if`, `FILTER (WHERE ...)`, `bool_and` / `bool_or`. Зроблено: у C#-описі `CountIf`, `BoolAnd`, `BoolOr` (умова — вираз над рядком) і `Filter(умова)` для агрегата перед ним (`FILTER (WHERE ...)`); з GraphQL — функції `countIf`, `boolAnd`, `boolOr` над булевими колонками, `COUNT_IF` у `having` і `order`, `BOOL_AND` / `BOOL_OR` в `order`; сервер вмикає їх прапорцями `Functions` (AGG-21). Довільна умова клієнта на полі функції — AGG-23 — [опис](features/AGG-06-conditional-aggregates.md)
 - [ ] **AGG-07** `min_by` / `max_by` («значення з рядка з найбільшим ...»).
 - [ ] **AGG-08** Збиральні агрегати: `array_agg` (з `ORDER BY`), `map_agg`, `listagg`.
 - [ ] **AGG-09** Вирази над агрегатами в результаті (частка = `sum(a) / count(*)`) — обчислювані поля типу результату.
@@ -423,6 +423,7 @@
 - [ ] **AGG-19** Дворівнева агрегація (агрегат агрегатів: середнє денних сум) через підзапит.
 - [ ] **AGG-20** Заповнення пропусків у часових рядах (`sequence` + `UNNEST` + `LEFT JOIN`): кошики без даних повертаються з нулями.
 - [ ] **AGG-22** Відібрати групи за результатом вікна: «три найбільші дні кожного рахунку» (`WHERE` над підзапитом із вікном, бо `HAVING` вікно ще не бачить). Без цього ранг із AGG-05 можна лише показати й відсортувати
+- [ ] **AGG-23** Умова клієнта на полі функції агрегації: `sum { amount(where: { kind: { eq: "sale" } }) }` — `FILTER (WHERE ...)` за фільтром сутності. З GraphQL AGG-06 дає лише булеві колонки
 
 #### SQL: джерела, зв'язки, формати таблиць
 
