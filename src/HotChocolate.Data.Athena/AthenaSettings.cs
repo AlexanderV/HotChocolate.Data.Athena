@@ -83,6 +83,9 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.ParameterizeTypedLiterals"/>
     public bool? ParameterizeTypedLiterals { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.Attribution"/>
+    public AthenaAttribution? Attribution { get; set; }
+
     /// <inheritdoc cref="AthenaOptions.ResultReader"/>
     public AthenaResultReader? ResultReader { get; set; }
 
@@ -158,6 +161,7 @@ public sealed class AthenaSettings
         options.ResultReuseMaxAge = ResultReuseMaxAge ?? options.ResultReuseMaxAge;
         options.UseExecutionParameters = UseExecutionParameters ?? options.UseExecutionParameters;
         options.ParameterizeTypedLiterals = ParameterizeTypedLiterals ?? options.ParameterizeTypedLiterals;
+        options.Attribution = Attribution ?? options.Attribution;
         options.ResultReader = ResultReader ?? options.ResultReader;
         options.MaxQueryLength = MaxQueryLength ?? options.MaxQueryLength;
         options.MaxScannedBytesPerQuery = MaxScannedBytesPerQuery switch
@@ -498,6 +502,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.ParameterizeTypedLiterals ?? default;
         set => Settings.ParameterizeTypedLiterals = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.Attribution"/>
+    public AthenaAttribution Attribution
+    {
+        get => Settings.Attribution ?? default;
+        set => Settings.Attribution = value;
     }
 
     /// <inheritdoc cref="AthenaSettings.ResultReader"/>

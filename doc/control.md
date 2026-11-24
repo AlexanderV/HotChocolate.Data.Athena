@@ -217,6 +217,7 @@
 | [API-19](features/API-19-full-statistics.md) повна статистика | суми часу й версії рушія — у `extensions` (`IncludeStatisticsInExtensions`) | рішення про `extensions` — глобально; повна статистика — в аудиті | вибір полів `extensions` на запит чи принципала |
 | [API-21](features/API-21-typed-literal-parameters.md) дати й час як параметри | не потрібно: відповідь клієнтові не змінюється | `ParameterizeTypedLiterals` (типово вимкнено) — глобально, на сутність і поле; потребує `UseExecutionParameters` | `TIME` із зоною, `UUID`, `DECIMAL`; вимикач на принципала (TEN-04) |
 | [API-22](features/API-22-idempotency-key.md) ключ ідемпотентності | клієнт присилає ключ (заголовок чи інше — вирішує застосунок), шлюз його лише хешує | `AddAthenaIdempotencyKey`; без нього токени випадкові | строк життя ключа; ключ на принципала (TEN-04) |
+| [API-23](features/API-23-sql-attribution.md) коментар-атрибуція в SQL | не потрібно: коментар іде в Athena, клієнт його не бачить | `Attribution` (типово вимкнено) і `AttributionApplication` — глобально, на сутність і поле | відбір частин за принципалом (TEN-04); власні поля коментаря |
 | [API-24](features/API-24-failure-metrics.md) метрика збоїв | не потрібно | завжди ввімкнено; збирає застосунок (`AddMeter`) | вимикач (DX-09), власна політика повторів за категорією |
 | [API-14](features/API-14-workgroup-per-query.md) workgroup, каталог, база | свідомо ні | глобально, `.WithWorkGroup()` на поле; workgroup — також шарами сутності й поля | на користувача (TEN-04) |
 
@@ -419,7 +420,7 @@
 | Область | Пункти |
 | --- | --- |
 | Рівні серверного керування | SRC-29, FLT-23, DX-09, TEN-04, COST-18 |
-| API Athena | API-15, API-23, API-25, API-28 – API-33 |
+| API Athena | API-15, API-25, API-28 – API-33 |
 | Вартість | COST-15, COST-19, COST-21 |
 | Безпека, орендарі | SEC-13, SEC-16, TEN-03 – TEN-05 |
 | Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |

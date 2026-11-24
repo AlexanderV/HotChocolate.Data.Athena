@@ -379,6 +379,17 @@ public sealed class AthenaOptions
     public bool ParameterizeTypedLiterals { get; set; }
 
     /// <summary>
+    /// What a comment in front of the SQL tells Athena about who asked (<see cref="AthenaAttribution"/>), for the
+    /// history of queries and CloudTrail. <see cref="AthenaAttribution.None"/> by default. The parts that differ for
+    /// every user or request (<see cref="AthenaAttribution.User"/>, <see cref="AthenaAttribution.TraceId"/>) end the
+    /// reuse of results by Athena. Can differ per entity and per field (<see cref="AthenaSettings.Attribution"/>).
+    /// </summary>
+    public AthenaAttribution Attribution { get; set; }
+
+    /// <summary>The name of the application for <see cref="AthenaAttribution.Application"/>.</summary>
+    public string? AttributionApplication { get; set; }
+
+    /// <summary>
     /// The number of queries that run in Athena at the same time, further queries wait in the gateway.
     /// </summary>
     public int MaxConcurrentQueries { get; set; } = 10;

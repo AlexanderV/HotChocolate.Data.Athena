@@ -262,7 +262,9 @@ public static class AthenaResolverContextExtensions
             scope,
             // The context is reused once the request is over: what the audit needs is copied now.
             // The audit and the idempotency key (the path of the field) need to know where the query came from.
-            scope is { IsAudited: true } or { IdempotencyKey: not null } ? AthenaAuditOrigin.From(context) : null);
+            scope is { IsAudited: true } or { IdempotencyKey: not null } || options.Attribution != AthenaAttribution.None
+                ? AthenaAuditOrigin.From(context)
+                : null);
     }
 
     /// <summary>

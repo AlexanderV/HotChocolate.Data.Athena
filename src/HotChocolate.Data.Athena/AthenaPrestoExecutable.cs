@@ -1318,6 +1318,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             // A layer may have lifted the limit.
             MaxResultBytes = _options.MaxResultBytes ?? long.MaxValue,
             ResultReader = _options.ResultReader,
+            Attribution = Attribution(),
             // The path tells the fields of one request apart; a repeat of the request has the same ones.
             IdempotencyKey = _scope?.IdempotencyKey is { } idempotencyKey ? $"{idempotencyKey}\n{_origin?.Path}" : null,
             Principal = _scope?.Principal
@@ -1330,7 +1331,21 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     private static long? Smaller(long? first, long? second)
         => first is null ? second : second is null || first <= second ? first : second;
 
-    private bool Fits(AthenaStatement statement) => Encoding.UTF8.GetByteCount(statement.Sql) <= _options.MaxQueryLength;
+    private bool Fits(AthenaStatement statement)
+        => Encoding.UTF8.GetByteCount(statement.Sql) + (statement.Attribution is { } comment ? Encoding.UTF8.GetByteCount(comment) + 1 : 0) <= _options.MaxQueryLength;
+
+    // Who asked, for the history of queries of Athena; the runner writes it in front of the SQL.
+    private string? Attribution()
+        => _options.Attribution == AthenaAttribution.None
+            ? null
+            : AthenaAttributionComment.Create(
+                _options.Attribution,
+                _options.AttributionApplication,
+                _origin?.Operation,
+                _origin?.Field,
+                _scope?.Principal,
+                _origin?.User?.Identity?.Name,
+                Activity.Current is { IdFormat: ActivityIdFormat.W3C } activity ? activity.TraceId.ToString() : null);
 
     private GraphQLException TooLarge(AthenaStatement statement)
         => new(ErrorBuilder.New()

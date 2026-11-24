@@ -62,6 +62,7 @@
 | [API-19](API-19-full-statistics.md) | Повна статистика запиту | сервер |
 | [API-21](API-21-typed-literal-parameters.md) | Дати й час як параметри виконання (`ParameterizeTypedLiterals`) | сервер |
 | [API-22](API-22-idempotency-key.md) | Ключ ідемпотентності запиту клієнта (`ClientRequestToken`) | сервер |
+| [API-23](API-23-sql-attribution.md) | Коментар-атрибуція на початку SQL | сервер |
 | [API-24](API-24-failure-metrics.md) | Категорія й тип помилки Athena як теги метрики | бібліотека |
 
 ### Вартість і партиції

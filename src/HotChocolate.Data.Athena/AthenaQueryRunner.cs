@@ -231,7 +231,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     // Athena would reject the statement after it has waited in the queue.
     private void EnsureLength(AthenaStatement statement)
     {
-        if (System.Text.Encoding.UTF8.GetByteCount(statement.Sql) is var length && length > _options.MaxQueryLength)
+        if (System.Text.Encoding.UTF8.GetByteCount(statement.Sql) + AttributionLength(statement) is var length && length > _options.MaxQueryLength)
         {
             throw new GraphQLException(ErrorBuilder.New()
                 .SetMessage($"The query is {length} bytes long, Athena accepts {_options.MaxQueryLength}.")
@@ -516,11 +516,15 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()))).ToLowerInvariant();
     }
 
+    // The comment and the space after it.
+    private static int AttributionLength(AthenaStatement statement)
+        => statement.Attribution is { } comment ? System.Text.Encoding.UTF8.GetByteCount(comment) + 1 : 0;
+
     private StartQueryExecutionRequest CreateRequest(AthenaStatement statement, string clientRequestToken)
     {
         var request = new StartQueryExecutionRequest
         {
-            QueryString = statement.Sql,
+            QueryString = statement.Attribution is { } comment ? $"{comment} {statement.Sql}" : statement.Sql,
             ClientRequestToken = clientRequestToken
         };
 

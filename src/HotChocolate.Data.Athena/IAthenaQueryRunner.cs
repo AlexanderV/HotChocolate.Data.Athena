@@ -62,6 +62,13 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     public AthenaResultReader? ResultReader { get; init; }
 
     /// <summary>
+    /// The comment (<c>/* athena-gateway ... */</c>) the runner writes in front of the SQL it sends, see
+    /// <see cref="AthenaOptions.Attribution"/>; <c>null</c> for none. It is not part of <see cref="Sql"/>, so
+    /// the cache and the merging of equal queries do not see it.
+    /// </summary>
+    public string? Attribution { get; init; }
+
+    /// <summary>
     /// What makes a repeat of the request the same request (<see cref="IAthenaIdempotencyKeyProvider"/>). With it the
     /// <c>ClientRequestToken</c> of the start call is a hash of the key, the principal, the workgroup and the
     /// statement, so Athena hands the query that is already there back instead of starting another one.

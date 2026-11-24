@@ -23,6 +23,7 @@ builder.Services.AddAthenaGateway(o => o.ResultReuseMaxAge = TimeSpan.FromMinute
 
 Athena шукає попередній результат у межах workgroup, не зважаючи на те, хто запускав запит. Тому для інструкцій, що виконуються клієнтом орендаря чи користувача ([TEN-01](TEN-01-client-per-principal.md)), повторне використання типово вимкнене; вмикає його `ResultReuseForPrincipals`.
 - [API-22](API-22-idempotency-key.md) — Ключ ідемпотентності запиту клієнта
+- [API-23](API-23-sql-attribution.md) — Коментар-атрибуція на початку SQL (змінний коментар ділить повторне використання)
 
 ---
 
