@@ -9,7 +9,7 @@ namespace HotChocolate.Data.Athena;
 /// the one used longest ago is evicted first, an expired one is removed.
 /// </summary>
 public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<AthenaOptions> options, TimeProvider? time = null)
-    : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner
+    : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IAthenaHistoryRunner
 {
     // Expired results are looked for at most this often: every call would walk the whole cache.
     private static readonly TimeSpan s_sweepInterval = TimeSpan.FromSeconds(1);
@@ -139,6 +139,17 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
 
     public Task<AthenaJobState> CancelAsync(string queryExecutionId, string? principal = null, CancellationToken cancellationToken = default)
         => Jobs.CancelAsync(queryExecutionId, principal, cancellationToken);
+
+    // The history of a workgroup is not the business of the cache either.
+    public Task<AthenaHistoryPage> ListAsync(AthenaHistoryQuery query, string? principal, CancellationToken cancellationToken = default)
+        => History.ListAsync(query, principal, cancellationToken);
+
+    public Task<AthenaRuntimeStatistics> GetRuntimeStatisticsAsync(string queryExecutionId, string? principal, CancellationToken cancellationToken = default)
+        => History.GetRuntimeStatisticsAsync(queryExecutionId, principal, cancellationToken);
+
+    private IAthenaHistoryRunner History
+        => inner as IAthenaHistoryRunner
+            ?? throw new NotSupportedException($"{inner.GetType().Name} cannot read the history: it does not implement {nameof(IAthenaHistoryRunner)}.");
 
     private IAthenaJobRunner Jobs
         => inner as IAthenaJobRunner

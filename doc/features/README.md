@@ -56,6 +56,7 @@
 | [API-10](API-10-long-running-queries.md) | Тривалі запити: старт, стан і скасування за ідентифікатором | сервер |
 | [API-11](API-11-streaming-results.md) | Потокове читання результату (`StreamAsync`) | сервер |
 | [API-13](API-13-result-from-s3.md) | Читання результату з S3 замість `GetQueryResults`; `NULL` і порожній рядок у CSV (TYPE-10) | сервер |
+| [API-16](API-16-query-history.md) | Історія запитів і статистика етапів (`IAthenaHistory`) | сервер |
 | [API-17](API-17-result-configuration.md) | Шифрування, власник бакета й ACL результатів | сервер |
 | [API-19](API-19-full-statistics.md) | Повна статистика запиту | сервер |
 | [API-24](API-24-failure-metrics.md) | Категорія й тип помилки Athena як теги метрики | бібліотека |

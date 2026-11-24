@@ -16,7 +16,7 @@ namespace HotChocolate.Data.Athena;
 /// <summary>
 /// Drives the asynchronous life cycle of an Athena query: start, poll, read the result pages.
 /// </summary>
-public sealed class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IDisposable, IAsyncDisposable
+public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IDisposable, IAsyncDisposable
 {
     private readonly AthenaClientPool _clients;
     private readonly AthenaOptions _options;

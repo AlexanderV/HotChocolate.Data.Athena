@@ -50,6 +50,7 @@ public static class AthenaServiceCollectionExtensions
         services.TryAddSingleton<AthenaScanQuotaTracker>();
         services.TryAddScoped<AthenaRequestScope>();
         services.TryAddScoped<IAthenaJobs, AthenaJobs>();
+        services.TryAddScoped<IAthenaHistory, AthenaHistory>();
         services.TryAddScoped<IAthenaQueryFactory, AthenaQueryFactory>();
 
         return services;

@@ -71,6 +71,7 @@ SELECT "id" FROM "events" LIMIT 5000   -- StartQueryExecution, відповід�
 - [API-04](API-04-stored-result-paging.md) — Сторінки зі збереженого результату
 - [TEN-01](TEN-01-client-per-principal.md) — Клієнти принципалів
 - [SEC-14](SEC-14-client-error-policy.md) — Помилки для клієнта
+- [API-16](API-16-query-history.md) — Історія запитів і статистика етапів
 
 ---
 
