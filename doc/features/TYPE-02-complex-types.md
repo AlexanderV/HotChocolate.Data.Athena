@@ -54,6 +54,7 @@ SELECT "id", CAST("tags" AS JSON) AS "tags", CAST("address" AS JSON) AS "address
 
 - [BUG-20](BUG-20-nested-dates-times-binaries.md) — Вкладені дати, час і двійкові значення
 - [FLT-02](FLT-02-array-and-nested-filters.md) — Фільтри за масивами і вкладеними структурами
+- [FLT-04](FLT-04-map-filters.md) — Фільтри за `map`
 
 ---
 

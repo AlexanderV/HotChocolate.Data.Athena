@@ -39,4 +39,7 @@ public static class AthenaFilterOperations
     /// <c>(column IS NULL OR column NOT IN (...))</c>.
     /// </summary>
     public const int NotInOrNull = 1009;
+
+    /// <summary><c>contains(map_keys(column), key)</c>: a <c>map</c> column has the key.</summary>
+    public const int HasKey = 1010;
 }

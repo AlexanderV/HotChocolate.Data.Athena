@@ -42,7 +42,7 @@ public sealed class AthenaSqlSources
 
         // Filters.
         "lower", "rtrim", "regexp_like", "is_nan", "is_finite", "nan", "infinity", "contains",
-        "cardinality", "any_match", "all_match", "none_match",
+        "cardinality", "any_match", "all_match", "none_match", "map_keys", "map_entries",
 
         // Nested values read as JSON.
         "transform", "transform_values", "map_from_entries", "row", "to_hex",

@@ -56,6 +56,7 @@ public sealed class TrinoFixture : IAsyncLifetime
 
         await CreateCustomersAsync();
         await CreateVisitsAsync();
+        await CreateGadgetsAsync();
         await CreateAccountsAsync();
         await CreateLakeAsync();
 
@@ -193,6 +194,21 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('a-1', DECIMAL '123456789012345678901234567890123456.78', ARRAY[DECIMAL '123456789012345678901234567890123456.78', DECIMAL '0.50'], DECIMAL '12345678901234567890123456789012345678'),
             ('a-2', DECIMAL '-0.05', ARRAY[], DECIMAL '7'),
             ('a-3', NULL, NULL, NULL)
+            """);
+    }
+
+    // FLT-04: maps to filter by.
+    private async Task CreateGadgetsAsync()
+    {
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.gadgets (id varchar, attributes map(varchar, varchar), counters map(varchar, bigint))");
+
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.gadgets VALUES
+            ('g-1', MAP(ARRAY['color', 'size'], ARRAY['red', 'L']), MAP(ARRAY['hits'], ARRAY[BIGINT '50'])),
+            ('g-2', MAP(ARRAY['color'], ARRAY['blue']), MAP(ARRAY['hits', 'misses'], ARRAY[BIGINT '5', BIGINT '1'])),
+            ('g-3', MAP(ARRAY[]  , ARRAY[]), NULL),
+            ('g-4', NULL, NULL)
             """);
     }
 

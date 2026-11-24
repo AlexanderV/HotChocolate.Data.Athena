@@ -79,6 +79,10 @@ public class Query
 
     [UseFiltering]
     [UseSorting]
+    public IExecutable<Gadget> GetGadgets(IResolverContext context) => context.AthenaQuery<Gadget>("memory.default.gadgets");
+
+    [UseFiltering]
+    [UseSorting]
     public IExecutable<Account> GetAccounts(IResolverContext context)
         => context.AthenaQuery<Account>("memory.default.accounts");
 
@@ -448,6 +452,15 @@ public class Account
     public List<AthenaDecimal>? History { get; set; }
 
     public AthenaDecimal? Units { get; set; }
+}
+
+public class Gadget
+{
+    public string Id { get; set; } = string.Empty;
+
+    public Dictionary<string, string>? Attributes { get; set; }
+
+    public Dictionary<string, long>? Counters { get; set; }
 }
 
 public class Visit

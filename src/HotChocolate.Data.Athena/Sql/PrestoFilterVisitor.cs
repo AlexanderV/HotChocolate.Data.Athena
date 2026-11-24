@@ -132,6 +132,17 @@ public class PrestoFilterVisitor
             var expression = prefix is null ? column.Sql : map.FieldSql(prefix, column);
             var elementType = GetElementType(column.Property.PropertyType);
 
+            // A map is filtered as the array of its entries.
+            if (AthenaMapFilters.GetValueType(column.Property.PropertyType) is { } mapValueType)
+            {
+                foreach (var operation in operations.GetOperations())
+                {
+                    predicates.Add(VisitMapOperation(expression, mapValueType, operation, depth, budget));
+                }
+
+                continue;
+            }
+
             if (column.Kind == AthenaColumnKind.Json && elementType is null)
             {
                 // A row: its fields are dereferenced.
@@ -196,6 +207,29 @@ public class PrestoFilterVisitor
         }
 
         return predicates;
+    }
+
+    // contains(map_keys(map), key), or any_match(map_entries(map), x -> x[1] = key AND x[2] = value)
+    private string VisitMapOperation(string expression, Type valueType, IFilterOperationInfo operation, int depth, Budget budget)
+    {
+        if (operation.Field.Id == AthenaFilterOperations.HasKey)
+        {
+            budget.Add(operation);
+
+            var key = (operation.Value as IFilterValue)?.Value as string
+                ?? throw new GraphQLException($"The operator `{operation.Field.Name}` expects a key.");
+
+            return $"contains(map_keys({expression}), {Format(key)})";
+        }
+
+        // The entries of a map are rows without field names: x[1] is the key, x[2] the value.
+        return VisitListOperation(
+            operation.Field.Id == DefaultFilterOperations.Any ? expression : $"map_entries({expression})",
+            typeof(AthenaMapEntry<>).MakeGenericType(valueType),
+            operation,
+            depth,
+            fixedLength: false,
+            budget);
     }
 
     // any_match(array, x -> predicate)

@@ -47,6 +47,7 @@ public static class AthenaRequestExecutorBuilderExtensions
 
             convention.Operation(AthenaFilterOperations.IsNaN).Name("isNan");
             convention.Operation(AthenaFilterOperations.IsFinite).Name("isFinite");
+            convention.Operation(AthenaFilterOperations.HasKey).Name("hasKey");
 
             // Hot Chocolate 16 has one filter type for double and float.
             convention.Configure<FloatOperationFilterInputType>(type =>
@@ -54,6 +55,12 @@ public static class AthenaRequestExecutorBuilderExtensions
                 type.Operation(AthenaFilterOperations.IsNaN).Type<BooleanType>();
                 type.Operation(AthenaFilterOperations.IsFinite).Type<BooleanType>();
             });
+
+            // map(varchar, V): its entries are filtered like an array of rows, and a key is looked for with hasKey.
+            foreach (var valueType in AthenaMapFilters.ValueTypes)
+            {
+                AthenaMapFilters.Bind(convention, valueType);
+            }
 
             // Hot Chocolate wants a handler for every operation; these are translated by PrestoFilterVisitor.
             convention.AddProviderExtension(
