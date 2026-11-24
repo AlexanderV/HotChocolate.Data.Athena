@@ -57,6 +57,7 @@ public sealed class TrinoFixture : IAsyncLifetime
         await CreateCustomersAsync();
         await CreateVisitsAsync();
         await CreateGadgetsAsync();
+        await CreateEnvelopesAsync();
         await CreateAccountsAsync();
         await CreateLakeAsync();
 
@@ -194,6 +195,21 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('a-1', DECIMAL '123456789012345678901234567890123456.78', ARRAY[DECIMAL '123456789012345678901234567890123456.78', DECIMAL '0.50'], DECIMAL '12345678901234567890123456789012345678'),
             ('a-2', DECIMAL '-0.05', ARRAY[], DECIMAL '7'),
             ('a-3', NULL, NULL, NULL)
+            """);
+    }
+
+    // FLT-05: JSON as text; e-3 is not JSON at all.
+    private async Task CreateEnvelopesAsync()
+    {
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.envelopes (id varchar, payload varchar)");
+
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.envelopes VALUES
+            ('e-1', '{"user":{"id":"u-1"},"total":50,"paid":true,"tags":["vip","x"],"stats":{"ratio":0.7},"odd key":"q"}'),
+            ('e-2', '{"user":{"id":"U-2"},"total":5,"paid":false,"tags":[],"stats":{"ratio":0.2}}'),
+            ('e-3', 'not json'),
+            ('e-4', NULL)
             """);
     }
 

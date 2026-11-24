@@ -132,6 +132,7 @@
 | [FLT-02](FLT-02-array-and-nested-filters.md) | Фільтри за масивами і вкладеними структурами | клієнт |
 | [FLT-03](FLT-03-string-operators.md) | Розширені оператори рядків | клієнт |
 | [FLT-04](FLT-04-map-filters.md) | Фільтри за `map` | клієнт |
+| [FLT-05](FLT-05-json-field-filters.md) | Фільтри за JSON у рядковій колонці | клієнт; шляхи оголошує сервер |
 | [FLT-06](FLT-06-custom-filter-operators.md) | Власні оператори фільтра | клієнт у межах сервера |
 | [FLT-07](FLT-07-null-safe-negation.md) | `neq` і `nin`, які бачать рядки без значення | клієнт; сервер задає поведінку `neq` / `nin` |
 

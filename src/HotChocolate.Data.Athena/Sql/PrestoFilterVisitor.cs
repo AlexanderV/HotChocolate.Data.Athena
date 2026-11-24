@@ -132,6 +132,21 @@ public class PrestoFilterVisitor
             var expression = prefix is null ? column.Sql : map.FieldSql(prefix, column);
             var elementType = GetElementType(column.Property.PropertyType);
 
+            // A value inside of a JSON text: the server declared the path, the client names the field.
+            if (JsonField(column, field.Field.Name) is { } json)
+            {
+                var value = $"json_extract_scalar({expression}, {PrestoSqlFormatter.FormatString(json.Path)})";
+                var typed = json.CastType is { } cast ? $"TRY_CAST({value} AS {cast})" : value;
+
+                foreach (var operation in operations.GetOperations())
+                {
+                    budget.Add(operation);
+                    predicates.Add(Translate(typed, operation, budget));
+                }
+
+                continue;
+            }
+
             // A map is filtered as the array of its entries.
             if (AthenaMapFilters.GetValueType(column.Property.PropertyType) is { } mapValueType)
             {
@@ -208,6 +223,12 @@ public class PrestoFilterVisitor
 
         return predicates;
     }
+
+    // The declaration of the field of the filter that stands for a path inside of the column, if it is one.
+    private static AthenaJsonFieldAttribute? JsonField(AthenaColumn column, string name)
+        => column.Property.GetCustomAttributes(typeof(AthenaJsonFieldAttribute), inherit: true)
+            .Cast<AthenaJsonFieldAttribute>()
+            .FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
 
     // contains(map_keys(map), key), or any_match(map_entries(map), x -> x[1] = key AND x[2] = value)
     private string VisitMapOperation(string expression, Type valueType, IFilterOperationInfo operation, int depth, Budget budget)

@@ -83,6 +83,10 @@ public class Query
 
     [UseFiltering]
     [UseSorting]
+    public IExecutable<Envelope> GetEnvelopes(IResolverContext context) => context.AthenaQuery<Envelope>("memory.default.envelopes");
+
+    [UseFiltering]
+    [UseSorting]
     public IExecutable<Account> GetAccounts(IResolverContext context)
         => context.AthenaQuery<Account>("memory.default.accounts");
 
@@ -452,6 +456,19 @@ public class Account
     public List<AthenaDecimal>? History { get; set; }
 
     public AthenaDecimal? Units { get; set; }
+}
+
+public class Envelope
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaJsonField("userId", "$.user.id")]
+    [AthenaJsonField("amount", "$.total", Type = typeof(long))]
+    [AthenaJsonField("ratio", "$.stats.ratio", Type = typeof(double))]
+    [AthenaJsonField("paid", "$.paid", Type = typeof(bool))]
+    [AthenaJsonField("firstTag", "$.tags[0]")]
+    [AthenaJsonField("quoted", "$[\"odd key\"]")]
+    public string? Payload { get; set; }
 }
 
 public class Gadget

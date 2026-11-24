@@ -23,7 +23,7 @@ public static class AthenaRequestExecutorBuilderExtensions
     public static IRequestExecutorBuilder AddAthenaFiltering(
         this IRequestExecutorBuilder builder,
         Action<IFilterConventionDescriptor>? configure = null)
-        => builder.AddAthenaTypes().TryAddTypeInterceptor<AthenaNullSafeOperations>().AddFiltering(convention =>
+        => builder.AddAthenaTypes().TryAddTypeInterceptor<AthenaNullSafeOperations>().TryAddTypeInterceptor<AthenaJsonFields>().AddFiltering(convention =>
         {
             convention.AddDefaults();
 

@@ -95,6 +95,7 @@ var sources = AthenaSqlSources.Read(query.Print());
 - [SEC-01](SEC-01-sql-injection-protection.md) — Захист від ін'єкцій і ANTLR-guard
 - [SRC-07](SRC-07-computed-and-pseudo-columns.md) — Обчислювані колонки і псевдоколонки
 - [SEC-10](SEC-10-column-masking.md) — Маскування колонок
+- [FLT-05](FLT-05-json-field-filters.md) — Фільтри за JSON у рядковій колонці
 
 ---
 
