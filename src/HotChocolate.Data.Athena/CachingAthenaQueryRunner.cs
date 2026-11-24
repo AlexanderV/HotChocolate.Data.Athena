@@ -9,7 +9,7 @@ namespace HotChocolate.Data.Athena;
 /// the one used longest ago is evicted first, an expired one is removed.
 /// </summary>
 public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<AthenaOptions> options, TimeProvider? time = null)
-    : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IAthenaHistoryRunner
+    : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IAthenaHistoryRunner, IAthenaPartitionRunner
 {
     // Expired results are looked for at most this often: every call would walk the whole cache.
     private static readonly TimeSpan s_sweepInterval = TimeSpan.FromSeconds(1);
@@ -146,6 +146,11 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
 
     public Task<AthenaRuntimeStatistics> GetRuntimeStatisticsAsync(string queryExecutionId, string? principal, CancellationToken cancellationToken = default)
         => History.GetRuntimeStatisticsAsync(queryExecutionId, principal, cancellationToken);
+
+    public Task<AthenaPartitionTable> GetPartitionTableAsync(AthenaTable table, string? principal, CancellationToken cancellationToken = default)
+        => (inner as IAthenaPartitionRunner
+            ?? throw new NotSupportedException($"{inner.GetType().Name} cannot read tables: it does not implement {nameof(IAthenaPartitionRunner)}."))
+            .GetPartitionTableAsync(table, principal, cancellationToken);
 
     private IAthenaHistoryRunner History
         => inner as IAthenaHistoryRunner

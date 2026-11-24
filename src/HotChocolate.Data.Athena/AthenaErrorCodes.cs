@@ -18,6 +18,7 @@ public static class AthenaErrorCodes
     public const string NullValue = "ATHENA_NULL_VALUE";
     public const string OffsetTooLarge = "ATHENA_OFFSET_TOO_LARGE";
     public const string PartitionFilterRequired = "ATHENA_PARTITION_FILTER_REQUIRED";
+    public const string PartitionsUnsupported = "ATHENA_PARTITIONS_UNSUPPORTED";
     public const string QueryCancelled = "ATHENA_QUERY_CANCELLED";
     public const string QueryFailed = "ATHENA_QUERY_FAILED";
     public const string QueryLimitExceeded = "ATHENA_QUERY_LIMIT_EXCEEDED";

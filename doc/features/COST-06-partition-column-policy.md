@@ -84,6 +84,7 @@ public class AccessLog { … }
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 - [API-20](API-20-settings-layers.md) — Шари серверних налаштувань
 - [API-07](API-07-table-check-at-startup.md) — Звірка сутностей із таблицями під час старту
+- [COST-12](COST-12-partition-metadata.md) — Метадані партицій як дані
 
 ---
 

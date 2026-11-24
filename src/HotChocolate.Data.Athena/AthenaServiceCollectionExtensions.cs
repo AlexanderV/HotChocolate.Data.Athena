@@ -51,6 +51,7 @@ public static class AthenaServiceCollectionExtensions
         services.TryAddScoped<AthenaRequestScope>();
         services.TryAddScoped<IAthenaJobs, AthenaJobs>();
         services.TryAddScoped<IAthenaHistory, AthenaHistory>();
+        services.TryAddScoped<IAthenaPartitions, AthenaPartitions>();
         services.TryAddScoped<IAthenaQueryFactory, AthenaQueryFactory>();
 
         return services;
