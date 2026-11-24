@@ -53,6 +53,7 @@ SELECT "id" FROM "zoo_db"."analytics_logs" WHERE "age" > 3 AND ("species" = 'lio
 - [BUG-01](BUG-01-null-in-lists.md) — `null` у списках `in` / `nin`
 - [FLT-02](FLT-02-array-and-nested-filters.md) — Фільтри за масивами і вкладеними структурами
 - [FLT-03](FLT-03-string-operators.md) — Розширені оператори рядків
+- [FLT-08](FLT-08-relative-time-bounds.md) — Відносні межі часу
 
 ---
 

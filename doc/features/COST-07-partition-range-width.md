@@ -62,6 +62,7 @@ builder.Services.AddAthenaGateway(o => o.RequireBoundedPartitionRanges = true);
 - [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
 - [COST-06](COST-06-partition-column-policy.md) — Політика партицій на колонку
 - [API-20](API-20-settings-layers.md) — Шари серверних налаштувань
+- [FLT-08](FLT-08-relative-time-bounds.md) — Відносні межі часу
 
 ---
 

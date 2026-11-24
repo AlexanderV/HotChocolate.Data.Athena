@@ -58,6 +58,7 @@ public sealed class TrinoFixture : IAsyncLifetime
         await CreateVisitsAsync();
         await CreateGadgetsAsync();
         await CreateEnvelopesAsync();
+        await CreateMomentsAsync();
         await CreateAccountsAsync();
         await CreateLakeAsync();
 
@@ -195,6 +196,23 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('a-1', DECIMAL '123456789012345678901234567890123456.78', ARRAY[DECIMAL '123456789012345678901234567890123456.78', DECIMAL '0.50'], DECIMAL '12345678901234567890123456789012345678'),
             ('a-2', DECIMAL '-0.05', ARRAY[], DECIMAL '7'),
             ('a-3', NULL, NULL, NULL)
+            """);
+    }
+
+    // FLT-08: rows placed relative to the moment the table is made.
+    private async Task CreateMomentsAsync()
+    {
+        await Runner.ExecuteAsync(
+            "CREATE TABLE memory.default.moments (id varchar, day date, seen timestamp(3) with time zone, created timestamp(3), days array(date))");
+
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.moments VALUES
+            ('r-1', current_date - INTERVAL '1' DAY, current_timestamp - INTERVAL '1' HOUR, localtimestamp - INTERVAL '1' HOUR, ARRAY[current_date - INTERVAL '1' DAY]),
+            ('r-2', current_date - INTERVAL '10' DAY, current_timestamp - INTERVAL '3' DAY, localtimestamp - INTERVAL '3' DAY, ARRAY[current_date - INTERVAL '10' DAY]),
+            ('r-3', current_date + INTERVAL '2' DAY, current_timestamp + INTERVAL '2' HOUR, localtimestamp + INTERVAL '2' HOUR, ARRAY[current_date + INTERVAL '2' DAY]),
+            ('r-4', current_date + INTERVAL '20' DAY, current_timestamp + INTERVAL '20' DAY, localtimestamp + INTERVAL '20' DAY, ARRAY[current_date + INTERVAL '20' DAY]),
+            ('r-5', NULL, NULL, NULL, NULL)
             """);
     }
 

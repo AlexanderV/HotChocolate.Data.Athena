@@ -83,6 +83,10 @@ public class Query
 
     [UseFiltering]
     [UseSorting]
+    public IExecutable<Moment> GetMoments(IResolverContext context) => context.AthenaQuery<Moment>("memory.default.moments");
+
+    [UseFiltering]
+    [UseSorting]
     public IExecutable<Envelope> GetEnvelopes(IResolverContext context) => context.AthenaQuery<Envelope>("memory.default.envelopes");
 
     [UseFiltering]
@@ -456,6 +460,19 @@ public class Account
     public List<AthenaDecimal>? History { get; set; }
 
     public AthenaDecimal? Units { get; set; }
+}
+
+public class Moment
+{
+    public string Id { get; set; } = string.Empty;
+
+    public DateOnly? Day { get; set; }
+
+    public DateTimeOffset? Seen { get; set; }
+
+    public DateTime? Created { get; set; }
+
+    public List<DateOnly>? Days { get; set; }
 }
 
 public class Envelope

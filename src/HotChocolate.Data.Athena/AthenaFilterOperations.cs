@@ -42,4 +42,10 @@ public static class AthenaFilterOperations
 
     /// <summary><c>contains(map_keys(column), key)</c>: a <c>map</c> column has the key.</summary>
     public const int HasKey = 1010;
+
+    /// <summary>A date or time within a span before now: <c>col &gt;= now - span AND col &lt;= now</c>.</summary>
+    public const int InLast = 1011;
+
+    /// <summary>A date or time within a span after now: <c>col &gt;= now AND col &lt;= now + span</c>.</summary>
+    public const int InNext = 1012;
 }

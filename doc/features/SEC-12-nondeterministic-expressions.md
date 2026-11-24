@@ -54,6 +54,7 @@ builder.Services.AddAthenaGateway(o =>
 - [SRC-07](SRC-07-computed-and-pseudo-columns.md) — Обчислювані колонки
 - [SEC-11](SEC-11-sql-source-check.md) — Перевірка джерел у згенерованому SQL: той самий розбір інструкції
 - [GQL-25](GQL-25-request-directive.md) — `@athena(maxAge: 0)`: клієнт просить свіжі дані для всієї операції
+- [FLT-08](FLT-08-relative-time-bounds.md) — Відносні межі часу
 
 ---
 

@@ -176,6 +176,18 @@ public class PrestoFilterVisitor
 
                 budget.Add(operation);
 
+                if (operation.Field.Id is AthenaFilterOperations.InLast or AthenaFilterOperations.InNext)
+                {
+                    if (column.Encoding is not null)
+                    {
+                        throw new GraphQLException(
+                            $"`{operation.Field.Name}` does not work on `{field.Field.Name}`: the partition stores it in another form.");
+                    }
+
+                    predicates.Add(RelativeRange(expression, column.Property.PropertyType, operation, prefix is null && !column.IsMasked ? restricted : null, column.Name));
+                    continue;
+                }
+
                 var adapted = Adapt(operation, column.Property.PropertyType);
 
                 // A date that the partition stores in another form is compared in that form: only then
@@ -222,6 +234,66 @@ public class PrestoFilterVisitor
         }
 
         return predicates;
+    }
+
+    // The range up to now, or from now, that the engine computes. The span is made of numbers only.
+    private static string RelativeRange(string expression, Type type, IFilterOperationInfo operation, Restrictions? restricted, string? column)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+
+        var span = (operation.Value as IFilterValue)?.Value as AthenaRelativeTimeSpan
+            ?? throw new GraphQLException($"The operator `{operation.Field.Name}` does not accept null.");
+
+        var now = type == typeof(DateOnly) ? "current_date" : type == typeof(DateTime) ? "localtimestamp" : "current_timestamp";
+        var parts = span.Parts(timeOfDay: type != typeof(DateOnly)).ToArray();
+
+        if (parts.Length == 0)
+        {
+            throw new GraphQLException($"The span of `{operation.Field.Name}` needs at least one part above zero.");
+        }
+
+        var last = operation.Field.Id == AthenaFilterOperations.InLast;
+        var shifted = $"{now} {(last ? "-" : "+")} {string.Join($" {(last ? "-" : "+")} ", parts.Select(p => $"INTERVAL '{p.Count}' {p.Unit}"))}";
+
+        // For the check of the partition: the width of the range, measured now.
+        if (restricted is not null && column is not null)
+        {
+            restricted.Columns.Add(column);
+
+            var moment = DateTime.UtcNow;
+            var edge = Shift(moment, parts, last ? -1 : 1);
+            var (from, to) = last ? (edge, moment) : (moment, edge);
+
+            restricted.AddBound(column, Convert(from, type), lower: true);
+            restricted.AddBound(column, Convert(to, type), lower: false);
+        }
+
+        return last
+            ? $"({expression} >= {shifted} AND {expression} <= {now})"
+            : $"({expression} >= {now} AND {expression} <= {shifted})";
+
+        static object Convert(DateTime value, Type type)
+            => type == typeof(DateOnly) ? DateOnly.FromDateTime(value)
+                : type == typeof(DateTimeOffset) ? new DateTimeOffset(value, TimeSpan.Zero)
+                : value;
+
+        static DateTime Shift(DateTime value, (string Unit, int Count)[] parts, int sign)
+        {
+            foreach (var (unit, count) in parts)
+            {
+                value = unit switch
+                {
+                    "YEAR" => value.AddYears(sign * count),
+                    "MONTH" => value.AddMonths(sign * count),
+                    "DAY" => value.AddDays(sign * count),
+                    "HOUR" => value.AddHours(sign * count),
+                    "MINUTE" => value.AddMinutes(sign * count),
+                    _ => value.AddSeconds(sign * count)
+                };
+            }
+
+            return value;
+        }
     }
 
     // The declaration of the field of the filter that stands for a path inside of the column, if it is one.
@@ -293,7 +365,10 @@ public class PrestoFilterVisitor
                 .Select(o =>
                 {
                     budget.Add(o);
-                    return Translate(Operand(argument, o, fixedLength), Adapt(o, elementType), budget);
+
+                    return o.Field.Id is AthenaFilterOperations.InLast or AthenaFilterOperations.InNext
+                        ? RelativeRange(argument, elementType, o, null, null)
+                        : Translate(Operand(argument, o, fixedLength), Adapt(o, elementType), budget);
                 })
                 .ToList()
             : VisitObject(element, AthenaEntityMap.For(elementType), null, budget, argument, depth + 1);
@@ -419,6 +494,10 @@ public class PrestoFilterVisitor
 
             ValueCounts[column] = ValueCounts.TryGetValue(column, out var existing) ? Math.Min(existing, count) : count;
         }
+
+        // A bound that is known by itself, not through a condition.
+        public void AddBound(string column, object value, bool lower)
+            => Bounds[column] = (Bounds.GetValueOrDefault(column) ?? new AthenaRangeBounds(null, null)).Narrow(value, lower);
 
         // Several conditions on one column narrow each other: the tightest bound stays.
         public void AddBound(string column, IFilterOperationInfo operation)
