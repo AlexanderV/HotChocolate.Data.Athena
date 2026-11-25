@@ -241,7 +241,7 @@ internal interface IAthenaRelationResolver
     ValueTask<object?> ResolveAsync(IResolverContext context);
 }
 
-internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver where TChild : class, new()
+internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver where TChild : class
 {
     private readonly AthenaRelationAttribute _relation;
     private readonly PropertyInfo[] _parentKeys;

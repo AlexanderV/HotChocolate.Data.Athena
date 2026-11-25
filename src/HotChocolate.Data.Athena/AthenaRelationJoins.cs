@@ -163,7 +163,7 @@ internal static class AthenaRelationJoins
         AthenaEntityMap parentMap,
         AthenaColumnGuard parentGuard,
         int number)
-        where TChild : class, new()
+        where TChild : class
     {
         var childMap = AthenaEntityMap.For<TChild>();
         var guard = AthenaResolverContextExtensions.CreateGuard(context, typeof(TChild));

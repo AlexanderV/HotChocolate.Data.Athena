@@ -251,6 +251,22 @@ public class Query
     public IExecutable<Shape> GetShapes(IResolverContext context)
         => context.AthenaQuery<Shape>("memory.default.shapes");
 
+    // TYPE-08: records without a constructor that has no parameters.
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<TokenRecord> GetTokenRecords(IResolverContext context)
+        => context.AthenaQuery<TokenRecord>("memory.default.tokens");
+
+    // TYPE-08
+    [UsePaging]
+    [UseSorting]
+    public Task<Connection<TokenRecord>> GetTokenRecordPages(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<TokenRecord>("memory.default.tokens").ToConnectionAsync(context, t => t.Id, ct);
+
+    // TYPE-08
+    public IExecutable<TokenRecordStats> GetTokenRecordStats(IResolverContext context)
+        => context.AthenaAggregate<TokenRecord, TokenRecordStats>("memory.default.tokens", g => g.Count(s => s.Count));
+
     // TYPE-07
     [UseFiltering]
     [UseSorting]
@@ -894,6 +910,12 @@ public class Origin
 
     public string? City { get; set; }
 }
+
+// TYPE-08
+public record TokenRecord(string Id, [property: AthenaColumn(Uuid = true)] Guid? Uid, Guid? Text);
+
+// TYPE-08
+public record TokenRecordStats(long Count);
 
 // TYPE-07
 public class Stamp

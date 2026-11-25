@@ -49,7 +49,7 @@ internal sealed class AthenaRelationFilters(
     }
 
     private string BuildFor<TChild>(AthenaRelationFilterRequest request)
-        where TChild : class, new()
+        where TChild : class
     {
         var relation = request.Relation;
 

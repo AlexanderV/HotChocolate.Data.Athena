@@ -12,7 +12,7 @@ namespace HotChocolate.Data.Athena;
 /// An aggregation that is shaped by the arguments and the selection set of a
 /// <see cref="UseAthenaAggregationAttribute{T}"/> field.
 /// </summary>
-public sealed class AthenaAggregationQuery<T> where T : class, new()
+public sealed class AthenaAggregationQuery<T> where T : class
 {
     private readonly Func<AthenaQueryDefinition, AthenaPrestoExecutable<AthenaAggregateRow>> _createExecutable;
     private readonly AthenaQueryDefinition _query;

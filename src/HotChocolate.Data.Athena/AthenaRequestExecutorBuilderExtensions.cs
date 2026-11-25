@@ -181,7 +181,7 @@ public static class AthenaRequestExecutorBuilderExtensions
         string name,
         AthenaTable? table = null,
         Action<AthenaEntityOptions>? configure = null)
-        where T : class, new()
+        where T : class
     {
         ArgumentNullException.ThrowIfNull(builder);
 

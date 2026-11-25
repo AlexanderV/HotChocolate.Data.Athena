@@ -15,7 +15,7 @@ namespace HotChocolate.Data.Athena;
 /// The resolver returns <c>context.AthenaAggregation&lt;T&gt;(table).ExecuteAsync()</c>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Property)]
-public sealed class UseAthenaAggregationAttribute<T> : ObjectFieldDescriptorAttribute where T : class, new()
+public sealed class UseAthenaAggregationAttribute<T> : ObjectFieldDescriptorAttribute where T : class
 {
     private readonly AthenaAggregationSettings _settings = new();
 
@@ -134,7 +134,7 @@ public static class AthenaAggregationFieldExtensions
     public static IObjectFieldDescriptor UseAthenaAggregation<T>(
         this IObjectFieldDescriptor descriptor,
         Action<AthenaAggregationSettings>? configure = null)
-        where T : class, new()
+        where T : class
     {
         ArgumentNullException.ThrowIfNull(descriptor);
 
@@ -152,7 +152,7 @@ internal static class AthenaAggregationField
         IObjectFieldDescriptor descriptor,
         IDescriptorContext context,
         AthenaAggregationSettings settings)
-        where T : class, new()
+        where T : class
     {
         AthenaAggregationModel model;
 

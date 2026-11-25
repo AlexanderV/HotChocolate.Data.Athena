@@ -81,6 +81,7 @@ LIMIT 100
 - [SRC-13](SRC-13-sort-by-related-column.md) — Сортування батьківських рядків за колонкою пов'язаної таблиці
 - [SRC-14](SRC-14-expression-arguments.md) — Обчислювані колонки з аргументами поля
 - [TYPE-03](TYPE-03-row-subfield-projection.md) — Проєкція підполів `row` у з'єднанні
+- [TYPE-08](TYPE-08-records-and-constructors.md) — Пов'язана сутність може бути record
 
 ---
 

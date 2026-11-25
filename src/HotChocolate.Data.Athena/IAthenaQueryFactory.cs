@@ -14,7 +14,7 @@ public interface IAthenaQueryFactory
     /// <see cref="IAthenaColumnAuthorizer"/> lets the current user read. The properties of the other columns
     /// keep their default values; <c>.Include(...)</c> reads one of them for the server itself.
     /// </summary>
-    AthenaPrestoExecutable<T> Query<T>(AthenaTable table) where T : class, new();
+    AthenaPrestoExecutable<T> Query<T>(AthenaTable table) where T : class;
 
     /// <summary>
     /// Creates a query over <paramref name="sql"/>, a <c>SELECT</c> that the server wrote (SRC-11): its columns are the
@@ -23,7 +23,7 @@ public interface IAthenaQueryFactory
     /// </summary>
     /// <exception cref="GraphQLException">The text is not a single query.</exception>
     /// <exception cref="ArgumentException">The places and the values do not match.</exception>
-    AthenaPrestoExecutable<T> Sql<T>(string sql, params object?[] parameters) where T : class, new();
+    AthenaPrestoExecutable<T> Sql<T>(string sql, params object?[] parameters) where T : class;
 }
 
 internal sealed class AthenaQueryFactory(
@@ -35,17 +35,17 @@ internal sealed class AthenaQueryFactory(
     IAthenaColumnAuthorizer? authorizer = null,
     IEnumerable<IAthenaColumnMasker>? maskers = null) : IAthenaQueryFactory
 {
-    public AthenaPrestoExecutable<T> Query<T>(AthenaTable table) where T : class, new()
+    public AthenaPrestoExecutable<T> Query<T>(AthenaTable table) where T : class
         => Create<T>(AthenaQueryDefinition.Create(table, AthenaEntityMap.For<T>()), table.ToSql());
 
-    public AthenaPrestoExecutable<T> Sql<T>(string sql, params object?[] parameters) where T : class, new()
+    public AthenaPrestoExecutable<T> Sql<T>(string sql, params object?[] parameters) where T : class
     {
         var seed = AthenaSqlSource.Seed(sql, parameters, AthenaEntityMap.For<T>());
 
         return Create<T>(seed, seed.RelatedTables.FirstOrDefault() ?? seed.Table);
     }
 
-    private AthenaPrestoExecutable<T> Create<T>(AthenaQueryDefinition seed, string table) where T : class, new()
+    private AthenaPrestoExecutable<T> Create<T>(AthenaQueryDefinition seed, string table) where T : class
     {
         var map = AthenaEntityMap.For<T>();
         var guard = new AthenaColumnGuard(authorizer, typeof(T), maskers);

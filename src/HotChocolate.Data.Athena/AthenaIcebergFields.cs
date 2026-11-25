@@ -41,7 +41,7 @@ internal static class AthenaIcebergFields
     }
 
     private static void Add<TMeta>(IObjectTypeDescriptor descriptor, AthenaEntityRegistration registration, AthenaIcebergMetadata kind, string suffix)
-        where TMeta : class, new()
+        where TMeta : class
     {
         var table = registration.Table.Metadata(suffix);
 

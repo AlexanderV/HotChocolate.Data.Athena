@@ -19,9 +19,12 @@ public sealed class AthenaEntityMap
     {
         var nullability = new NullabilityInfoContext();
 
+        // A property that only a constructor sets is a column too (TYPE-08).
+        var constructed = AthenaEntityFactory.BoundProperties(type);
+
         var columns = type
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(p => p.CanWrite
+            .Where(p => (p.CanWrite || constructed.Contains(p.Name))
                 && p.GetIndexParameters().Length == 0
                 && !p.IsDefined(typeof(AthenaIgnoreAttribute))
                 && !p.IsDefined(typeof(AthenaRelationAttribute)))

@@ -16,7 +16,7 @@ namespace HotChocolate.Data.Athena;
 /// A deferred Athena query. The SQL is generated, validated with the Presto grammar
 /// and sent to Athena when the execution engine asks for the result.
 /// </summary>
-public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, new()
+public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
 {
     private readonly IAthenaQueryRunner _runner;
     private readonly AthenaOptions _options;

@@ -58,6 +58,7 @@ SELECT "id", CAST(IF("price" IS NULL, NULL, map_from_entries(ARRAY[ROW('currency
 - [BUG-20](BUG-20-nested-dates-times-binaries.md) — Вкладені дати, час і двійкові значення
 - [GQL-07](GQL-07-query-options-as-arguments.md) — Вікно масиву й інші аргументи поля
 - [SRC-09](SRC-09-join-for-to-one-relations.md) — З'єднання зв'язків «до одного»
+- [TYPE-08](TYPE-08-records-and-constructors.md) — Records у полях `row`: `required` не заважає часткового читання
 
 ---
 

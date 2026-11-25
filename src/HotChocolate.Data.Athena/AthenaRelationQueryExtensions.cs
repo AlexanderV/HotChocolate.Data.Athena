@@ -33,8 +33,8 @@ public static class AthenaRelationQueryExtensions
         Expression<Func<TParent, IEnumerable<TChild>?>> relation,
         Expression<Func<TChild, bool>>? condition = null,
         AthenaRelationMatch match = AthenaRelationMatch.Some)
-        where TParent : class, new()
-        where TChild : class, new()
+        where TParent : class
+        where TChild : class
         => Apply(query, context, relation, condition, match, mustBeMany: true);
 
     /// <summary>
@@ -47,8 +47,8 @@ public static class AthenaRelationQueryExtensions
         IResolverContext context,
         Expression<Func<TParent, TChild?>> relation,
         Expression<Func<TChild, bool>>? condition = null)
-        where TParent : class, new()
-        where TChild : class, new()
+        where TParent : class
+        where TChild : class
         => Apply(query, context, relation, condition, AthenaRelationMatch.Some, mustBeMany: false);
 
     private static AthenaPrestoExecutable<TParent> Apply<TParent, TChild>(
@@ -58,8 +58,8 @@ public static class AthenaRelationQueryExtensions
         Expression<Func<TChild, bool>>? condition,
         AthenaRelationMatch match,
         bool mustBeMany)
-        where TParent : class, new()
-        where TChild : class, new()
+        where TParent : class
+        where TChild : class
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(context);

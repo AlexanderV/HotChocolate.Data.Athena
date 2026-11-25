@@ -71,6 +71,9 @@ public static class AthenaRowMapper
                 }
 
                 property.Name = column.Name;
+
+                // A field the query did not ask for is not in the value (TYPE-03): it keeps what the type gives it.
+                property.IsRequired = false;
             }
             else if (member is not null
                 && (member.IsDefined(typeof(AthenaIgnoreAttribute), false) || member.IsDefined(typeof(AthenaRelationAttribute), false)))
@@ -96,7 +99,7 @@ public static class AthenaRowMapper
     /// Creates an entity per row. <paramref name="options"/> say what happens to <c>NULL</c> in a property
     /// that does not accept it and to values that cannot be converted.
     /// </summary>
-    public static List<T> Map<T>(AthenaResultSet resultSet, AthenaOptions? options = null) where T : class, new()
+    public static List<T> Map<T>(AthenaResultSet resultSet, AthenaOptions? options = null) where T : class
         => Map<T>(resultSet, options, []);
 
     /// <summary>
@@ -105,10 +108,12 @@ public static class AthenaRowMapper
     /// does not read them again.
     /// </summary>
     internal static List<T> Map<T>(AthenaResultSet resultSet, AthenaOptions? options, IReadOnlyList<Sql.AthenaJoin> joins)
-        where T : class, new()
+        where T : class
     {
         var map = AthenaEntityMap.For<T>();
+        var factory = AthenaEntityFactory.For(typeof(T));
         var columns = resultSet.Columns.Select(map.FindByColumn).ToArray();
+        var slots = columns.Select(c => c is null ? -1 : factory.SlotOf(c)).ToArray();
         var list = new List<T>(resultSet.Rows.Count);
         var cells = new Cells(
             resultSet.ColumnInfo,
@@ -141,17 +146,28 @@ public static class AthenaRowMapper
             }
         }
 
+        // How each related entity is made, and which parameter of its constructor takes a cell of the result.
+        var childFactories = joins.Select(join => AthenaEntityFactory.For(join.ChildType)).ToArray();
+        var childSlots = new int[columns.Length];
+
+        for (var i = 0; i < columns.Length; i++)
+        {
+            childSlots[i] = joinColumns[i] is { } joined ? childFactories[joined.Join].SlotOf(joined.Column) : -1;
+        }
+
         foreach (var row in resultSet.Rows)
         {
-            var item = new T();
+            var target = new Target(factory);
 
             for (var i = 0; i < row.Count && i < columns.Length; i++)
             {
                 if (joinColumns[i] is null && columns[i] is { } column)
                 {
-                    SetCell(item, column, row[i], i, list.Count + 1, cells);
+                    target.Set(column.Property, slots[i], ReadCell(column, row[i], i, list.Count + 1, cells));
                 }
             }
+
+            var item = (T)target.Instance;
 
             for (var j = 0; j < joins.Count; j++)
             {
@@ -160,17 +176,17 @@ public static class AthenaRowMapper
                 // The row of the related table is not there when its key is not.
                 if (keys[j] >= 0 && keys[j] < row.Count && row[keys[j]] is not null)
                 {
-                    var child = Activator.CreateInstance(join.ChildType)!;
+                    var child = new Target(childFactories[j]);
 
                     for (var i = 0; i < row.Count && i < columns.Length; i++)
                     {
                         if (joinColumns[i] is { } joined && joined.Join == j)
                         {
-                            SetCell(child, joined.Column, row[i], i, list.Count + 1, cells);
+                            child.Set(joined.Column.Property, childSlots[i], ReadCell(joined.Column, row[i], i, list.Count + 1, cells));
                         }
                     }
 
-                    join.Property.SetValue(item, child);
+                    join.Property.SetValue(item, child.Instance);
                 }
 
                 AthenaJoinedRelations.Mark(item, join.Property);
@@ -180,6 +196,55 @@ public static class AthenaRowMapper
         }
 
         return list;
+    }
+
+    // An entity that is made while its row is read: by a constructor without parameters, and then each property is set, or by a
+    // constructor whose parameters the cells fill (TYPE-08), and what it does not ask for is set once the entity is there.
+    private sealed class Target(AthenaEntityFactory factory)
+    {
+        private readonly object?[]? _arguments = factory.HasParameters ? factory.NewArguments() : null;
+        private object? _instance = factory.HasParameters ? null : factory.CreateEmpty();
+        private List<(System.Reflection.PropertyInfo Property, object Value)>? _late;
+
+        public object Instance
+        {
+            get
+            {
+                if (_instance is null)
+                {
+                    _instance = factory.Create(_arguments!);
+
+                    foreach (var (property, value) in _late ?? [])
+                    {
+                        property.SetValue(_instance, value);
+                    }
+                }
+
+                return _instance;
+            }
+        }
+
+        public void Set(System.Reflection.PropertyInfo property, int slot, object? value)
+        {
+            // A NULL leaves what the entity has: the default of the type, or what its constructor gave.
+            if (value is null)
+            {
+                return;
+            }
+
+            if (_instance is not null)
+            {
+                property.SetValue(_instance, value);
+            }
+            else if (slot >= 0)
+            {
+                _arguments![slot] = value;
+            }
+            else
+            {
+                (_late ??= []).Add((property, value));
+            }
+        }
     }
 
     private static int IndexOf(IReadOnlyList<string> names, string name)
@@ -203,7 +268,8 @@ public static class AthenaRowMapper
         AthenaNonFiniteHandling NonFiniteHandling,
         bool LocalTimestamps = false);
 
-    private static void SetCell(object target, AthenaColumn column, string? raw, int index, int row, Cells cells)
+    // The value of a cell, or null where the entity keeps what it has.
+    private static object? ReadCell(AthenaColumn column, string? raw, int index, int row, Cells cells)
     {
         object? value = null;
 
@@ -241,11 +307,7 @@ public static class AthenaRowMapper
             }
         }
 
-        if (value is not null)
-        {
-            column.Property.SetValue(target, value);
-        }
-        else if (!column.IsNullable)
+        if (value is null && !column.IsNullable)
         {
             if ((column.NullHandling ?? cells.NullHandling) == AthenaNullHandling.Error)
             {
@@ -255,6 +317,8 @@ public static class AthenaRowMapper
             // The property keeps the value it got in the constructor.
             AthenaDiagnostics.ValuesReplaced.Add(1);
         }
+
+        return value;
     }
 
     /// <summary>

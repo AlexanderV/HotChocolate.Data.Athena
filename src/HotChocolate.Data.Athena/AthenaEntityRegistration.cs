@@ -219,7 +219,7 @@ internal sealed record AthenaEntityRegistration(
 internal static class AthenaEntityFieldBuilder
 {
     public static void Configure<T>(IObjectTypeDescriptor descriptor, AthenaEntityRegistration registration)
-        where T : class, new()
+        where T : class
     {
         var options = registration.Options;
         var table = registration.Table;
@@ -301,7 +301,7 @@ internal static class AthenaEntityFieldBuilder
     }
 
     private static void ConfigureByKey<T>(IObjectTypeDescriptor descriptor, AthenaEntityRegistration registration)
-        where T : class, new()
+        where T : class
     {
         var key = AthenaEntityMap.For<T>().Key!;
         var argument = char.ToLowerInvariant(key.Property.Name[0]) + key.Property.Name[1..];

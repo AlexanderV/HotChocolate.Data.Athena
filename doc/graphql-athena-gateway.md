@@ -226,7 +226,7 @@ using Amazon.Athena;
 using Amazon.Athena.Model;
 using HotChocolate.Data.Filters;
 
-public class AthenaPrestoExecutable<T> : IExecutable<T> where T : class, new()
+public class AthenaPrestoExecutable<T> : IExecutable<T> where T : class
 {
     private readonly IAmazonAthena _athenaClient;
     private readonly IResolverContext _graphQlContext;

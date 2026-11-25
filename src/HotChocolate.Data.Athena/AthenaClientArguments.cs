@@ -12,7 +12,7 @@ namespace HotChocolate.Data.Athena;
 internal static class AthenaClientArguments
 {
     public static AthenaPrestoExecutable<T> Apply<T>(IResolverContext context, AthenaPrestoExecutable<T> query)
-        where T : class, new()
+        where T : class
     {
         var policy = query.Options.Arguments;
         policy.Validate();

@@ -25,7 +25,7 @@ public static class AthenaResolverContextExtensions
     /// when a part of the name contains a dot.
     /// </param>
     public static AthenaPrestoExecutable<T> AthenaQuery<T>(this IResolverContext context, AthenaTable table)
-        where T : class, new()
+        where T : class
     {
         try
         {
@@ -53,7 +53,7 @@ public static class AthenaResolverContextExtensions
     /// <exception cref="GraphQLException">The text is not a single query.</exception>
     /// <exception cref="ArgumentException">The places and the values do not match.</exception>
     public static AthenaPrestoExecutable<T> AthenaSql<T>(this IResolverContext context, string sql, params object?[] parameters)
-        where T : class, new()
+        where T : class
     {
         var seed = AthenaSqlSource.Seed(sql, parameters, AthenaEntityMap.For<T>());
 
@@ -69,7 +69,7 @@ public static class AthenaResolverContextExtensions
     }
 
     private static AthenaPrestoExecutable<T> CreateQuery<T>(IResolverContext context, Func<AthenaEntityMap, AthenaQueryDefinition> seed)
-        where T : class, new()
+        where T : class
     {
         var map = AthenaEntityMap.For<T>();
         var guard = CreateGuard(context, typeof(T));
@@ -164,7 +164,7 @@ public static class AthenaResolverContextExtensions
     /// <see cref="UseAthenaAggregationAttribute{T}"/> field describe.
     /// </summary>
     public static AthenaAggregationQuery<T> AthenaAggregation<T>(this IResolverContext context, AthenaTable table)
-        where T : class, new()
+        where T : class
     {
         try
         {
@@ -207,8 +207,8 @@ public static class AthenaResolverContextExtensions
         this IResolverContext context,
         AthenaTable table,
         Action<AthenaAggregateBuilder<TSource, TResult>> configure)
-        where TSource : class, new()
-        where TResult : class, new()
+        where TSource : class
+        where TResult : class
     {
         try
         {
@@ -225,8 +225,8 @@ public static class AthenaResolverContextExtensions
         IResolverContext context,
         AthenaTable table,
         Action<AthenaAggregateBuilder<TSource, TResult>> configure)
-        where TSource : class, new()
-        where TResult : class, new()
+        where TSource : class
+        where TResult : class
     {
         var sourceMap = AthenaEntityMap.For<TSource>();
         var resultMap = AthenaEntityMap.For<TResult>();
@@ -322,7 +322,7 @@ public static class AthenaResolverContextExtensions
         IResolverContext context,
         AthenaQueryDefinition query,
         AthenaOptions options)
-        where T : class, new()
+        where T : class
     {
         // Query fields get a service scope of their own, the statistics belong to the whole request.
         var scope = context.RequestServices.GetService<AthenaRequestScope>();

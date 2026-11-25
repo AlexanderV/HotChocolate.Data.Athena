@@ -356,6 +356,7 @@
 | [TYPE-05](features/TYPE-05-value-converters.md) конвертери значень | значення властивості (момент, `true`, дата) у фільтрі, замість значення колонки | `[AthenaConverter]` на властивості; клас від `AthenaValueConverter<TModel, TStored>` | шаблони, частини дати, агрегати, партиції, ключі зв'язків |
 | [TYPE-06](features/TYPE-06-uuid-literal.md) колонка `uuid` | звичайний GUID у фільтрі | `[AthenaColumn(Uuid = true)]` на властивості `Guid` | партиції, ключі зв'язків, мапи |
 | [TYPE-07](features/TYPE-07-local-date-time.md) місцевий час | значення `LocalDateTime` (без пояса) у фільтрі й у відповіді | `AddAthenaLocalDateTime()` на схемі — для всіх `DateTime` | вибір для одного поля; `inLast` / `inNext` лишаються за UTC |
+| [TYPE-08](features/TYPE-08-records-and-constructors.md) records і конструктори | нічого: тип сутності й так видно в схемі | опис типу; `[AthenaConstructor]` — коли конструкторів із параметрами кілька однакової довжини | структури, `[SetsRequiredMembers]`-конструктор не перевірялися |
 
 ### GraphQL
 
@@ -464,7 +465,7 @@
 | API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16 |
-| Джерела й типи | SRC-20, SRC-21, FLT-12, AGG-18, TYPE-08 – TYPE-18, MIX-05 – MIX-07 |
+| Джерела й типи | SRC-20, SRC-21, FLT-12, AGG-18, TYPE-09 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
