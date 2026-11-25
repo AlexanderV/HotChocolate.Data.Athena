@@ -413,6 +413,13 @@ public sealed class AthenaOptions
     public AthenaNonFiniteHandling NonFiniteNumberHandling { get; set; }
 
     /// <summary>
+    /// A <c>timestamp</c> without a zone is read into a <see cref="DateTime"/> as the wall clock it is, <see cref="DateTimeKind.Unspecified"/>
+    /// (TYPE-07), not as a moment of UTC. Set by <c>AddAthenaLocalDateTime()</c>, which also gives the schema the scalar
+    /// <c>LocalDateTime</c>. A value with a zone (<c>timestamp with time zone</c>) is still turned into UTC.
+    /// </summary>
+    public bool LocalTimestamps { get; set; }
+
+    /// <summary>
     /// Sends the values of a query as execution parameters instead of literals in the SQL text.
     /// </summary>
     public bool UseExecutionParameters { get; set; }

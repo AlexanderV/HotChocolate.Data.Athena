@@ -251,6 +251,12 @@ public class Query
     public IExecutable<Shape> GetShapes(IResolverContext context)
         => context.AthenaQuery<Shape>("memory.default.shapes");
 
+    // TYPE-07
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<Stamp> GetStamps(IResolverContext context)
+        => context.AthenaQuery<Stamp>("memory.default.stamps");
+
     // TYPE-06
     [UseFiltering]
     [UseSorting]
@@ -887,6 +893,19 @@ public class Origin
     public string? Country { get; set; }
 
     public string? City { get; set; }
+}
+
+// TYPE-07
+public class Stamp
+{
+    public string Id { get; set; } = string.Empty;
+
+    // timestamp(3): the wall clock
+    public DateTime At { get; set; }
+
+    // timestamp(3) with time zone
+    [AthenaColumn("at_zone")]
+    public DateTime? AtZone { get; set; }
 }
 
 // TYPE-06

@@ -115,7 +115,7 @@ internal sealed class AthenaRelativeTimeOperations : TypeInterceptor
 
     // The filter types of Hot Chocolate for dates and for instants; their entity type is the filter type itself.
     internal static bool IsTime(FilterInputTypeConfiguration filter)
-        => filter.EntityType?.Name is "LocalDateOperationFilterInputType" or "DateTimeOperationFilterInputType";
+        => filter.EntityType?.Name is "LocalDateOperationFilterInputType" or "DateTimeOperationFilterInputType" or nameof(AthenaLocalDateTimeOperationFilterInputType);
 
     private static void Add(FilterInputTypeConfiguration filter, TypeReference type, int id, string name, string description)
         => filter.Fields.Add(new FilterOperationFieldConfiguration

@@ -23,7 +23,7 @@ Athena повертає всі значення текстом. Бібліоте
 | `decimal` до 38 цифр | `AthenaDecimal` (скаляр `BigDecimal`) |
 | `date` | `DateOnly` |
 | `time` | `TimeOnly` |
-| `timestamp` | `DateTime` (UTC) |
+| `timestamp` | `DateTime` (UTC); з `AddAthenaLocalDateTime()` — настінний годинник, `Unspecified`, скаляр `LocalDateTime` ([TYPE-07](TYPE-07-local-date-time.md)) |
 | `timestamp with time zone` | `DateTimeOffset` або `DateTime` |
 | `varchar` зі значеннями з переліку | `enum` (за іменем або `[EnumMember]`, без урахування регістру) |
 | ціле число зі значеннями з переліку | `enum` з `[AthenaEnum(AthenaEnumStorage.Number)]` |
@@ -64,6 +64,7 @@ public class AnimalLog
 - [API-18](API-18-column-types.md) — Типи колонок результату (тип Athena в повідомленні про помилку)
 - [TYPE-05](TYPE-05-value-converters.md) — Конвертери значень
 - [TYPE-06](TYPE-06-uuid-literal.md) — Колонка `uuid` і літерал `UUID '…'`
+- [TYPE-07](TYPE-07-local-date-time.md) — Місцевий час
 
 ---
 

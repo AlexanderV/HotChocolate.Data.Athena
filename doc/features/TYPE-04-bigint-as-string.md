@@ -58,6 +58,7 @@ SELECT "externalid" FROM "orders" WHERE "externalid" = 9007199254740993 LIMIT 10
 - [BUG-02](BUG-02-large-decimals.md) — Числа `decimal` понад 28 цифр: скаляр `BigDecimal`, теж рядком
 - [FLT-07](FLT-07-null-safe-negation.md) — `neqOrNull` / `ninOrNull`
 - [SRC-06](SRC-06-time-travel-and-sampling.md) — Time travel: `asOfVersion`
+- [TYPE-07](TYPE-07-local-date-time.md) — Місцевий час: скаляр `LocalDateTime` замість `DateTime`
 
 ---
 

@@ -121,6 +121,24 @@ public static class AthenaRequestExecutorBuilderExtensions
         => builder.BindRuntimeType<long, AthenaBigIntType>().TryAddTypeInterceptor<AthenaBigIntFilters>();
 
     /// <summary>
+    /// Writes every <see cref="DateTime"/> of the schema (<c>timestamp</c> of Athena, without a zone) as the scalar <c>LocalDateTime</c>
+    /// (<see cref="AthenaLocalDateTimeType"/>), a date and a time of the wall clock without <c>Z</c>, and reads such a column as
+    /// <see cref="DateTimeKind.Unspecified"/> instead of a moment of UTC (TYPE-07). Fields, arguments and filters change alike.
+    /// </summary>
+    public static IRequestExecutorBuilder AddAthenaLocalDateTime(this IRequestExecutorBuilder builder)
+    {
+        builder.Services.Configure<AthenaOptions>(o => o.LocalTimestamps = true);
+
+        return builder
+            .BindRuntimeType<DateTime, AthenaLocalDateTimeType>()
+            .AddConvention<IFilterConvention>(_ => new FilterConventionExtension(convention =>
+            {
+                convention.BindRuntimeType<DateTime, AthenaLocalDateTimeOperationFilterInputType>();
+                convention.BindRuntimeType<DateTime?, AthenaLocalDateTimeOperationFilterInputType>();
+            }));
+    }
+
+    /// <summary>
     /// Adds the directive <c>query @athena(timeout: 10, maxScannedBytes: 1000000, maxQueries: 3, maxAge: 60)</c>:
     /// the client narrows what the whole operation may do with Athena. The server's limits stay, the smaller
     /// of the two applies. Without this call the directive does not exist.

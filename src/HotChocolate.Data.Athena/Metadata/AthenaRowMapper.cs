@@ -114,7 +114,8 @@ public static class AthenaRowMapper
             resultSet.ColumnInfo,
             options?.NullHandling ?? AthenaNullHandling.Error,
             options?.InvalidValueHandling ?? AthenaInvalidValueHandling.Error,
-            options?.NonFiniteNumberHandling ?? AthenaNonFiniteHandling.Error);
+            options?.NonFiniteNumberHandling ?? AthenaNonFiniteHandling.Error,
+            options?.LocalTimestamps ?? false);
 
         // The columns of a join are in the result under names of their own: they belong to the related entity.
         var joinColumns = new (int Join, AthenaColumn Column)?[columns.Length];
@@ -199,7 +200,8 @@ public static class AthenaRowMapper
         IReadOnlyList<AthenaColumnInfo>? Info,
         AthenaNullHandling NullHandling,
         AthenaInvalidValueHandling InvalidValueHandling,
-        AthenaNonFiniteHandling NonFiniteHandling);
+        AthenaNonFiniteHandling NonFiniteHandling,
+        bool LocalTimestamps = false);
 
     private static void SetCell(object target, AthenaColumn column, string? raw, int index, int row, Cells cells)
     {
@@ -211,7 +213,7 @@ public static class AthenaRowMapper
 
             try
             {
-                value = Convert(rawValue, column, nonFinite);
+                value = Convert(rawValue, column, nonFinite, cells.LocalTimestamps);
             }
             catch (NonFiniteException ex) when (nonFinite == AthenaNonFiniteHandling.Error)
             {
@@ -271,12 +273,14 @@ public static class AthenaRowMapper
         }
     }
 
-    private static object? Convert(string rawValue, AthenaColumn column, AthenaNonFiniteHandling nonFinite)
+    private static object? Convert(string rawValue, AthenaColumn column, AthenaNonFiniteHandling nonFinite, bool localTimestamps = false)
     {
         var stored = column.Kind switch
         {
             AthenaColumnKind.Json => JsonSerializer.Deserialize(rawValue, column.Property.PropertyType, s_jsonOptions[(int)nonFinite]),
             AthenaColumnKind.Binary => ParseBinary(rawValue),
+            // A timestamp without a zone is the wall clock, not a moment of UTC (TYPE-07).
+            _ when localTimestamps && (Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType) == typeof(DateTime) => ParseLocalTimestamp(rawValue),
             _ => ConvertValue(rawValue, column.StoredType)
         };
 
@@ -398,6 +402,15 @@ public static class AthenaRowMapper
 
     // Athena prints space separated hex bytes, to_hex() prints them without spaces.
     private static byte[] ParseBinary(string rawValue) => System.Convert.FromHexString(rawValue.Replace(" ", string.Empty));
+
+    // Without a zone the wall clock is taken as it is; with one, the moment is turned into UTC as it always was.
+    private static DateTime ParseLocalTimestamp(string rawValue)
+    {
+        var parsed = ParseTimestamp(rawValue);
+        var hasZone = rawValue.IndexOf(' ', rawValue.IndexOf(' ') + 1) >= 0;
+
+        return hasZone ? parsed.UtcDateTime : DateTime.SpecifyKind(parsed.DateTime, DateTimeKind.Unspecified);
+    }
 
     // Athena prints "2024-01-15 10:30:00.000" for timestamp; timestamp with time zone has the zone
     // after it: "... UTC", "... +02:00" or "... Europe/Kyiv". Values without a zone are taken as UTC.

@@ -136,6 +136,16 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('k-4', NULL, 'N', NULL)
             """);
 
+        // Timestamps without a zone: the wall clock (TYPE-07).
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.stamps (id varchar, at timestamp(3), at_zone timestamp(3) with time zone)");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.stamps VALUES
+            ('s-1', TIMESTAMP '2024-01-15 10:30:00.123', TIMESTAMP '2024-01-15 10:30:00.123 +02:00'),
+            ('s-2', TIMESTAMP '2024-01-15 23:59:59.000', TIMESTAMP '2024-01-15 23:59:59.000 UTC'),
+            ('s-3', TIMESTAMP '2024-01-16 00:00:00.000', NULL)
+            """);
+
         // A column of the type uuid, and the same guids as text (TYPE-06).
         await Runner.ExecuteAsync("CREATE TABLE memory.default.tokens (id varchar, uid uuid, text varchar)");
         await Runner.ExecuteAsync(

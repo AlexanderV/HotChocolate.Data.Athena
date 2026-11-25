@@ -196,6 +196,7 @@
 | [TYPE-04](TYPE-04-bigint-as-string.md) | `bigint` рядком для клієнтів JavaScript | сервер |
 | [TYPE-05](TYPE-05-value-converters.md) | Конвертери значень: епоха ↔ момент, `'Y'` / `'N'` ↔ `bool`, рядкова дата ↔ `DateOnly` | сервер |
 | [TYPE-06](TYPE-06-uuid-literal.md) | Колонка `uuid` і літерал `UUID '…'` | сервер |
+| [TYPE-07](TYPE-07-local-date-time.md) | Місцевий час: `timestamp` без пояса як настінний годинник, скаляр `LocalDateTime` | сервер |
 
 ### GraphQL
 

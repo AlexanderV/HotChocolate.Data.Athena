@@ -44,13 +44,13 @@ LIMIT 100
 - Якщо властивість `DateTime` стоїть над колонкою `timestamp with time zone`, результат той самий: сесія Athena працює в UTC, і літерал без поясу рушій трактує як UTC.
 - Дробові цифри зберігаються всі — [BUG-18](BUG-18-timestamp-precision.md).
 - Перевірено на Trino 435: фільтр і курсор за колонкою `timestamp(3)` повертають ті самі рядки. Плани обох форм на Trino збігалися й до зміни; на живій Athena план не знімався.
-- Місцевий час без зведення до UTC (`DateTimeKind.Unspecified`, скаляр `LocalDateTime`) — пункт TYPE-07.
+- Місцевий час без зведення до UTC (`DateTimeKind.Unspecified`, скаляр `LocalDateTime`) — [TYPE-07](TYPE-07-local-date-time.md): літерал пишеться так само, без поясу.
 
 ## Пов'язані пункти
 
 - [BUG-18](BUG-18-timestamp-precision.md) — Точність часу в літералах
 - [BUG-19](BUG-19-time-zones.md) — Час із часовим поясом
-- TYPE-07 — відкритий пункт [чекліста](../checklist.md)
+- [TYPE-07](TYPE-07-local-date-time.md) — Місцевий час: `timestamp` без пояса як настінний годинник
 
 ---
 

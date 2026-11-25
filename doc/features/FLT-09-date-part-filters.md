@@ -44,6 +44,7 @@
 - [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
 - [SEC-05](SEC-05-filter-complexity-limits.md) — Обмеження складності фільтра
 - [SEC-11](SEC-11-sql-source-check.md) — Перевірка джерел у згенерованому SQL
+- [TYPE-07](TYPE-07-local-date-time.md) — Частини дати працюють і над місцевим часом
 
 ---
 
