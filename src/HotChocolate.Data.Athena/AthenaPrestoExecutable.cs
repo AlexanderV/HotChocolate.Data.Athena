@@ -852,7 +852,10 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             : null;
 
     private static AthenaColumn EntityKey()
-        => AthenaEntityMap.For<T>().Key
+        => AthenaEntityMap.For<T>() is { Unnest: not null }
+            ? throw new InvalidOperationException(
+                $"`{typeof(T).Name}` unnests an array: its rows share a key, so cursor pages cannot follow one another. Use offset pages ([UseOffsetPaging]).")
+            : AthenaEntityMap.For<T>().Key
             ?? throw new InvalidOperationException(
                 $"`{typeof(T).Name}` has no key for the pages: mark a property with [AthenaKey] or name it `Id`.");
 
@@ -1530,7 +1533,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             ? map.Columns
                 .Where(c => c.Kind == AthenaColumnKind.Scalar)
                 .Where(c => query.Columns.Contains((query.MaskedColumns.GetValueOrDefault(c.Name) ?? c).SelectSql))
-            : map.Key is { } key ? [key] : [];
+            // The rows of an unnested entity share a key: the element tells them apart.
+            : new[] { map.Key, map.ElementColumn }.OfType<AthenaColumn>().Distinct();
 
         return query with { DefaultOrderBy = [.. keys.Select(column => query.ServerSortItem(column, descending: false))] };
     }

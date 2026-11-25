@@ -57,6 +57,7 @@ SELECT "id", CAST("tags" AS JSON) AS "tags", CAST("address" AS JSON) AS "address
 - [FLT-04](FLT-04-map-filters.md) — Фільтри за `map`
 - [FLT-05](FLT-05-json-field-filters.md) — Фільтри за JSON у рядковій колонці
 - [FLT-10](FLT-10-array-arguments.md) — Елементи масиву у відповіді
+- [SRC-10](SRC-10-unnest-as-rows.md) — `UNNEST`: розгортання масиву в рядки як окреме поле
 
 ---
 

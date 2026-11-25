@@ -401,9 +401,12 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
             throw new ArgumentException($"`{column.Property.Name}` is not an array of plain values.", nameof(array));
         }
 
-        if (_unnest is not null)
+        if (_unnest is not null || _sourceMap.Unnest is not null)
         {
-            throw new InvalidOperationException("An array is a key already: only one array can be unnested.");
+            throw new InvalidOperationException(
+                _unnest is not null
+                    ? "An array is a key already: only one array can be unnested."
+                    : $"`{typeof(TSource).Name}` unnests an array already ([AthenaUnnest]): only one array can be unnested.");
         }
 
         _unnest = new AthenaUnnest(column.Sql, keepEmpty);
@@ -620,7 +623,8 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
             GroupFilter = [.. _groupFilter],
             GroupingMode = _groupingMode,
             GroupingSets = GetSets(),
-            Unnest = _unnest
+            // The array the entity unnests stays, the array of a key comes on top of nothing.
+            Unnest = _unnest ?? query.Unnest
         };
 
     // The keys of each set as the select items write them.

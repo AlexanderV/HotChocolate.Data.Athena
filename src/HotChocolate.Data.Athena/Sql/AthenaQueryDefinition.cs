@@ -250,6 +250,8 @@ public sealed partial record AthenaQueryDefinition
             RequiredPartitionColumns = map.Columns.Where(c => c.IsRequiredPartition).Select(c => c.Name).ToArray(),
             EqualityPartitionColumns = map.Columns.Where(c => c.IsEqualityPartition).Select(c => c.Name).ToArray(),
             BucketPartitionColumns = map.Columns.Where(c => c.IsBucketPartition).Select(c => c.Name).ToArray(),
+            // The rows of an entity that unnests an array are the rows of the table repeated for every element.
+            Unnest = map.Unnest,
             BoundedPartitionColumns = map.Columns
                 .Where(c => c.IsBoundedPartition)
                 .ToDictionary(c => c.Name, c => c.MaxPartitionRange, StringComparer.OrdinalIgnoreCase),

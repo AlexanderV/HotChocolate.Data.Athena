@@ -46,7 +46,10 @@ public sealed class AthenaEntityMap
                 InvalidValueHandling = x.a?.InvalidValueHandlingOverride,
                 NonFiniteNumberHandling = x.a?.NonFiniteNumberHandlingOverride,
                 Encoding = x.encoding,
-                Expression = x.encoding?.ValueExpression ?? x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql,
+                Expression = x.encoding?.ValueExpression
+                    ?? x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql
+                    // The element of an unnested array is known by the name the statement gives it.
+                    ?? (x.p.IsDefined(typeof(AthenaUnnestAttribute)) ? AthenaQueryDefinition.ElementAlias : null),
                 IsNullable = Nullable.GetUnderlyingType(x.p.PropertyType) is not null
                     || (!x.p.PropertyType.IsValueType && nullability.Create(x.p).WriteState != NullabilityState.NotNull)
             })
@@ -54,7 +57,7 @@ public sealed class AthenaEntityMap
 
         // What a computed column reads decides who may use it and what they see of it.
         var stored = columns
-            .Where(c => c.Encoding is not null || !c.Property.IsDefined(typeof(AthenaExpressionAttribute)))
+            .Where(c => c.Encoding is not null || !(c.Property.IsDefined(typeof(AthenaExpressionAttribute)) || c.Property.IsDefined(typeof(AthenaUnnestAttribute))))
             .ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
 
         Columns = columns
@@ -65,6 +68,7 @@ public sealed class AthenaEntityMap
 
         IsPositional = type.GetCustomAttribute<AthenaRowAttribute>()?.Positional == true;
         Key = FindKey(type, Columns);
+        Unnest = FindUnnest(type, Columns);
 
         _byProperty = Columns.ToDictionary(c => c.Property.Name);
         _byColumn = Columns.ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
@@ -128,6 +132,56 @@ public sealed class AthenaEntityMap
     }
 
     public bool HasPartitions => Columns.Any(c => c.IsPartition);
+
+    /// <summary>
+    /// The array the rows are unnested by (<see cref="AthenaUnnestAttribute"/>), <c>null</c> for an entity whose rows are
+    /// the rows of the table.
+    /// </summary>
+    internal AthenaUnnest? Unnest { get; }
+
+    /// <summary>The property that holds the element of <see cref="Unnest"/>.</summary>
+    internal AthenaColumn? ElementColumn => Unnest is null ? null : Columns.First(c => c.Property.IsDefined(typeof(AthenaUnnestAttribute)));
+
+    private AthenaUnnest? FindUnnest(Type type, IReadOnlyList<AthenaColumn> columns)
+    {
+        var marked = columns.Where(c => c.Property.IsDefined(typeof(AthenaUnnestAttribute))).ToArray();
+
+        if (marked.Length == 0)
+        {
+            return null;
+        }
+
+        if (marked.Length > 1)
+        {
+            throw new InvalidOperationException(
+                $"`{type.Name}` unnests {marked.Length} arrays ({string.Join(", ", marked.Select(c => c.Property.Name))}): the rows would "
+                + "multiply by the product of their lengths. An entity unnests one array.");
+        }
+
+        var element = marked[0];
+
+        if (element.Property.IsDefined(typeof(AthenaExpressionAttribute)))
+        {
+            throw new InvalidOperationException(
+                $"`{type.Name}.{element.Property.Name}` has [AthenaUnnest] and [AthenaExpression]: it is the element of the array, nothing else.");
+        }
+
+        // An element is a value or a row: an array inside of an array is not read.
+        if (element.Kind == AthenaColumnKind.Binary
+            || (element.Kind == AthenaColumnKind.Json && AthenaRelationAttribute.GetElementType(element.Property.PropertyType) is not null))
+        {
+            throw new InvalidOperationException(
+                $"`{type.Name}.{element.Property.Name}` is the element of an array, and its type `{element.Property.PropertyType.Name}` is "
+                + "neither a plain value nor a row.");
+        }
+
+        var attribute = element.Property.GetCustomAttribute<AthenaUnnestAttribute>()!;
+
+        var array = PrestoSqlFormatter.QuoteIdentifier(attribute.Column);
+
+        // The engine spreads the fields of a row over columns; wrapped in a row of its own, the element stays one value.
+        return new AthenaUnnest(element.Kind == AthenaColumnKind.Json ? $"transform({array}, x -> ROW(x))" : array, attribute.KeepEmpty);
+    }
 
     /// <summary>The type stands for a <c>row</c> whose fields have no names.</summary>
     public bool IsPositional { get; }

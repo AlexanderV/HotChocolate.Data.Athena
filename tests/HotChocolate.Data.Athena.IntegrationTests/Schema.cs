@@ -85,6 +85,25 @@ public class Query
         => context.AthenaQuery<Customer>("memory.default.customers")
             .WhereRelated(context, c => c.Orders, o => o.Amount > 15, AthenaRelationMatch.None);
 
+    // SRC-10: the rows of a table, one per element of an array.
+    [UseOffsetPaging(IncludeTotalCount = true)]
+    [UseFiltering]
+    [UseSorting]
+    public Task<CollectionSegment<OrderTag>> GetOrderTags(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<OrderTag>(Table).ToCollectionSegmentAsync(context, ct);
+
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<KeptOrderTag> GetKeptOrderTags(IResolverContext context) => context.AthenaQuery<KeptOrderTag>(Table);
+
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<BasketRow> GetBasketRows(IResolverContext context) => context.AthenaQuery<BasketRow>("memory.default.baskets");
+
+    [UseAthenaAggregation<OrderTag>]
+    public Task<IReadOnlyList<AthenaAggregateRow>> GetOrderTagsAggregate(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregation<OrderTag>(Table).ExecuteAsync(ct);
+
     [UseSorting]
     public IExecutable<Visit> GetVisits(IResolverContext context) => context.AthenaQuery<Visit>("memory.default.visits");
 
@@ -1000,4 +1019,31 @@ public class Totals
     public long Count { get; set; }
 
     public decimal? MinAmount { get; set; }
+}
+
+public class OrderTag
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string? Customer { get; set; }
+
+    [AthenaUnnest("tags")]
+    public string? Tag { get; set; }
+}
+
+public class KeptOrderTag
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaUnnest("tags", KeepEmpty = true)]
+    public string? Tag { get; set; }
+}
+
+// One row per line of a basket: the element is a row.
+public class BasketRow
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaUnnest("lines")]
+    public BasketLine? Line { get; set; }
 }

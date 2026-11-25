@@ -309,7 +309,11 @@ public sealed class AthenaAggregationQuery<T> where T : class, new()
             GroupingSets = groupingSets,
             Having = having,
             OrderByExpressions = orderBy,
-            Unnest = elementColumn is null ? null : new AthenaUnnest(elementColumn.Sql, false),
+            Unnest = elementColumn is null
+                ? query.Unnest
+                : query.Unnest is null
+                    ? new AthenaUnnest(elementColumn.Sql, false)
+                    : throw new GraphQLException("`groupByElement` cannot be used: the entity unnests an array already."),
             IsAggregate = true,
             Skip = context.ArgumentValue<int?>("skip"),
             Take = context.ArgumentValue<int?>("take")
