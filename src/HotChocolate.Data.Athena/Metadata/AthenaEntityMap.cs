@@ -407,30 +407,30 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
     public string ValueSql => IsFixedLength && Kind == AthenaColumnKind.Scalar ? $"rtrim({Sql})" : Sql;
 
     /// <summary>The select item. Complex values are read as JSON, their textual form cannot be parsed reliably.</summary>
-    public string SelectSql
+    public string SelectSql => SelectSqlOf(null);
+
+    /// <summary>The select item that reads only the fields of the rows that <paramref name="selection"/> names (TYPE-03).</summary>
+    internal string SelectSqlOf(AthenaNestedSelection? selection)
     {
-        get
+        var value = Expression ?? Alias;
+
+        if (IsMasked && MaskedReads is null)
         {
-            var value = Expression ?? Alias;
-
-            if (IsMasked && MaskedReads is null)
-            {
-                // The mask is the whole value: there is nothing left to convert to JSON or to trim.
-                return $"{value} AS {Alias}";
-            }
-
-            if (Kind == AthenaColumnKind.Json)
-            {
-                return $"{AthenaJsonProjection.Build(Property.PropertyType, value, Sql, IsFixedLength)} AS {Alias}";
-            }
-
-            if (IsFixedLength)
-            {
-                return $"{ValueSql} AS {Alias}";
-            }
-
-            return Expression is null ? Alias : $"{value} AS {Alias}";
+            // The mask is the whole value: there is nothing left to convert to JSON or to trim.
+            return $"{value} AS {Alias}";
         }
+
+        if (Kind == AthenaColumnKind.Json)
+        {
+            return $"{AthenaJsonProjection.Build(Property.PropertyType, value, Sql, IsFixedLength, selection)} AS {Alias}";
+        }
+
+        if (IsFixedLength)
+        {
+            return $"{ValueSql} AS {Alias}";
+        }
+
+        return Expression is null ? Alias : $"{value} AS {Alias}";
     }
 }
 

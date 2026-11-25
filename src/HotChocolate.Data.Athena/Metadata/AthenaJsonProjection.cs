@@ -18,12 +18,26 @@ internal static class AthenaJsonProjection
     /// <param name="value">The column or the expression it is computed with.</param>
     /// <param name="operand">The same value in a form that can be dereferenced.</param>
     /// <param name="fixedLength">The strings of the value, or of its elements, are <c>char(n)</c>.</param>
-    public static string Build(Type type, string value, string operand, bool fixedLength = false)
-        => NeedsConversion(type, 0, fixedLength)
-            ? $"CAST({Convert(type, operand, 0, fixedLength)} AS JSON)"
+    /// <param name="selection">The fields of the rows that are read, <c>null</c> for all of them (TYPE-03).</param>
+    public static string Build(Type type, string value, string operand, bool fixedLength = false, AthenaNestedSelection? selection = null)
+        => NeedsConversion(type, 0, fixedLength, selection)
+            ? $"CAST({Convert(type, operand, 0, fixedLength, selection)} AS JSON)"
             : $"CAST({value} AS JSON)";
 
-    private static bool NeedsConversion(Type type, int depth, bool fixedLength)
+    /// <summary>The row the value is made of: the type itself, or the type of the elements of the array of rows.</summary>
+    internal static Type? RowOf(Type type)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+
+        if (GetValueType(type) is not null)
+        {
+            return null;
+        }
+
+        return IsRow(type) ? type : GetElementType(type) is { } element ? RowOf(element) : null;
+    }
+
+    private static bool NeedsConversion(Type type, int depth, bool fixedLength, AthenaNestedSelection? selection)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
 
@@ -44,25 +58,27 @@ internal static class AthenaJsonProjection
 
         if (GetValueType(type) is { } valueType)
         {
-            return NeedsConversion(valueType, depth + 1, fixedLength);
+            return NeedsConversion(valueType, depth + 1, fixedLength, null);
         }
 
         if (GetElementType(type) is { } elementType)
         {
-            return NeedsConversion(elementType, depth + 1, fixedLength);
+            return NeedsConversion(elementType, depth + 1, fixedLength, selection);
         }
 
         // A row without field names is printed with empty keys, it is always rebuilt with the names of the properties.
+        // So is a row of which only some fields are read.
         return IsRow(type)
-            && (AthenaEntityMap.For(type).IsPositional
-                || AthenaEntityMap.For(type).Columns.Any(c => NeedsConversion(c.Property.PropertyType, depth + 1, c.IsFixedLength)));
+            && (selection is not null
+                || AthenaEntityMap.For(type).IsPositional
+                || AthenaEntityMap.For(type).Columns.Any(c => NeedsConversion(c.Property.PropertyType, depth + 1, c.IsFixedLength, null)));
     }
 
-    private static string Convert(Type type, string value, int depth, bool fixedLength)
+    private static string Convert(Type type, string value, int depth, bool fixedLength, AthenaNestedSelection? selection)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
 
-        if (!NeedsConversion(type, depth, fixedLength))
+        if (!NeedsConversion(type, depth, fixedLength, selection))
         {
             return value;
         }
@@ -85,19 +101,21 @@ internal static class AthenaJsonProjection
 
         if (GetValueType(type) is { } valueType)
         {
-            return $"transform_values({value}, (k{depth}, v{depth}) -> {Convert(valueType, $"v{depth}", depth + 1, fixedLength)})";
+            return $"transform_values({value}, (k{depth}, v{depth}) -> {Convert(valueType, $"v{depth}", depth + 1, fixedLength, null)})";
         }
 
         if (GetElementType(type) is { } elementType)
         {
-            return $"transform({value}, x{depth} -> {Convert(elementType, $"x{depth}", depth + 1, fixedLength)})";
+            return $"transform({value}, x{depth} -> {Convert(elementType, $"x{depth}", depth + 1, fixedLength, selection)})";
         }
 
         // A row with named fields is rebuilt as a map of JSON values, which is printed as the same object.
         var map = AthenaEntityMap.For(type);
-        var entries = map.Columns.Select(c =>
-            $"ROW({PrestoSqlFormatter.FormatString(c.Name)}, "
-            + $"CAST({Convert(c.Property.PropertyType, map.FieldSql(value, c), depth + 1, c.IsFixedLength)} AS JSON))");
+        var entries = map.Columns
+            .Where(c => selection is null || selection.Fields.ContainsKey(c))
+            .Select(c =>
+                $"ROW({PrestoSqlFormatter.FormatString(c.Name)}, "
+                + $"CAST({Convert(c.Property.PropertyType, map.FieldSql(value, c), depth + 1, c.IsFixedLength, selection?.Fields[c])} AS JSON))");
 
         return $"IF({value} IS NULL, NULL, map_from_entries(ARRAY[{string.Join(", ", entries)}]))";
     }

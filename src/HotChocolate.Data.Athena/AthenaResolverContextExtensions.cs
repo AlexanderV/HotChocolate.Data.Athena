@@ -108,18 +108,32 @@ public static class AthenaResolverContextExtensions
 
         var options = GetOptions(context, typeof(T));
 
+        var read = selectsAll ? [] : GetEntityFields(context.GetSelectedField(), typeof(T), depth: 0).ToArray();
+
+        // Of a row (or an array of rows) only the fields the client selects are read (TYPE-03).
+        var nested = selectsAll ? [] : AthenaNestedSelection.Read(map, read);
+
         // The arrays the client cuts (`tags(take: 2)`) are read through filter and slice.
         var cuts = selectsAll
             ? []
             : AthenaArrays.Read(
                 context,
                 map,
-                GetEntityFields(context.GetSelectedField(), typeof(T), depth: 0),
+                read,
                 guard,
                 AthenaFilterLimits.For(context, options),
                 options.NegationMatchesNull,
                 context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default,
-                options.FilterOperators);
+                options.FilterOperators,
+                nested);
+
+        foreach (var (column, selection) in nested)
+        {
+            if (!cuts.ContainsKey(column) && columns.Contains(column))
+            {
+                cuts[column] = guard.Mask(column).SelectSqlOf(selection);
+            }
+        }
 
         var joined = AthenaRelationJoins.Plan(context, map, guard, typeof(T), options);
 

@@ -870,6 +870,10 @@ public class Shape
     public List<Point>? Track { get; set; }
 
     public Price? Price { get; set; }
+
+    // TYPE-03: a row an expression computes.
+    [AthenaExpression("\"price\"")]
+    public Price? PriceCopy { get; set; }
 }
 
 [AthenaRow(Positional = true)]

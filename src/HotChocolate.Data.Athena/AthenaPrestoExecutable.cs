@@ -1290,7 +1290,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     {
         var selected = AthenaEntityMap.For<T>().Columns
             .Select(c => _query.MaskedColumns.GetValueOrDefault(c.Name) ?? c)
-            .Where(c => _query.Columns.Contains(c.SelectSql))
+            // The item of an array that is cut, or of a row of which some fields are read, differs from the plain one (TYPE-03).
+            .Where(c => _query.Columns.Contains(c.SelectSql)
+                || (c.Kind == AthenaColumnKind.Json && _query.Columns.Any(item => item.EndsWith($" AS {c.Alias}", StringComparison.Ordinal))))
             .ToArray();
 
         if (selected.FirstOrDefault(c => c.Kind != AthenaColumnKind.Scalar) is { } complex)

@@ -184,11 +184,25 @@ internal static class AthenaRelationJoins
         var read = new List<AthenaColumn>();
         var wholeEntity = false;
 
+        // Of a row column only the fields some selection asks for (TYPE-03); a column no selection cuts is read whole.
+        var parts = new Dictionary<AthenaColumn, AthenaNestedSelection?>();
+
         foreach (var selected in selections)
         {
             if (AthenaResolverContextExtensions.GetSelectedColumns(context, childMap, typeof(TChild), guard, selected, out _) is { } selectedColumns)
             {
                 read.AddRange(selectedColumns);
+
+                var cut = AthenaNestedSelection.Read(
+                    childMap,
+                    AthenaResolverContextExtensions.GetEntityFields(selected, typeof(TChild), depth: 0));
+
+                foreach (var column in selectedColumns)
+                {
+                    var part = cut.GetValueOrDefault(column);
+
+                    parts[column] = parts.TryGetValue(column, out var before) ? AthenaNestedSelection.Union(before, part) : part;
+                }
             }
             else
             {
@@ -199,6 +213,7 @@ internal static class AthenaRelationJoins
         if (wholeEntity)
         {
             read.AddRange(childMap.Columns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)));
+            parts.Clear();
         }
 
         // The values of the arguments of a column belong to the selection of the field; the query of its own has it.
@@ -250,7 +265,7 @@ internal static class AthenaRelationJoins
         var ranked = relation.UniqueKey
             ? string.Empty
             : $", row_number() OVER (PARTITION BY {string.Join(", ", childKeys.Select(k => k.Sql))}) AS {Rank}";
-        var inner = $"SELECT {string.Join(", ", columns.Select(c => guard.Mask(c).SelectSql))}{ranked} FROM {query.Table}{AthenaConsistentReads.Clause(context, options)}{where}";
+        var inner = $"SELECT {string.Join(", ", columns.Select(c => guard.Mask(c).SelectSqlOf(parts.GetValueOrDefault(c))))}{ranked} FROM {query.Table}{AthenaConsistentReads.Clause(context, options)}{where}";
         var outer = $"SELECT {string.Join(", ", items.Select(i => $"{i.Column.Alias} AS {i.Alias}"))} FROM ({inner}){(relation.UniqueKey ? string.Empty : $" WHERE {Rank} = 1")}";
         var alias = PrestoSqlFormatter.QuoteIdentifier($"athena_j{number}");
         var on = string.Join(

@@ -196,7 +196,8 @@ internal static class AthenaArrays
         AthenaFilterLimits? limits,
         bool negationMatchesNull,
         PrestoFilterVisitor visitor,
-        IDictionary<string, bool> operators)
+        IDictionary<string, bool> operators,
+        IReadOnlyDictionary<AthenaColumn, AthenaNestedSelection>? nested = null)
     {
         var items = new Dictionary<AthenaColumn, string>();
         var seen = new Dictionary<AthenaColumn, string>();
@@ -236,7 +237,10 @@ internal static class AthenaArrays
                     .Build());
             }
 
-            items[column] = $"{AthenaJsonProjection.Build(column.Property.PropertyType, expression, expression, column.IsFixedLength)} AS {column.Alias}";
+            // The rows of the window are cut to the fields the client selects (TYPE-03).
+            var selection = nested is not null && nested.TryGetValue(column, out var part) ? part : null;
+
+            items[column] = $"{AthenaJsonProjection.Build(column.Property.PropertyType, expression, expression, column.IsFixedLength, selection)} AS {column.Alias}";
         }
 
         return items;

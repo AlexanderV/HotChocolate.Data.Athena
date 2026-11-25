@@ -23,7 +23,7 @@ SELECT "id", "species" FROM "zoo_db"."analytics_logs" LIMIT 100
 ## Особливості й обмеження
 
 - Нічого вмикати не потрібно: `context.AthenaQuery<T>(table)` читає набір полів із запиту сам.
-- Вкладений об'єкт (`row`) читається цілком, навіть якщо запитано одне його поле.
+- Вкладений об'єкт (`row`) читається лише вибраними полями ([TYPE-03](TYPE-03-row-subfield-projection.md)).
 - Для зв'язків до вибірки додається колонка-ключ, навіть якщо клієнт її не просив ([SRC-02](SRC-02-declarative-relations.md)).
 - Поле з власним резолвером оголошує потрібні колонки атрибутом `[AthenaRequires]` — [SRC-05](SRC-05-resolver-field-columns.md); без оголошення вибираються всі колонки.
 
@@ -31,6 +31,7 @@ SELECT "id", "species" FROM "zoo_db"."analytics_logs" LIMIT 100
 
 - [SRC-02](SRC-02-declarative-relations.md) — Декларативні зв'язки
 - [SRC-05](SRC-05-resolver-field-columns.md) — Колонки для полів-резолверів
+- [TYPE-03](TYPE-03-row-subfield-projection.md) — Проєкція підполів `row`
 
 ---
 

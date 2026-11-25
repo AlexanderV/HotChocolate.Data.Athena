@@ -67,6 +67,7 @@ FROM "shapes" WHERE "point"[2] > 5 AND "price"."unit_price" < 100 LIMIT 100
 - [TYPE-02](TYPE-02-complex-types.md) — Складні типи
 - [FLT-02](FLT-02-array-and-nested-filters.md) — Фільтри за масивами і вкладеними структурами
 - [BUG-20](BUG-20-nested-dates-times-binaries.md) — Вкладені дати, час і двійкові значення
+- [TYPE-03](TYPE-03-row-subfield-projection.md) — Проєкція підполів `row`
 
 ---
 

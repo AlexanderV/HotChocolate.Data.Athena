@@ -39,6 +39,7 @@ public IExecutable<Order> GetOrders(IResolverContext context) => context.AthenaQ
 
 Кожен аргумент вмикається окремо: прапорці `Skip`, `Take`, `Distinct`, `AsOf`, `AsOfVersion`, `Sample` (`Paging` і `TimeTravel` — зведення пар). Що клієнт може з ними робити, вирішує сервер ([SRC-26](SRC-26-client-argument-policy.md)): дозвіл, типове значення й межі. За замовчуванням увімкнено `Paging | Distinct`. Time travel і вибірку розробник вмикає явно: вони мають сенс не для кожної таблиці. Аргументи з такими самими іменами, оголошені в резолвері вручну, теж застосовуються автоматично.
 - [FLT-10](FLT-10-array-arguments.md) — Елементи масиву у відповіді
+- [TYPE-03](TYPE-03-row-subfield-projection.md) — Проєкція підполів `row`: рядки вікна масиву зрізаються так само
 
 ---
 
