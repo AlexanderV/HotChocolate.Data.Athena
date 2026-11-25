@@ -338,6 +338,7 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             Positive($"{at}.{nameof(settings.MaxScannedBytesPerQuery)}", settings.MaxScannedBytesPerQuery);
             Positive($"{at}.{nameof(settings.MaxResultBytes)}", settings.MaxResultBytes);
             NotNegative($"{at}.{nameof(settings.MaxRetries)}", settings.MaxRetries);
+            NotNegative($"{at}.{nameof(settings.RelationBatchWindow)}", settings.RelationBatchWindow);
             Timeout($"{at}.{nameof(settings.TotalTimeout)}", settings.TotalTimeout);
             Positive($"{at}.{nameof(settings.QueryTimeout)}", settings.QueryTimeout);
             NotNegative($"{at}.{nameof(settings.CacheDuration)}", settings.CacheDuration);

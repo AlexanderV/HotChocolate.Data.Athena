@@ -90,7 +90,8 @@ SELECT "customer" FROM "orders" ORDER BY "id" ASC OFFSET 20 LIMIT 11
 - [GQL-09](GQL-09-entity-key.md) — Ключ сутності
 - [API-20](API-20-settings-layers.md) — Шари налаштувань
 - [SRC-03](SRC-03-rows-per-parent.md) — Не більше N дочірніх рядків на кожного батька
-- GQL-15, SRC-29 — відкриті пункти [чекліста](../checklist.md)
+- GQL-15 — відкритий пункт [чекліста](../checklist.md)
+- [SRC-29](SRC-29-relation-settings.md) — Налаштування зв'язку на сервері: предикат і вікно пакетування
 
 ---
 

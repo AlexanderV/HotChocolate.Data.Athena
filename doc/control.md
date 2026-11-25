@@ -41,7 +41,7 @@
 | GQL-25 (зроблено) | директива операції `@athena(...)` для того, що діє на весь запит: дедлайн, бюджет, кількість запитів — лише в бік звуження | 1 |
 | GQL-26 | аргумент `fullScan: true` — явна згода клієнта там, де сервер дозволив | 1 |
 | OBS-12 | статистика у відповіді на вимогу клієнта і за рішенням сервера для кожного запиту | 1, 2 |
-| SRC-29 | налаштування зв'язку: ліміт пакета, серверний предикат, типове сортування | 2 |
+| SRC-29 (зроблено) | налаштування зв'язку: ліміт пакета, серверний предикат, типове сортування | 2 |
 | COST-22 (зроблено) | політика перевищення `take` і `skip`: зменшити чи відмовляти; суворий режим клієнта `@athena(strict: true)` | 1, 2 |
 | DX-09 | вимикачі для поведінки, яка зараз незмінна | 2 |
 | [BUG-22](features/BUG-22-time-travel-with-sampling.md) | `asOf`, `asOfVersion` і `sample` разом: діяв лише останній, без помилки | дефект, виправлено |
@@ -166,7 +166,7 @@
 | Паралелізм, черга, затримка повторів | так | — | — | межа й частка суб'єкта ([TEN-06](features/TEN-06-fair-concurrency.md)) |
 | Кеш шлюзу, повторне використання | так | `AthenaSettings` | `AthenaSettings` | `AddAthenaUserSettings` |
 | Параметри виконання, довжина SQL, читання значень | так | `AthenaSettings` | `AthenaSettings` | `AddAthenaUserSettings` |
-| Вікно пакетування зв'язків | так | — | — (SRC-29) | — |
+| Вікно пакетування зв'язків | так | — | [SRC-29](features/SRC-29-relation-settings.md) | — |
 | Порядок рядків: типовий і примусовий ([GQL-16](features/GQL-16-server-sort-order.md)) | `DefaultOrder`, `ForcedOrder` | `AthenaSettings` | `AthenaSettings` (зокрема на властивості зв'язку), `.OrderBy()`, `.OrderByDefault()` | `AddAthenaUserSettings` |
 | Фільтри рядків | — | `AddAthenaRowFilter<T>` | `.Where()`, `.WhereIn()` | значення беруться із сервісів запиту |
 | Доступ до колонок | — | `IAthenaColumnAuthorizer` | той самий | той самий |
@@ -256,7 +256,7 @@
 | [SEC-14](features/SEC-14-client-error-policy.md) політика помилок | нічого: клієнт дістає код, `queryExecutionId` і категорію | `IncludeErrorDetails` — глобально; власний текст — фільтр помилок Hot Chocolate над `AthenaQueryException` | окремі коди за `ErrorType`; на поле й користувача |
 | [SEC-11](features/SEC-11-sql-source-check.md) перевірка джерел | нічого: імена таблиць і функцій клієнт не задає | `SqlSources`: `RestrictTables` (типово ввімкнено), `AllowedTables`, `AllowedFunctions`, `DeniedFunctions` — глобально | на сутність і поле; звірка з каталогом (подання) |
 | [SEC-12](features/SEC-12-nondeterministic-expressions.md) недетерміновані вирази | нічого; свіжі дані для всієї операції — `@athena(maxAge: 0)` ([GQL-25](features/GQL-25-request-directive.md)) | `NondeterministicFunctions` — глобально: додати свою функцію або прибрати, щоб кешувати попри неї | перемикач на сутність і поле |
-| [SEC-02](features/SEC-02-server-predicates.md) серверні предикати | `.Where()`, `.WhereIn()` на поле | серверний предикат на зв'язок (SRC-29) |
+| [SEC-02](features/SEC-02-server-predicates.md) серверні предикати | `.Where()`, `.WhereIn()` на поле | серверний предикат на зв'язок — [SRC-29](features/SRC-29-relation-settings.md) |
 | [SEC-03](features/SEC-03-row-filters.md) фільтри рядків | на сутність, значення з сервісів запиту | на користувача: значення з сервісів запиту в `AddAthenaRowFilter`; налаштування — [TEN-04](features/TEN-04-user-settings.md) |
 | [SEC-09](features/SEC-09-server-predicate-expressions.md) предикат-вираз | `.Where(e => …)` з довільними операторами на поле, у фільтрі рядків, агрегації й перехоплювачі; клієнт має власний `where` | арифметика й функції над колонкою — через `[AthenaExpression]` |
 | [SEC-04](features/SEC-04-column-authorization.md) авторизація колонок | на колонку, вид використання й користувача; обчислювані колонки успадковують вимоги колонок, які читають ([SEC-15](features/SEC-15-computed-column-access.md)) | вимоги в атрибуті властивості |
@@ -326,7 +326,7 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [SRC-01](features/SRC-01-relations-with-dataloader.md) зв'язки вручну | вкладене поле | увесь запит пише резолвер | |
-| [SRC-02](features/SRC-02-declarative-relations.md) декларативні зв'язки | вкладене поле | `[AthenaRelation]`, `AllowFullScan`; ліміт пакета = `MaxLimit` (глобально або `[AthenaSettings]` на властивості) | власний предикат і сортування зв'язку (SRC-29) |
+| [SRC-02](features/SRC-02-declarative-relations.md) декларативні зв'язки | вкладене поле | `[AthenaRelation]`, `AllowFullScan`; ліміт пакета = `MaxLimit` (глобально або `[AthenaSettings]` на властивості) | сортування зв'язку — [GQL-16](features/GQL-16-server-sort-order.md); предикат — [SRC-29](features/SRC-29-relation-settings.md) |
 | [SRC-03](features/SRC-03-rows-per-parent.md) рядки на кожного батька | `skip`, `take` на полі зв'язку «до багатьох» — де сервер увімкнув | `[UseAthenaArguments(AthenaArguments.Paging)]` на властивості; межа `[AthenaRelation(MaxPerParent = n)]`, клієнт лише звужує | `Allow…` для `skip` і `take` на властивості зв'язку ([SRC-26](features/SRC-26-client-argument-policy.md)); connection на батька (HC-06) |
 | [SRC-04](features/SRC-04-relation-projection-filter-sort.md) фільтр і сортування дочірніх | selection set, `where`, `order` поля зв'язку | `[UseFiltering]`, `[UseSorting]` на властивості | |
 | [SRC-05](features/SRC-05-resolver-field-columns.md) колонки поля-резолвера | вибірка полів | `[AthenaRequires]` на полі; оголошені колонки проходять перевірку доступу SEC-04 | |
@@ -343,6 +343,7 @@
 | [SRC-15](features/SRC-15-try-cast-columns.md) `TryCast` для брудних даних | немає: клієнт вибирає поле, як завжди | `[AthenaColumn(TryCast = true, CastType = …)]` | `TRY(...)` довільного виразу |
 | [SRC-16](features/SRC-16-iceberg-metadata-tables.md) метадані Iceberg як поля | `where`, `order`, `skip`, `take` над знімками, історією, маніфестами, файлами | `AthenaEntityOptions.IcebergMetadata`; права, маски й ліміти типів `AthenaIceberg…` | читання таблиці за гілкою чи тегом (SRC-25) |
 | [SRC-17](features/SRC-17-consistent-read.md) єдиний момент для запиту | `query @athena(asOf: "…")` на операції | `ConsistentRead` (глобально, сутність, поле); `AthenaRequestLimits.AsOf` з провайдера; `MinAsOf`, `MaxAsOfAge` сутності; `AddAthenaDirective(o => o.AsOf = false)` | читання за ідентифікатором знімка на весь запит |
+| [SRC-29](features/SRC-29-relation-settings.md) налаштування зв'язку | немає: клієнт вибирає поле зв'язку, як завжди | `[AthenaRelation(Predicate = …)]`; `[AthenaSettings(RelationBatchWindowMilliseconds = …)]` на властивості | предикат, що залежить від користувача (TEN-04, SEC-03) |
 
 ### Типи даних і мапінг
 
@@ -421,7 +422,7 @@
 | [BUG-13](features/BUG-13-char-padding.md) `char(n)` | сервер: `[AthenaColumn(FixedLength = true)]` на властивості. Клієнт бачить звичайний рядок |
 | [BUG-14](features/BUG-14-nested-row-fields.md) поля вкладених `row` | сервер: `[AthenaColumn]` на властивостях вкладеного типу, `[AthenaRow(Positional = true)]` на типі. Клієнт бачить імена GraphQL |
 | [BUG-17](features/BUG-17-truncated-results.md) повнота читання | сервер: `.RequireComplete()` на поле. Відмову, коли клієнт просить більше за `MaxLimit`, дає [COST-22](features/COST-22-limit-overflow-policy.md); список, у якому рядків більше за ліміт, без `.RequireComplete()` так і обрізається |
-| [BUG-21](features/BUG-21-relation-batch-window.md) вікно пакетування | сервер: `RelationBatchWindow` — глобально; на зв'язок — SRC-29 |
+| [BUG-21](features/BUG-21-relation-batch-window.md) вікно пакетування | сервер: `RelationBatchWindow` — глобально; на зв'язок — [SRC-29](features/SRC-29-relation-settings.md) |
 
 ## Відкриті пункти: як має бути
 
@@ -437,7 +438,7 @@
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
 | AGG-13 – AGG-16, AGG-19, AGG-20, MIX-02, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
 | AGG-17, SRC-23, MIX-03, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
-| HC-06 | `first` / `after` на полі зв'язку, поверх SRC-03 | межі — SRC-26, налаштування зв'язку — SRC-29 |
+| HC-06 | `first` / `after` на полі зв'язку, поверх SRC-03 | межі — SRC-26, налаштування зв'язку — [SRC-29](features/SRC-29-relation-settings.md) |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |
 | GQL-26, HC-16 | `fullScan: true`; opt-in для дорогих полів | сервер вмикає на полі |
@@ -455,7 +456,7 @@
 
 | Область | Пункти |
 | --- | --- |
-| Рівні серверного керування | SRC-29, DX-09 |
+| Рівні серверного керування | DX-09 |
 | API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16 |

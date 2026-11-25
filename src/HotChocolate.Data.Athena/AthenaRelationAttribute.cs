@@ -93,6 +93,18 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
     public bool Sortable { get; set; } = true;
 
     /// <summary>
+    /// A condition on the related rows that the server sets, SQL over the columns of the related table (SRC-29):
+    /// <c>"deleted" = false</c>. It holds wherever the related rows are read — the query of the relation, a join, the subquery
+    /// of a filter by it — and the client cannot weaken it. Trusted text of the server, never input of a client. It does not
+    /// narrow the partitions of the related table. The way to narrow the batch of a relation, or to change its window, is
+    /// <c>[AthenaSettings]</c> on the property.
+    /// </summary>
+    public string? Predicate { get; set; }
+
+    internal AthenaQueryDefinition Restrict(AthenaQueryDefinition query)
+        => string.IsNullOrWhiteSpace(Predicate) ? query : query.AddPredicate($"({Predicate})");
+
+    /// <summary>
     /// Reads a to-one relation together with its parent: the statement of the parent <c>LEFT JOIN</c>s the related
     /// table, so the related rows cost no query of their own (SRC-09). The related table is read whole, with the
     /// conditions of its row filters, and joined by the engine: use it for small tables, such as dictionaries. A field
@@ -235,6 +247,19 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
             EnsureComparable(parentType, _parentKeys[i], _childKeys[i]);
         }
 
+        if (!string.IsNullOrWhiteSpace(relation.Predicate))
+        {
+            try
+            {
+                AthenaExpressionReads.Find(relation.Predicate, AthenaEntityMap.For<TChild>().FindByColumn);
+            }
+            catch (GraphQLException ex)
+            {
+                throw new InvalidOperationException(
+                    $"The predicate of the relation to `{typeof(TChild).Name}` is not a single SQL expression: {ex.Message}");
+            }
+        }
+
         if (relation.ParentPartition is null && relation.ChildPartition is null)
         {
             return;
@@ -353,6 +378,9 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         {
             query = query.Include(childKey);
         }
+
+        // The condition of the server on the related rows holds for the batch too (SRC-29).
+        query = query.Revise(_relation.Restrict);
 
         if (_childPartition is not null)
         {

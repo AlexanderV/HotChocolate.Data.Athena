@@ -79,6 +79,8 @@ internal sealed class AthenaRelationFilters(
             query = query.AddPredicate(Equal(childKeys[i], request.ParentKeys[i]));
         }
 
+        query = relation.Restrict(query);
+
         if (childPartition is not null && request.ParentPartition is not null)
         {
             query = query.AddPredicate(Equal(childPartition, request.ParentPartition));

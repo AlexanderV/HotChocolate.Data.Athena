@@ -58,6 +58,9 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.ConsistentRead"/>
     public bool? ConsistentRead { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.RelationBatchWindow"/>
+    public TimeSpan? RelationBatchWindow { get; set; }
+
     /// <inheritdoc cref="AthenaOptions.Arguments"/>
     public AthenaArgumentPolicy Arguments { get; set; } = new();
 
@@ -194,6 +197,7 @@ public sealed class AthenaSettings
         options.NegationMatchesNull = NegationMatchesNull ?? options.NegationMatchesNull;
         options.JoinRelations = JoinRelations ?? options.JoinRelations;
         options.ConsistentRead = ConsistentRead ?? options.ConsistentRead;
+        options.RelationBatchWindow = RelationBatchWindow ?? options.RelationBatchWindow;
         options.Arguments.Merge(Arguments);
         options.DefaultOrder = DefaultOrder ?? options.DefaultOrder;
         options.ForcedOrder = ForcedOrder ?? options.ForcedOrder;
@@ -414,6 +418,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.ConsistentRead ?? default;
         set => Settings.ConsistentRead = value;
+    }
+
+    /// <summary><see cref="AthenaSettings.RelationBatchWindow"/> in milliseconds; zero starts the query of the relation at once.</summary>
+    public double RelationBatchWindowMilliseconds
+    {
+        get => Settings.RelationBatchWindow?.TotalMilliseconds ?? default;
+        set => Settings.RelationBatchWindow = TimeSpan.FromMilliseconds(value);
     }
 
     /// <inheritdoc cref="AthenaArgumentPolicy.AllowSkip"/>

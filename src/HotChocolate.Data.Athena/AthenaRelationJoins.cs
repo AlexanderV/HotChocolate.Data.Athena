@@ -226,6 +226,9 @@ internal static class AthenaRelationJoins
             typeof(TChild),
             AthenaResolverContextExtensions.CreateBase(context, relation.Table, childMap, typeof(TChild)));
 
+        // The condition of the server on the related rows (SRC-29).
+        query = relation.Restrict(query);
+
         // The related table is read whole: a table whose partition nothing narrows is left to the query of its own,
         // which narrows it by the keys of the parents.
         try

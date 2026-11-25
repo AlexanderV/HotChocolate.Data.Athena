@@ -35,6 +35,7 @@
 | `MaxScannedBytesPerQuery` | байти, які може просканувати один запит Athena ([COST-11](COST-11-stop-query-over-budget.md)); `long.MaxValue` знімає межу |
 | `MaxFilterPredicates`, `MaxFilterDepth`, `MaxFilterListSize`, `MaxFilterPatternLength`, `MaxFilterRelations` | складність фільтра ([SEC-05](SEC-05-filter-complexity-limits.md)); `Unlimited` знімає межу |
 | `NullHandling`, `InvalidValueHandling`, `NonFiniteNumberHandling` | читання значень ([BUG-04](BUG-04-null-in-non-null-fields.md), [BUG-05](BUG-05-invalid-values.md), [BUG-07](BUG-07-nan-and-infinity.md)) |
+| `RelationBatchWindow` | вікно пакетування зв'язку; на властивості зв'язку `RelationBatchWindowMilliseconds` ([SRC-29](SRC-29-relation-settings.md)) |
 | `JoinRelations` | читати зв'язки з `Join = true` з'єднанням з батьком; `false` — кожен окремим запитом ([SRC-09](SRC-09-join-for-to-one-relations.md)) |
 | `AuditDetail` | скільки запиту потрапляє в запис аудиту; `Off` вимикає запис ([OBS-02](OBS-02-audit.md)) |
 
@@ -102,7 +103,7 @@ builder.Services.Configure<AthenaOptions>(builder.Configuration.GetSection("Athe
 - **Не входять у шари** й лишаються глобальними:
   - бюджет сканування на GraphQL-запит (`MaxScannedBytesPerRequest`) і кількість запитів — вони стосуються всього запиту, а не поля ([COST-18](COST-18-operation-settings.md) і [TEN-04](TEN-04-user-settings.md) задають їх окремо);
   - паралелізм, черга, затримка повторів, інтервали опитування — це стан одного `AthenaQueryRunner` (TEN-06);
-  - ключ підпису курсорів, база й каталог, вікно пакетування зв'язків (SRC-29).
+  - ключ підпису курсорів, база й каталог.
 - Власний `IAthenaQueryRunner` дістає значення шарів у `AthenaStatement` (`WorkGroup`, `Timeout`, `QueryTimeout`, `MaxRetries`, `ResultReuseMaxAge`, `CacheDuration`); `null` означає глобальне значення.
 - Помилка в ключі `Fields` (`Query.order` замість `Query.orders`) нічого не змінює; її знаходить перевірка налаштувань `AddAthenaSettingsCheck()`, а значення шарів перевіряються під час старту — [DX-01](DX-01-options-validation.md). Ключі `Entities` зі схемою не звіряються.
 - Шар користувача (значення залежно від ролі чи орендаря) — [TEN-04](TEN-04-user-settings.md).

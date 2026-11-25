@@ -677,6 +677,10 @@ public class Order
     [AthenaRelation("memory.default.customers", nameof(Customer), nameof(IntegrationTests.Customer.Id), Join = true, UniqueKey = true)]
     public Customer? CustomerJoinedUnique { get; set; }
 
+    // SRC-29: only the customers of the first tier are related.
+    [AthenaRelation("memory.default.customers", nameof(Customer), nameof(IntegrationTests.Customer.Id), Join = true, Predicate = "\"tier\" = 1")]
+    public Customer? FirstTierCustomer { get; set; }
+
     // The key of this table is not unique: acme is there twice.
     [AthenaRelation("memory.default.dup_customers", nameof(Customer), nameof(DupCustomer.Id), Join = true)]
     public DupCustomer? DupJoined { get; set; }
@@ -704,6 +708,10 @@ public class Customer
     [UseFiltering]
     [UseSorting]
     public List<Order> Orders { get; set; } = [];
+
+    // SRC-29: only the orders above 15 are related.
+    [AthenaRelation("memory.default.orders", nameof(Id), nameof(Order.Customer), Predicate = "\"amount\" > 15")]
+    public List<Order> BigOrders { get; set; } = [];
 
     // SRC-03
     [AthenaRelation("memory.default.orders", nameof(Id), nameof(Order.Customer))]
