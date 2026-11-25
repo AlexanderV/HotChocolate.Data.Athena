@@ -88,6 +88,7 @@ public class OrderLineRow
 - [SEC-04](SEC-04-column-authorization.md) — Авторизація колонок у фільтрах, сортуванні й групуванні
 - [SEC-10](SEC-10-column-masking.md) — Маскування колонок
 - [GQL-16](GQL-16-server-sort-order.md) — Порядок сортування від сервера
+- [SRC-11](SRC-11-select-as-source.md) — Довільний `SELECT` розробника як джерело
 
 ---
 

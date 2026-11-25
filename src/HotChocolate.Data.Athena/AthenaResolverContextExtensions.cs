@@ -29,7 +29,7 @@ public static class AthenaResolverContextExtensions
     {
         try
         {
-            return CreateQuery<T>(context, table);
+            return CreateQuery<T>(context, map => AthenaQueryDefinition.Create(table, map));
         }
         catch (GraphQLException ex)
         {
@@ -38,7 +38,37 @@ public static class AthenaResolverContextExtensions
         }
     }
 
-    private static AthenaPrestoExecutable<T> CreateQuery<T>(IResolverContext context, AthenaTable table)
+    /// <summary>
+    /// Creates a query over <paramref name="sql"/>, a <c>SELECT</c> that the server wrote (SRC-11): its columns are the columns
+    /// of <typeparamref name="T"/>, and what the client asks for - the selection set, <c>where</c>, <c>order</c> - goes on top of
+    /// it, <c>SELECT ... FROM (sql) WHERE ... ORDER BY ... LIMIT</c>. The query can be a join, an aggregation, a <c>WITH</c>
+    /// query. It has to be a single query; it is checked on its own before it stands in the statement.
+    /// </summary>
+    /// <param name="context">The resolver context.</param>
+    /// <param name="sql">
+    /// The query. The places <c>{0}</c>, <c>{1}</c> take <paramref name="parameters"/> as literals of their types, escaped; text of
+    /// the client never belongs to it. <c>{{</c> and <c>}}</c> are braces.
+    /// </param>
+    /// <param name="parameters">The values of the places.</param>
+    /// <exception cref="GraphQLException">The text is not a single query.</exception>
+    /// <exception cref="ArgumentException">The places and the values do not match.</exception>
+    public static AthenaPrestoExecutable<T> AthenaSql<T>(this IResolverContext context, string sql, params object?[] parameters)
+        where T : class, new()
+    {
+        var seed = AthenaSqlSource.Seed(sql, parameters, AthenaEntityMap.For<T>());
+
+        try
+        {
+            return CreateQuery<T>(context, _ => seed);
+        }
+        catch (GraphQLException ex)
+        {
+            RecordRefusal(context, typeof(T), seed.RelatedTables.FirstOrDefault() ?? seed.Table, ex);
+            throw;
+        }
+    }
+
+    private static AthenaPrestoExecutable<T> CreateQuery<T>(IResolverContext context, Func<AthenaEntityMap, AthenaQueryDefinition> seed)
         where T : class, new()
     {
         var map = AthenaEntityMap.For<T>();
@@ -90,7 +120,7 @@ public static class AthenaResolverContextExtensions
 
         var joined = AthenaRelationJoins.Plan(context, map, guard, typeof(T), options);
 
-        var filtered = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options);
+        var filtered = ApplyWhere(context, map, CreateBase(context, seed(map), typeof(T)), guard, options);
 
         var query = filtered with
         {
@@ -221,13 +251,16 @@ public static class AthenaResolverContextExtensions
     /// read, a filter over the limits, an argument the server does not allow, the final stage.
     /// </summary>
     internal static void RecordRefusal(IResolverContext context, Type entityType, AthenaTable table, GraphQLException exception)
+        => RecordRefusal(context, entityType, table.ToSql(), exception);
+
+    internal static void RecordRefusal(IResolverContext context, Type entityType, string table, GraphQLException exception)
     {
         if (context.RequestServices.GetService<AthenaRequestScope>() is not { IsAudited: true } scope)
         {
             return;
         }
 
-        scope.RecordRefusal(exception, GetOptions(context, entityType).AuditDetail, AthenaAuditOrigin.From(context), table.ToSql());
+        scope.RecordRefusal(exception, GetOptions(context, entityType).AuditDetail, AthenaAuditOrigin.From(context), table);
     }
 
     // Row filters and other interceptors come first, the client cannot get in front of them.
@@ -236,8 +269,11 @@ public static class AthenaResolverContextExtensions
         AthenaTable table,
         AthenaEntityMap map,
         Type entityType)
+        => CreateBase(context, AthenaQueryDefinition.Create(table, map), entityType);
+
+    internal static AthenaQueryDefinition CreateBase(IResolverContext context, AthenaQueryDefinition seed, Type entityType)
         => context.Services.GetServices<IAthenaQueryInterceptor>().Aggregate(
-            AthenaQueryDefinition.Create(table, map),
+            seed,
             (query, interceptor) => interceptor.Apply(entityType, query, context.Services));
 
     // Each interceptor sees what the one before it made of the query.
@@ -414,7 +450,7 @@ public static class AthenaResolverContextExtensions
         // The filter is translated to SQL, the default middleware must not apply it again.
         filter.Handled(true);
 
-        var sql = TranslateFilter(context, map, filter, guard, options, query.Table);
+        var sql = TranslateFilter(context, map, filter, guard, options, query.IsDerived ? null : query.Table);
 
         return sql.IsEmpty
             ? query

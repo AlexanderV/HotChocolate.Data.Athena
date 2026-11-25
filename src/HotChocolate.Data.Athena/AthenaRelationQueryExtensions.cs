@@ -80,6 +80,11 @@ public static class AthenaRelationQueryExtensions
                 nameof(relation));
         }
 
+        if (query.Definition.IsDerived)
+        {
+            throw new InvalidOperationException("A condition on a related table names the table of the parent in its subquery: the rows come from a query of the server here.");
+        }
+
         var map = AthenaEntityMap.For<TParent>();
         var guard = AthenaResolverContextExtensions.CreateGuard(context, typeof(TParent));
         var parentKey = ParentColumn(map, guard, declaration.ParentKey, property);

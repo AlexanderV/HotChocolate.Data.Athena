@@ -53,7 +53,8 @@ internal sealed class AthenaSqlSourcePolicy(string table, AthenaSqlSourceOptions
         {
             var tables = options.AllowedTables
                 .Select(name => AthenaSqlSources.Normalize(AthenaTable.Parse(name)))
-                .Append(AthenaSqlSources.Normalize(AthenaTable.Parse(table)))
+                // The tables a query of the server reads are in `related`, the query itself is no table.
+                .Concat(table.StartsWith('(') ? [] : [AthenaSqlSources.Normalize(AthenaTable.Parse(table))])
                 // The tables the filter by relations of the query reads: the library put them there itself.
                 .Concat((related ?? []).Select(name => AthenaSqlSources.Normalize(AthenaTable.Parse(name))))
                 .ToHashSet(StringComparer.Ordinal);

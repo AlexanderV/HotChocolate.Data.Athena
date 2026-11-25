@@ -124,6 +124,9 @@ public sealed partial record AthenaQueryDefinition
     /// </summary>
     public AthenaUnnest? Unnest { get; init; }
 
+    /// <summary>The rows come from a query of the server, not from a table (SRC-11).</summary>
+    internal bool IsDerived => Table.StartsWith('(');
+
     /// <summary>The name the elements of <see cref="Unnest"/> are known by.</summary>
     public const string ElementAlias = "\"athena_e\"";
 
@@ -241,10 +244,16 @@ public sealed partial record AthenaQueryDefinition
     /// <summary>
     /// Creates a query that selects all columns of <paramref name="map"/>.
     /// </summary>
-    public static AthenaQueryDefinition Create(AthenaTable table, AthenaEntityMap map)
+    public static AthenaQueryDefinition Create(AthenaTable table, AthenaEntityMap map) => Create(table.ToSql(), map);
+
+    /// <summary>
+    /// Creates a query that selects all columns of <paramref name="map"/> from <paramref name="source"/>: a table as SQL,
+    /// or a query of the server in parentheses (<see cref="AthenaSqlSource"/>).
+    /// </summary>
+    internal static AthenaQueryDefinition Create(string source, AthenaEntityMap map)
         => new()
         {
-            Table = table.ToSql(),
+            Table = source,
             Columns = map.Columns.Select(c => c.SelectSql).ToArray(),
             PartitionColumns = map.Columns.Where(c => c.IsPartition).Select(c => c.Name).ToArray(),
             RequiredPartitionColumns = map.Columns.Where(c => c.IsRequiredPartition).Select(c => c.Name).ToArray(),

@@ -134,7 +134,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// Reads an Iceberg table as it was at <paramref name="timestamp"/>. Replaces <see cref="AsOfVersion"/>.
     /// </summary>
     public AthenaPrestoExecutable<T> AsOf(DateTimeOffset timestamp)
-        => With(_query with
+        => With(RequireTable(_query) with
         {
             TimeTravel = "FOR TIMESTAMP AS OF TIMESTAMP "
                 + $"'{timestamp.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)} UTC'"
@@ -144,7 +144,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// Reads the snapshot <paramref name="snapshotId"/> of an Iceberg table. Replaces <see cref="AsOf"/>.
     /// </summary>
     public AthenaPrestoExecutable<T> AsOfVersion(long snapshotId)
-        => With(_query with { TimeTravel = $"FOR VERSION AS OF {snapshotId.ToString(CultureInfo.InvariantCulture)}" });
+        => With(RequireTable(_query) with { TimeTravel = $"FOR VERSION AS OF {snapshotId.ToString(CultureInfo.InvariantCulture)}" });
 
     /// <summary>
     /// Reads a random sample of about <paramref name="percent"/> percent of the table.
@@ -158,7 +158,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
         var keyword = method == AthenaSampleMethod.System ? "SYSTEM" : "BERNOULLI";
 
-        return With(_query with
+        return With(RequireTable(_query) with
         {
             Sample = $"TABLESAMPLE {keyword} ({percent.ToString("R", CultureInfo.InvariantCulture)})"
         });
@@ -279,6 +279,12 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// Allows the query to run without a predicate on a partition column.
     /// </summary>
     public AthenaPrestoExecutable<T> AllowFullScan() => With(_query with { AllowFullScan = true });
+
+    // A query of the server (SRC-11) has no snapshots to travel through and no table to sample.
+    private static AthenaQueryDefinition RequireTable(AthenaQueryDefinition query)
+        => query.IsDerived
+            ? throw new InvalidOperationException("Time travel and sampling read a table: the rows come from a query of the server here.")
+            : query;
 
     private AthenaPrestoExecutable<T> With(AthenaQueryDefinition query) => new(_runner, _options, query, _scope, _origin);
 

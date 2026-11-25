@@ -187,7 +187,7 @@
 | Декоратор `IAthenaQueryRunner` | бачить і змінює готову інструкцію перед відправленням | текст уже перевірений guard-ом; після зміни його ніхто не перевіряє |
 | `[AthenaExpression]` | довільний SQL-вираз як колонка | без аргументів клієнта (SRC-14) |
 
-Довільний `SELECT` розробника як джерело з фільтром і пагінацією клієнта поверх — ще не реалізовано (SRC-11).
+Довільний `SELECT` розробника як джерело з фільтром і пагінацією клієнта поверх — `AthenaSql<T>` ([SRC-11](features/SRC-11-select-as-source.md)).
 
 ## Реалізовані можливості
 
@@ -336,6 +336,7 @@
 | [SRC-08](features/SRC-08-filter-by-related-rows.md) фільтр батьків за пов'язаною таблицею | `where: { logs: { some / none / all / any } }`, `keeper: { … }` | `[AthenaRelation(Filterable = false)]`; `MaxRelationFilters` (глобально, для сутності й поля, `0` вимикає); `WhereRelated` і `WhereRelatedOne` у C# | умова за агрегатом дочірніх рядків (FLT-22), порядок за пов'язаною таблицею (SRC-13) |
 | [SRC-09](features/SRC-09-join-for-to-one-relations.md) `JOIN` для зв'язків «до одного» | немає: відповідь від вибору не залежить | `[AthenaRelation(Join = true)]`, `UniqueKey`; `JoinRelations` глобально, для сутності й поля | з'єднання вкладених і «до багатьох» зв'язків |
 | [SRC-10](features/SRC-10-unnest-as-rows.md) `UNNEST` як окреме поле | `where`, `order`, `skip`, `take` над елементом | `[AthenaUnnest("колонка", KeepEmpty = …)]` на властивості-елементі; права й маски властивості | позиція елемента (SRC-23), курсорні сторінки |
+| [SRC-11](features/SRC-11-select-as-source.md) `SELECT` розробника як джерело | вибір полів, `where`, `order`, сторінки поверх запиту | `AthenaSql<T>` і `IAthenaQueryFactory.Sql<T>`: текст і значення в ньому; таблиці запиту дозволені перевіркою джерел | `AsOf`, `Sample` і умова за пов'язаною таблицею (нема таблиці батька) |
 
 ### Типи даних і мапінг
 
@@ -453,7 +454,7 @@
 | API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16 |
-| Джерела й типи | SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
+| Джерела й типи | SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |

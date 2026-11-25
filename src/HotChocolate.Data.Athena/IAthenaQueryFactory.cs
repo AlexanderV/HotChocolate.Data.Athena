@@ -15,6 +15,15 @@ public interface IAthenaQueryFactory
     /// keep their default values; <c>.Include(...)</c> reads one of them for the server itself.
     /// </summary>
     AthenaPrestoExecutable<T> Query<T>(AthenaTable table) where T : class, new();
+
+    /// <summary>
+    /// Creates a query over <paramref name="sql"/>, a <c>SELECT</c> that the server wrote (SRC-11): its columns are the
+    /// columns of <typeparamref name="T"/>. The places <c>{0}</c>, <c>{1}</c> take <paramref name="parameters"/> as escaped
+    /// literals. Everything else is as in <see cref="Query{T}"/>.
+    /// </summary>
+    /// <exception cref="GraphQLException">The text is not a single query.</exception>
+    /// <exception cref="ArgumentException">The places and the values do not match.</exception>
+    AthenaPrestoExecutable<T> Sql<T>(string sql, params object?[] parameters) where T : class, new();
 }
 
 internal sealed class AthenaQueryFactory(
@@ -27,6 +36,16 @@ internal sealed class AthenaQueryFactory(
     IEnumerable<IAthenaColumnMasker>? maskers = null) : IAthenaQueryFactory
 {
     public AthenaPrestoExecutable<T> Query<T>(AthenaTable table) where T : class, new()
+        => Create<T>(AthenaQueryDefinition.Create(table, AthenaEntityMap.For<T>()), table.ToSql());
+
+    public AthenaPrestoExecutable<T> Sql<T>(string sql, params object?[] parameters) where T : class, new()
+    {
+        var seed = AthenaSqlSource.Seed(sql, parameters, AthenaEntityMap.For<T>());
+
+        return Create<T>(seed, seed.RelatedTables.FirstOrDefault() ?? seed.Table);
+    }
+
+    private AthenaPrestoExecutable<T> Create<T>(AthenaQueryDefinition seed, string table) where T : class, new()
     {
         var map = AthenaEntityMap.For<T>();
         var guard = new AthenaColumnGuard(authorizer, typeof(T), maskers);
@@ -49,7 +68,7 @@ internal sealed class AthenaQueryFactory(
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
                 .Build());
 
-            scope?.RecordRefusal(refused, settings.AuditDetail, origin: null, table.ToSql());
+            scope?.RecordRefusal(refused, settings.AuditDetail, origin: null, table);
             throw refused;
         }
 
@@ -57,7 +76,7 @@ internal sealed class AthenaQueryFactory(
             runner,
             settings,
             interceptors.Aggregate(
-                (AthenaQueryDefinition.Create(table, map) with
+                (seed with
                 {
                     Columns = columns.Select(c => guard.Mask(c).SelectSql).ToArray(),
                     MaskedColumns = guard.Masked

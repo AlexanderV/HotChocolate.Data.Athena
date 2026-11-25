@@ -104,6 +104,20 @@ public class Query
     public Task<IReadOnlyList<AthenaAggregateRow>> GetOrderTagsAggregate(IResolverContext context, CancellationToken ct)
         => context.AthenaAggregation<OrderTag>(Table).ExecuteAsync(ct);
 
+    // SRC-11: a select of the server is the table; the client filters, sorts and pages on top of it.
+    [UseOffsetPaging(IncludeTotalCount = true)]
+    [UseFiltering]
+    [UseSorting]
+    public Task<CollectionSegment<CustomerSpend>> GetCustomerSpend(IResolverContext context, decimal minAmount, CancellationToken ct)
+        => context.AthenaSql<CustomerSpend>(
+            """
+            SELECT c.name AS customer, sum(o.amount) AS total, count(*) AS orders
+            FROM memory.default.orders o JOIN memory.default.customers c ON c.id = o.customer
+            WHERE o.amount > {0}
+            GROUP BY c.name
+            """,
+            minAmount).ToCollectionSegmentAsync(context, ct);
+
     [UseSorting]
     public IExecutable<Visit> GetVisits(IResolverContext context) => context.AthenaQuery<Visit>("memory.default.visits");
 
@@ -1046,4 +1060,13 @@ public class BasketRow
 
     [AthenaUnnest("lines")]
     public BasketLine? Line { get; set; }
+}
+
+public class CustomerSpend
+{
+    public string? Customer { get; set; }
+
+    public decimal Total { get; set; }
+
+    public long Orders { get; set; }
 }
