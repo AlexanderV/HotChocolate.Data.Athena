@@ -107,6 +107,17 @@ public readonly record struct AthenaTable
             ".",
             new[] { Catalog, Database, Name }.Where(part => part is not null).Select(part => PrestoSqlFormatter.QuoteIdentifier(part!)));
 
+    /// <summary>
+    /// The metadata table of an Iceberg table: <c>"orders$snapshots"</c> for <c>suffix</c> <c>snapshots</c>, in the same database
+    /// and catalog. The other kinds are <c>history</c>, <c>manifests</c>, <c>files</c>, <c>partitions</c> and <c>refs</c>.
+    /// </summary>
+    public AthenaTable Metadata(string suffix)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(suffix);
+
+        return new AthenaTable($"{Name}${suffix}", Database, Catalog);
+    }
+
     /// <summary>The last identifier of a table written as SQL: <c>"db"."zones"</c> is <c>"zones"</c>.</summary>
     internal static string LastPart(string sql)
     {

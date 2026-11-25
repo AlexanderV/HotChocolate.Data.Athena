@@ -176,7 +176,8 @@ public static class AthenaRequestExecutorBuilderExtensions
         builder.Services.AddSingleton(new AthenaTableRegistration(
             typeof(T),
             registration.Table,
-            options.Arguments.HasFlag(AthenaArguments.AsOf) || options.Arguments.HasFlag(AthenaArguments.AsOfVersion)));
+            options.Arguments.HasFlag(AthenaArguments.AsOf) || options.Arguments.HasFlag(AthenaArguments.AsOfVersion)
+                || options.IcebergMetadata != AthenaIcebergMetadata.None));
 
         if (options.Settings is { } settings)
         {

@@ -82,6 +82,7 @@ The table `zoo_db.events` has no column `user_name` that `Event.UserName` is map
 - [HC-02](HC-02-schema-without-code.md) — `AddAthenaEntity<T>` реєструє пару «сутність — таблиця» для цієї перевірки сам
 - [TEN-05](TEN-05-table-sets.md) — Безпечний вибір таблиці: набір таблиць із білим списком
 - [SRC-15](SRC-15-try-cast-columns.md) — Безпечне приведення брудних даних: колонка `TryCast` не перевіряється
+- [SRC-16](SRC-16-iceberg-metadata-tables.md) — Таблиці метаданих Iceberg як поля
 
 ---
 

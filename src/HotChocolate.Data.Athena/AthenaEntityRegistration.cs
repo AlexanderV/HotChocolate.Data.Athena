@@ -94,6 +94,14 @@ public sealed class AthenaEntityOptions
     public string? Description { get; set; }
 
     /// <summary>
+    /// The metadata tables of an Iceberg table to read as fields: <c>ordersSnapshots</c>, <c>ordersHistory</c>, … They show the
+    /// versions, the manifests and the files of the table, and the paths of its files: leave out what clients do not need. Each
+    /// is a list with <c>where</c>, <c>order</c>, <c>skip</c> and <c>take</c>; the rows are those of the types
+    /// <see cref="AthenaIcebergSnapshot"/> and the others, whose permissions, masks and limits are the ones of their own.
+    /// </summary>
+    public AthenaIcebergMetadata IcebergMetadata { get; set; }
+
+    /// <summary>
     /// Sets the settings of the entity, the same as <c>ConfigureAthenaEntity&lt;T&gt;</c>: limits, timeouts, the
     /// policy of the arguments. They apply to every generated field.
     /// </summary>
@@ -120,6 +128,11 @@ internal sealed record AthenaEntityRegistration(
     {
         get
         {
+            foreach (var kind in AthenaIcebergFields.Kinds.Where(k => Options.IcebergMetadata.HasFlag(k)))
+            {
+                yield return Name + kind;
+            }
+
             if (Fields.HasFlag(AthenaEntityFields.List))
             {
                 yield return Name;
@@ -164,7 +177,7 @@ internal sealed record AthenaEntityRegistration(
         var key = AthenaEntityMap.For(entityType).Key;
         var explicitly = !options.FieldsAreDefault;
 
-        if (fields == AthenaEntityFields.None)
+        if (fields == AthenaEntityFields.None && options.IcebergMetadata == AthenaIcebergMetadata.None)
         {
             throw new ArgumentException($"AddAthenaEntity<{entityType.Name}>(\"{name}\") would generate no field.", nameof(options));
         }
@@ -194,7 +207,7 @@ internal sealed record AthenaEntityRegistration(
             fields &= ~needKey;
         }
 
-        if (fields == AthenaEntityFields.None)
+        if (fields == AthenaEntityFields.None && options.IcebergMetadata == AthenaIcebergMetadata.None)
         {
             throw new ArgumentException($"AddAthenaEntity<{entityType.Name}>(\"{name}\") would generate no field.", nameof(options));
         }
@@ -268,6 +281,8 @@ internal static class AthenaEntityFieldBuilder
         {
             ConfigureByKey<T>(descriptor, registration);
         }
+
+        AthenaIcebergFields.Configure(descriptor, registration);
     }
 
     // where and order; the order of the middleware is paging, filtering, sorting like on the attributes.
