@@ -67,6 +67,7 @@ SELECT "snapshot_id", "committed_at", "operation", "summary" FROM "lake"."events
 - [API-07](API-07-table-check-at-startup.md) — Перевірка таблиць при запуску
 - [SEC-04](SEC-04-column-authorization.md) — Авторизація колонок у фільтрах, сортуванні й групуванні
 - [GQL-16](GQL-16-server-sort-order.md) — Порядок сортування від сервера
+- [SRC-17](SRC-17-consistent-read.md) — Єдиний момент часу для запитів одного GraphQL-запиту
 
 ---
 

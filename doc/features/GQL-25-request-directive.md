@@ -17,7 +17,7 @@
 ```csharp
 builder.Services
     .AddGraphQLServer()
-    .AddAthenaDirective();                            // усі п'ять аргументів
+    .AddAthenaDirective();                            // усі шість аргументів
 ```
 
 ```csharp
@@ -38,6 +38,7 @@ query ($budget: Long) @athena(maxScannedBytes: $budget) { orders { id } }
 | `maxScannedBytes` (від 1) | байти, які операція може просканувати | `MaxScannedBytesPerRequest` |
 | `maxQueries` (від 1) | кількість запитів до Athena в операції | `MaxQueriesPerRequest` |
 | `maxAge` (секунди, від 0) | вік результату: з кешу шлюзу й з повторного використання в Athena | `CacheDuration` і `ResultReuseMaxAge` |
+| `asOf` (дата й час) | момент, на який Iceberg-таблиці операції читаються в усіх її запитах ([SRC-17](SRC-17-consistent-read.md)) | `ConsistentRead` сутності; `MinAsOf` і `MaxAsOfAge` її політики |
 | `strict` (`true` / `false`) | `take` понад `MaxLimit` і `skip` понад `MaxOffset` відхиляються, а не зменшуються ([COST-22](COST-22-limit-overflow-policy.md)) | `TakeOverLimit` і `SkipOverLimit`: відмова будь-якої зі сторін |
 
 Значення поза діапазоном відхиляються з кодом `ATHENA_ARGUMENT_OUT_OF_RANGE` ще до першого запиту. Вичерпані межі дають ті самі помилки, що й межі сервера: `ATHENA_QUERY_LIMIT_EXCEEDED`, `ATHENA_SCAN_BUDGET_EXCEEDED`, а коли вийшов час — `ATHENA_QUERY_TIMEOUT`.
@@ -75,6 +76,7 @@ builder.Services.AddSingleton<IAthenaRequestLimitsProvider, HeaderLimits>();
 - [BUG-12](BUG-12-total-timeout.md) — Загальний дедлайн запиту
 - [SRC-26](SRC-26-client-argument-policy.md) — Політика аргументів клієнта
 - PERF-09, OBS-12 — відкриті пункти [чекліста](../checklist.md); [COST-18](COST-18-operation-settings.md) і [TEN-04](TEN-04-user-settings.md) — зроблено
+- [SRC-17](SRC-17-consistent-read.md) — Єдиний момент часу для запитів одного GraphQL-запиту
 
 ---
 

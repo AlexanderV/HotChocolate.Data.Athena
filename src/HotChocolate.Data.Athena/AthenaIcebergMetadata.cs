@@ -29,6 +29,7 @@ public enum AthenaIcebergMetadata
 }
 
 /// <summary>A row of <c>"table$snapshots"</c>: a version of the table that can be read with <c>asOfVersion</c>.</summary>
+[AthenaSettings(ConsistentRead = false)]
 public class AthenaIcebergSnapshot
 {
     [AthenaColumn("committed_at")]
@@ -51,6 +52,7 @@ public class AthenaIcebergSnapshot
 }
 
 /// <summary>A row of <c>"table$history"</c>: a moment a snapshot became the current one.</summary>
+[AthenaSettings(ConsistentRead = false)]
 public class AthenaIcebergHistory
 {
     [AthenaColumn("made_current_at")]
@@ -68,6 +70,7 @@ public class AthenaIcebergHistory
 }
 
 /// <summary>A row of <c>"table$manifests"</c>.</summary>
+[AthenaSettings(ConsistentRead = false)]
 public class AthenaIcebergManifest
 {
     public string? Path { get; set; }
@@ -91,6 +94,7 @@ public class AthenaIcebergManifest
 }
 
 /// <summary>A row of <c>"table$files"</c>: a data file of the current snapshot. The columns of statistics per column are not read.</summary>
+[AthenaSettings(ConsistentRead = false)]
 public class AthenaIcebergFile
 {
     /// <summary><c>0</c> data, <c>1</c> position deletes, <c>2</c> equality deletes.</summary>
@@ -110,6 +114,7 @@ public class AthenaIcebergFile
 }
 
 /// <summary>A row of <c>"table$refs"</c>: a branch or a tag.</summary>
+[AthenaSettings(ConsistentRead = false)]
 public class AthenaIcebergRef
 {
     public string? Name { get; set; }

@@ -146,7 +146,7 @@ internal sealed class AthenaRelationFilters(
         // What the subquery reads is paid for like what the query reads.
         addSubquery(query.Table, AthenaScanEstimate.For(scanned, options) ?? 0);
 
-        return $"{(request.Match == AthenaRelationMatch.Some ? "" : "NOT ")}EXISTS (SELECT 1 FROM {query.Table} AS {Alias} "
+        return $"{(request.Match == AthenaRelationMatch.Some ? "" : "NOT ")}EXISTS (SELECT 1 FROM {query.Table}{AthenaConsistentReads.Clause(context, options)} AS {Alias} "
             + $"WHERE {string.Join(" AND ", query.Predicates)})";
     }
 

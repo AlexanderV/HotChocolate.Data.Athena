@@ -114,7 +114,7 @@ internal static class AthenaClientArguments
         }
     }
 
-    private static void CheckMoment(AthenaArgumentPolicy policy, DateTimeOffset moment, DateTimeOffset now)
+    internal static void CheckMoment(AthenaArgumentPolicy policy, DateTimeOffset moment, DateTimeOffset now)
     {
         if (policy.EarliestAsOf is { } earliest && moment < earliest)
         {

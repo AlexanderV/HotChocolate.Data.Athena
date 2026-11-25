@@ -124,6 +124,11 @@ public sealed partial record AthenaQueryDefinition
     /// </summary>
     public AthenaUnnest? Unnest { get; init; }
 
+    /// <summary>The clause that reads a table as it was at <paramref name="moment"/>.</summary>
+    internal static string TimeTravelAt(DateTimeOffset moment)
+        => "FOR TIMESTAMP AS OF TIMESTAMP "
+            + $"'{moment.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture)} UTC'";
+
     /// <summary>The rows come from a query of the server, not from a table (SRC-11).</summary>
     internal bool IsDerived => Table.StartsWith('(');
 

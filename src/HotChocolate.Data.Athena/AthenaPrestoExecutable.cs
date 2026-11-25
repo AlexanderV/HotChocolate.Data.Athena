@@ -136,8 +136,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     public AthenaPrestoExecutable<T> AsOf(DateTimeOffset timestamp)
         => With(RequireTable(_query) with
         {
-            TimeTravel = "FOR TIMESTAMP AS OF TIMESTAMP "
-                + $"'{timestamp.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture)} UTC'"
+            TimeTravel = AthenaQueryDefinition.TimeTravelAt(timestamp)
         });
 
     /// <summary>

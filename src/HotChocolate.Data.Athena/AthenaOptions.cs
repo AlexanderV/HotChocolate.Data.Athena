@@ -201,6 +201,15 @@ public sealed class AthenaOptions
     public bool JoinRelations { get; set; } = true;
 
     /// <summary>
+    /// Every query of one GraphQL request reads an Iceberg table as it was at one moment, so that parents and their related rows,
+    /// a page and its count agree even when the table is written during the request (SRC-17). The moment is the first
+    /// query of the request, or the one the client names with <c>@athena(asOf: …)</c> within the limits of
+    /// <see cref="AthenaArgumentPolicy.MinAsOf"/> and <see cref="AthenaArgumentPolicy.MaxAsOfAge"/>. For Iceberg tables only: set it
+    /// for the entities that are, or globally when all are. <c>false</c> by default.
+    /// </summary>
+    public bool ConsistentRead { get; set; }
+
+    /// <summary>
     /// What the client may do with the arguments of <c>[UseAthenaArguments]</c>: which of them it may send, the
     /// default of those it leaves out and how far back or how small a sample it may ask for. Everything is allowed
     /// by default. <c>[AthenaSettings]</c> and the settings of an entity or of a field replace single values.

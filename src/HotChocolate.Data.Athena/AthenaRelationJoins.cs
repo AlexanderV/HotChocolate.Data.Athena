@@ -247,7 +247,7 @@ internal static class AthenaRelationJoins
         var ranked = relation.UniqueKey
             ? string.Empty
             : $", row_number() OVER (PARTITION BY {string.Join(", ", childKeys.Select(k => k.Sql))}) AS {Rank}";
-        var inner = $"SELECT {string.Join(", ", columns.Select(c => guard.Mask(c).SelectSql))}{ranked} FROM {query.Table}{where}";
+        var inner = $"SELECT {string.Join(", ", columns.Select(c => guard.Mask(c).SelectSql))}{ranked} FROM {query.Table}{AthenaConsistentReads.Clause(context, options)}{where}";
         var outer = $"SELECT {string.Join(", ", items.Select(i => $"{i.Column.Alias} AS {i.Alias}"))} FROM ({inner}){(relation.UniqueKey ? string.Empty : $" WHERE {Rank} = 1")}";
         var alias = PrestoSqlFormatter.QuoteIdentifier($"athena_j{number}");
         var on = string.Join(

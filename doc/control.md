@@ -342,6 +342,7 @@
 | [SRC-14](features/SRC-14-expression-arguments.md) колонки з аргументами | значення аргументів поля `priceIn(rate: 1.1)` | `[AthenaArgument]`: тип, `Default`, `Min`, `Max`, `MaxLength`; вираз у `[AthenaExpression]` | фільтр і сортування за такою колонкою |
 | [SRC-15](features/SRC-15-try-cast-columns.md) `TryCast` для брудних даних | немає: клієнт вибирає поле, як завжди | `[AthenaColumn(TryCast = true, CastType = …)]` | `TRY(...)` довільного виразу |
 | [SRC-16](features/SRC-16-iceberg-metadata-tables.md) метадані Iceberg як поля | `where`, `order`, `skip`, `take` над знімками, історією, маніфестами, файлами | `AthenaEntityOptions.IcebergMetadata`; права, маски й ліміти типів `AthenaIceberg…` | читання таблиці за гілкою чи тегом (SRC-25) |
+| [SRC-17](features/SRC-17-consistent-read.md) єдиний момент для запиту | `query @athena(asOf: "…")` на операції | `ConsistentRead` (глобально, сутність, поле); `AthenaRequestLimits.AsOf` з провайдера; `MinAsOf`, `MaxAsOfAge` сутності; `AddAthenaDirective(o => o.AsOf = false)` | читання за ідентифікатором знімка на весь запит |
 
 ### Типи даних і мапінг
 
@@ -363,7 +364,7 @@
 | [GQL-06](features/GQL-06-distinct.md) `DISTINCT` | `distinct: true` — де сервер увімкнув | `.Distinct()` примусово | |
 | [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` | прапорці `[UseAthenaArguments]` на поле; дозвіл, типові значення й межі в `AthenaArgumentPolicy` ([SRC-26](features/SRC-26-client-argument-policy.md)) | `maxAge` (PERF-09), `sampleMethod` (SRC-28), `fullScan` (GQL-26) |
 | [GQL-08](features/GQL-08-backward-cursor-paging.md) пагінація назад | `last`, `before` | `[UsePaging(AllowBackwardPagination = false)]` прибирає аргументи | |
-| [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | `asOf` для всієї операції (SRC-17); `explain` (GQL-14) |
+| [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | `explain` (GQL-14) |
 | [GQL-16](features/GQL-16-server-sort-order.md) сортування з боку сервера | `order` діє, коли сервер не задав примусового порядку, і впорядковує рівні за ним рядки; колонку примусового порядку клієнт не змінить | `DefaultOrder` / `ForcedOrder` в `AthenaSettings` (глобально, сутність, поле, конфігурація); `.OrderBy` / `.ThenBy`, `.OrderByDefault` / `.ThenByDefault` у резолвері; сторінки за `skip` без порядку — за ключем | порядок `NULL` у порядку сервера (GQL-15) |
 | [GQL-09](features/GQL-09-entity-key.md) ключ сутності | курсори й рядки зв'язку впорядковані за ключем; клієнт ключа не вибирає | `[AthenaKey]` на властивості, інакше `Id`; лямбда в `ToConnectionAsync` має перевагу | запис за ключем (SRC-18), поле «за ключем» (HC-13) |
 
@@ -439,7 +440,6 @@
 | HC-06 | `first` / `after` на полі зв'язку, поверх SRC-03 | межі — SRC-26, налаштування зв'язку — SRC-29 |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |
-| SRC-17 | аргумент `asOf` у директиві операції `@athena` ([GQL-25](features/GQL-25-request-directive.md)) | межі з налаштувань; клієнт лише звужує; сервер може заповнити ті самі значення сам, наприклад із заголовка |
 | GQL-26, HC-16 | `fullScan: true`; opt-in для дорогих полів | сервер вмикає на полі |
 | PERF-14 | клас пріоритету в директиві операції | сервер задає класи й хто який може обрати |
 | GQL-14, OBS-12 | клієнт просить SQL, план, статистику, вартість | сервер вирішує для кожного запиту (роль, середовище) |

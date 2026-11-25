@@ -168,6 +168,22 @@ public sealed class AthenaRequestScope(
     /// <summary>The request refuses a <c>take</c> or <c>skip</c> above the limits instead of lowering it.</summary>
     internal bool Strict => _limits.Strict;
 
+    private DateTimeOffset? _snapshotAt;
+
+    /// <summary>
+    /// The moment the Iceberg tables of the request are read at (SRC-17): the one the client or the server named, else the
+    /// time of the first query that asks. <paramref name="pinned"/> says a client or a provider named it.
+    /// </summary>
+    internal DateTimeOffset SnapshotAt(out bool pinned)
+    {
+        lock (_limitsSync)
+        {
+            pinned = _limits.AsOf is not null;
+
+            return _limits.AsOf ?? (_snapshotAt ??= _time.GetUtcNow());
+        }
+    }
+
     /// <summary>
     /// The time a statement may take: <paramref name="configured"/> or what is left of the time limit of the
     /// request, whichever is shorter. <see cref="Timeout.InfiniteTimeSpan"/> and <c>null</c> mean no limit.

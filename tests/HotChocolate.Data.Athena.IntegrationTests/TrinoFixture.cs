@@ -3,6 +3,7 @@ using System.Text.Json;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using HotChocolate.Execution;
+using HotChocolate.Execution.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace HotChocolate.Data.Athena.IntegrationTests;
@@ -398,9 +399,10 @@ public sealed class TrinoFixture : IAsyncLifetime
     public async Task<JsonElement> ExecuteAsync(
         string query,
         Action<AthenaOptions>? configure = null,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null,
+        Action<IRequestExecutorBuilder>? configureSchema = null)
     {
-        var json = await ExecuteRawAsync(query, configure, configureServices);
+        var json = await ExecuteRawAsync(query, configure, configureServices, configureSchema);
         var document = JsonDocument.Parse(json);
 
         Assert.False(document.RootElement.TryGetProperty("errors", out _), json);
@@ -411,19 +413,23 @@ public sealed class TrinoFixture : IAsyncLifetime
     public async Task<string> ExecuteRawAsync(
         string query,
         Action<AthenaOptions>? configure = null,
-        Action<IServiceCollection>? configureServices = null)
+        Action<IServiceCollection>? configureServices = null,
+        Action<IRequestExecutorBuilder>? configureSchema = null)
     {
         var services = new ServiceCollection();
         configureServices?.Invoke(services);
 
-        var executor = await services
+        var builder = services
             .AddSingleton<IAthenaQueryRunner>(Runner)
             .AddAthenaGateway(configure)
             .AddGraphQLServer()
             .AddQueryType<Query>()
             .AddAthenaFiltering()
-            .AddSorting()
-            .BuildRequestExecutorAsync();
+            .AddSorting();
+
+        configureSchema?.Invoke(builder);
+
+        var executor = await builder.BuildRequestExecutorAsync();
 
         return (await executor.ExecuteAsync(query)).ToJson();
     }

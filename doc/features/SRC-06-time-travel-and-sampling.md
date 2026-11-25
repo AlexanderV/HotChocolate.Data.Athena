@@ -40,6 +40,7 @@ context.AthenaQuery<Event>("events").Sample(10, AthenaSampleMethod.System);
 - [API-03](API-03-execution-parameters.md) — Параметризоване виконання
 - [BUG-22](BUG-22-time-travel-with-sampling.md) — Time travel разом із вибіркою
 - [SRC-16](SRC-16-iceberg-metadata-tables.md) — Таблиці метаданих Iceberg як поля: знімки, з яких вибирають версію
+- [SRC-17](SRC-17-consistent-read.md) — Єдиний момент часу для запитів одного GraphQL-запиту
 
 ---
 

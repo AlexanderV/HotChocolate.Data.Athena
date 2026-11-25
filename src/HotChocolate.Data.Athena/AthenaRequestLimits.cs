@@ -34,6 +34,12 @@ public sealed record AthenaRequestLimits
     /// </summary>
     public bool Strict { get; init; }
 
+    /// <summary>
+    /// The moment the Iceberg tables of the request are read at, <c>@athena(asOf: …)</c> (SRC-17). Where both sides name one,
+    /// the earlier applies: the client cannot read newer data than the server allows.
+    /// </summary>
+    public DateTimeOffset? AsOf { get; init; }
+
     /// <summary>The smaller of every limit that both sides set; strict when either side is.</summary>
     public AthenaRequestLimits Narrow(AthenaRequestLimits? other)
         => other is null
@@ -44,7 +50,8 @@ public sealed record AthenaRequestLimits
                 MaxScannedBytes = Smaller(MaxScannedBytes, other.MaxScannedBytes),
                 MaxQueries = Smaller(MaxQueries, other.MaxQueries),
                 MaxAge = Smaller(MaxAge, other.MaxAge),
-                Strict = Strict || other.Strict
+                Strict = Strict || other.Strict,
+                AsOf = Smaller(AsOf, other.AsOf)
             };
 
     internal static T? Smaller<T>(T? first, T? second) where T : struct, IComparable<T>
@@ -71,7 +78,8 @@ public sealed record AthenaRequestLimits
                 MaxScannedBytes = Number(context, directive, AthenaDirectiveType.MaxScannedBytes, minimum: 1),
                 MaxQueries = (int?)Number(context, directive, AthenaDirectiveType.MaxQueries, minimum: 1),
                 MaxAge = Seconds(context, directive, AthenaDirectiveType.MaxAge, minimum: 0),
-                Strict = Value(context, directive, AthenaDirectiveType.Strict) is BooleanValueNode { Value: true }
+                Strict = Value(context, directive, AthenaDirectiveType.Strict) is BooleanValueNode { Value: true },
+                AsOf = Moment(context, directive, AthenaDirectiveType.AsOf)
             });
         }
 
@@ -84,6 +92,12 @@ public sealed record AthenaRequestLimits
 
         return node is VariableNode variable ? context.Variables.GetValue<IValueNode>(variable.Name.Value) : node;
     }
+
+    private static DateTimeOffset? Moment(IResolverContext context, DirectiveNode directive, string argument)
+        => Value(context, directive, argument) is StringValueNode text
+            && DateTimeOffset.TryParse(text.Value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var moment)
+                ? moment.ToUniversalTime()
+                : null;
 
     private static TimeSpan? Seconds(IResolverContext context, DirectiveNode directive, string argument, long minimum = 1)
         => Number(context, directive, argument, minimum) is { } seconds ? TimeSpan.FromSeconds(seconds) : null;
@@ -133,6 +147,9 @@ public sealed class AthenaDirectiveOptions
 
     /// <summary><c>strict</c>: a <c>take</c> or <c>skip</c> above the limits of the server is an error, not lowered.</summary>
     public bool Strict { get; set; } = true;
+
+    /// <summary><c>asOf</c>: the moment the Iceberg tables of the request are read at (<see cref="AthenaOptions.ConsistentRead"/>).</summary>
+    public bool AsOf { get; set; } = true;
 }
 
 internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : DirectiveType
@@ -143,6 +160,7 @@ internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : Dire
     public const string MaxQueries = "maxQueries";
     public const string MaxAge = "maxAge";
     public const string Strict = "strict";
+    public const string AsOf = "asOf";
 
     protected override void Configure(IDirectiveTypeDescriptor descriptor)
     {
@@ -169,6 +187,12 @@ internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : Dire
         if (options.MaxAge)
         {
             descriptor.Argument(MaxAge).Type<IntType>().Description("Seconds old a result may be; 0 asks for fresh data.");
+        }
+
+        if (options.AsOf)
+        {
+            descriptor.Argument(AsOf).Type<DateTimeType>()
+                .Description("The moment the Iceberg tables of the operation are read at, the same for all its queries; within the limits the server sets.");
         }
 
         if (options.Strict)

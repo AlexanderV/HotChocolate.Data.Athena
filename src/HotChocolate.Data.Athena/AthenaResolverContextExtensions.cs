@@ -323,7 +323,8 @@ public static class AthenaResolverContextExtensions
         return new AthenaPrestoExecutable<T>(
             context.Services.GetRequiredService<IAthenaQueryRunner>(),
             options,
-            query,
+            // One moment for every query of the request (SRC-17), unless the query reads another one.
+            AthenaConsistentReads.Pin(context, options, query),
             scope,
             // The context is reused once the request is over: what the audit needs is copied now.
             // The audit and the idempotency key (the path of the field) need to know where the query came from.
