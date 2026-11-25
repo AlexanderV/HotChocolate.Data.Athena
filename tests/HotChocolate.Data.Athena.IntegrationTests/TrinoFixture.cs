@@ -385,6 +385,19 @@ public sealed class TrinoFixture : IAsyncLifetime
         Action<AthenaOptions>? configure = null,
         Action<IServiceCollection>? configureServices = null)
     {
+        var json = await ExecuteRawAsync(query, configure, configureServices);
+        var document = JsonDocument.Parse(json);
+
+        Assert.False(document.RootElement.TryGetProperty("errors", out _), json);
+        return document.RootElement.GetProperty("data");
+    }
+
+    /// <summary>Executes <paramref name="query"/> and returns the response as it is, errors included.</summary>
+    public async Task<string> ExecuteRawAsync(
+        string query,
+        Action<AthenaOptions>? configure = null,
+        Action<IServiceCollection>? configureServices = null)
+    {
         var services = new ServiceCollection();
         configureServices?.Invoke(services);
 
@@ -397,11 +410,7 @@ public sealed class TrinoFixture : IAsyncLifetime
             .AddSorting()
             .BuildRequestExecutorAsync();
 
-        var json = (await executor.ExecuteAsync(query)).ToJson();
-        var document = JsonDocument.Parse(json);
-
-        Assert.False(document.RootElement.TryGetProperty("errors", out _), json);
-        return document.RootElement.GetProperty("data");
+        return (await executor.ExecuteAsync(query)).ToJson();
     }
 
     // The port answers before the engine accepts queries, and the engine answers `SELECT 1` before a node

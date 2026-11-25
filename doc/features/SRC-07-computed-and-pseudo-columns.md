@@ -40,6 +40,7 @@ WHERE (upper("species")) = 'LION' ORDER BY (upper("species")) ASC LIMIT 100
 - Сортування за обчислюваною колонкою, джерело якої вибрано виразом (дата партиції, `array`, маска), рахує ключ окремим елементом `SELECT` — [BUG-34](BUG-34-computed-sort-key-behind-select-item.md).
 - Віконні функції над групами агрегації пишуться без тексту SQL — [AGG-05](AGG-05-window-functions.md); над рядками, як тут.
 - [SRC-11](SRC-11-select-as-source.md) — Довільний `SELECT` розробника як джерело
+- [SRC-14](SRC-14-expression-arguments.md) — Обчислювані колонки з аргументами поля
 
 ---
 

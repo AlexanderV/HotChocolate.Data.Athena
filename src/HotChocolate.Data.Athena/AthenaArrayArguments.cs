@@ -289,7 +289,7 @@ internal static class AthenaArrays
     }
 
     // The value the client gave. A literal that holds a variable is not coerced yet: the variables are put in and the type coerces it.
-    private static object? Value(IResolverContext context, HotChocolate.Execution.Processing.ArgumentMap arguments, string name)
+    internal static object? Value(IResolverContext context, HotChocolate.Execution.Processing.ArgumentMap arguments, string name)
     {
         if (!arguments.TryGetValue(name, out var argument) || argument.IsDefaultValue)
         {

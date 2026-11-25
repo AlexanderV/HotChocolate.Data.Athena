@@ -131,7 +131,7 @@
 | № | Перевірка | Відповідь | Приклади |
 | --- | --- | --- | --- |
 | 1 | Змінює, **хто що бачить**? | клієнтові ніколи | фільтри рядків, авторизація колонок, маскування |
-| 2 | Це **текст SQL** або **ім'я в інфраструктурі**? | лише через логічне ім'я, яке оголосив сервер | вираз колонки → параметр виразу (SRC-14); workgroup → клас пріоритету (PERF-14); база чи таблиця → набір даних з білого списку ([TEN-05](features/TEN-05-table-sets.md)) |
+| 2 | Це **текст SQL** або **ім'я в інфраструктурі**? | лише через логічне ім'я, яке оголосив сервер | вираз колонки → параметр виразу ([SRC-14](features/SRC-14-expression-arguments.md)); workgroup → клас пріоритету (PERF-14); база чи таблиця → набір даних з білого списку ([TEN-05](features/TEN-05-table-sets.md)) |
 | 3 | Може **збільшити вартість або навантаження**? | клієнт лише звужує; розширити може тільки явною згодою там, де сервер дозволив | ліміти, бюджет, таймаут, `maxAge`; повне сканування — `fullScan: true` (GQL-26) |
 | 4 | Не впливає на відповідь узагалі? | не виноситься в GraphQL | параметри виконання, повтори, опитування, підпис курсорів, значення в журналах |
 
@@ -185,7 +185,7 @@
 | Власний `PrestoFilterVisitor` у контейнері | власна трансляція операторів фільтра в SQL | — |
 | Конвенція фільтрації Hot Chocolate | власні оператори ([FLT-06](features/FLT-06-custom-filter-operators.md)) | — |
 | Декоратор `IAthenaQueryRunner` | бачить і змінює готову інструкцію перед відправленням | текст уже перевірений guard-ом; після зміни його ніхто не перевіряє |
-| `[AthenaExpression]` | довільний SQL-вираз як колонка | без аргументів клієнта (SRC-14) |
+| `[AthenaExpression]` | довільний SQL-вираз як колонка | аргументи клієнта — `[AthenaArgument]` ([SRC-14](features/SRC-14-expression-arguments.md)) |
 
 Довільний `SELECT` розробника як джерело з фільтром і пагінацією клієнта поверх — `AthenaSql<T>` ([SRC-11](features/SRC-11-select-as-source.md)).
 
@@ -332,13 +332,14 @@
 | [SRC-05](features/SRC-05-resolver-field-columns.md) колонки поля-резолвера | вибірка полів | `[AthenaRequires]` на полі; оголошені колонки проходять перевірку доступу SEC-04 | |
 | [SRC-06](features/SRC-06-time-travel-and-sampling.md) time travel і вибірка | `asOf`, `asOfVersion`, `sample` — де сервер увімкнув | `.AsOf()`, `.AsOfVersion()`, `.Sample()` — значення сервера заміняє те саме налаштування клієнта; time travel і вибірка поєднуються ([BUG-22](features/BUG-22-time-travel-with-sampling.md)); `Allow…`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample`, `DefaultSample` ([SRC-26](features/SRC-26-client-argument-policy.md)) | метод вибірки (SRC-28) |
 | [SRC-26](features/SRC-26-client-argument-policy.md) політика аргументів клієнта | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` — у межах політики | `AthenaArgumentPolicy`: `Allow…`, `DefaultDistinct`, `DefaultSample`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample` — глобально, для сутності й поля | `sampleMethod` (SRC-28), `maxAge` (PERF-09), `fullScan` (GQL-26) |
-| [SRC-07](features/SRC-07-computed-and-pseudo-columns.md) обчислювані колонки | вибір, фільтр і сортування за колонкою | вираз задає `[AthenaExpression]` | вираз з аргументами клієнта (SRC-14) |
+| [SRC-07](features/SRC-07-computed-and-pseudo-columns.md) обчислювані колонки | вибір, фільтр і сортування за колонкою | вираз задає `[AthenaExpression]` | фільтр і сортування за колонкою з аргументами ([SRC-14](features/SRC-14-expression-arguments.md)) |
 | [SRC-08](features/SRC-08-filter-by-related-rows.md) фільтр батьків за пов'язаною таблицею | `where: { logs: { some / none / all / any } }`, `keeper: { … }` | `[AthenaRelation(Filterable = false)]`; `MaxRelationFilters` (глобально, для сутності й поля, `0` вимикає); `WhereRelated` і `WhereRelatedOne` у C# | умова за агрегатом дочірніх рядків (FLT-22), порядок за пов'язаною таблицею (SRC-13) |
 | [SRC-09](features/SRC-09-join-for-to-one-relations.md) `JOIN` для зв'язків «до одного» | немає: відповідь від вибору не залежить | `[AthenaRelation(Join = true)]`, `UniqueKey`; `JoinRelations` глобально, для сутності й поля | з'єднання вкладених і «до багатьох» зв'язків |
 | [SRC-10](features/SRC-10-unnest-as-rows.md) `UNNEST` як окреме поле | `where`, `order`, `skip`, `take` над елементом | `[AthenaUnnest("колонка", KeepEmpty = …)]` на властивості-елементі; права й маски властивості | позиція елемента (SRC-23), курсорні сторінки |
 | [SRC-11](features/SRC-11-select-as-source.md) `SELECT` розробника як джерело | вибір полів, `where`, `order`, сторінки поверх запиту | `AthenaSql<T>` і `IAthenaQueryFactory.Sql<T>`: текст і значення в ньому; таблиці запиту дозволені перевіркою джерел | `AsOf`, `Sample` і умова за пов'язаною таблицею (нема таблиці батька) |
 | [SRC-12](features/SRC-12-composite-relation-keys.md) складені ключі зв'язків | немає: клієнт вибирає поле зв'язку, як завжди | імена колонок ключа через кому в `[AthenaRelation]` | |
 | [SRC-13](features/SRC-13-sort-by-related-column.md) порядок за колонкою пов'язаної таблиці | `order: [{ зв'язок: { колонка: ASC } }]` | `Join = true`, `Sortable`; право `Sort` на колонку пов'язаної сутності; `JoinRelations` | курсорні сторінки за таким порядком, порядок за агрегатом дочірніх |
+| [SRC-14](features/SRC-14-expression-arguments.md) колонки з аргументами | значення аргументів поля `priceIn(rate: 1.1)` | `[AthenaArgument]`: тип, `Default`, `Min`, `Max`, `MaxLength`; вираз у `[AthenaExpression]` | фільтр і сортування за такою колонкою |
 
 ### Типи даних і мапінг
 
@@ -429,7 +430,7 @@
 | --- | --- | --- |
 | GQL-15, FLT-20, MIX-01, MIX-08 | значення й поля в `order`: порядок `NULL`, без урахування регістру, вкладені поля | тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) |
 | FLT-11, FLT-13 – FLT-19, FLT-22 | нові оператори у `where` | конвенція фільтра; вимкнення — [FLT-23](features/FLT-23-disable-filter-operators.md); складність — SEC-05 |
-| SRC-24, SRC-14, SRC-27 | аргументи на полі сутності: фільтр і зріз масиву, ключ `map`, шлях JSON, параметр виразу, глибина ієрархії | сервер оголошує поле й межі аргументів |
+| SRC-24, SRC-27 | аргументи на полі сутності: ключ `map`, шлях JSON, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
 | AGG-13 – AGG-16, AGG-19, AGG-20, MIX-02, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
 | AGG-17, SRC-23, MIX-03, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
@@ -468,7 +469,7 @@
 | Можливість | Перевірка | Що клієнт має натомість |
 | --- | --- | --- |
 | Фільтри рядків, авторизація колонок | 1 | нічого |
-| SQL-вирази обчислюваних колонок, довільний SQL | 2 | параметри виразу, які оголосив сервер (SRC-14) |
+| SQL-вирази обчислюваних колонок, довільний SQL | 2 | параметри виразу, які оголосив сервер ([SRC-14](features/SRC-14-expression-arguments.md)) |
 | Workgroup | 2 | клас пріоритету (PERF-14) |
 | Каталог, база, таблиця, `OutputLocation` | 2 | логічний набір даних з переліку сервера ([TEN-05](features/TEN-05-table-sets.md)) |
 | Які аргументи має поле і в яких межах | — | нічого: це схема, її задає сервер |

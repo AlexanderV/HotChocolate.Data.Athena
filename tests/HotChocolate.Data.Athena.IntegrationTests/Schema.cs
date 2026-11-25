@@ -123,6 +123,11 @@ public class Query
     [UseSorting]
     public IExecutable<Shipment> GetShipments(IResolverContext context) => context.AthenaQuery<Shipment>("memory.default.shipments");
 
+    // SRC-14: computed columns with arguments.
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<PricedOrder> GetPricedOrders(IResolverContext context) => context.AthenaQuery<PricedOrder>(Table);
+
     [UseSorting]
     public IExecutable<Visit> GetVisits(IResolverContext context) => context.AthenaQuery<Visit>("memory.default.visits");
 
@@ -1107,4 +1112,19 @@ public class Depot
     public string? Region { get; set; }
 
     public long Number { get; set; }
+}
+
+public class PricedOrder
+{
+    public string Id { get; set; } = string.Empty;
+
+    public decimal Amount { get; set; }
+
+    [AthenaExpression("round(\"amount\" * {factor}, 2)")]
+    [AthenaArgument("factor", typeof(decimal), Min = 0, Max = 10)]
+    public decimal? AmountTimes { get; set; }
+
+    [AthenaExpression("concat(\"id\", {suffix})")]
+    [AthenaArgument("suffix", typeof(string), Default = "-x")]
+    public string? Tag { get; set; }
 }

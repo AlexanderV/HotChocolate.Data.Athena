@@ -201,6 +201,12 @@ internal static class AthenaRelationJoins
             read.AddRange(childMap.Columns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)));
         }
 
+        // The values of the arguments of a column belong to the selection of the field; the query of its own has it.
+        if (read.Any(column => column.Arguments is not null))
+        {
+            return null;
+        }
+
         foreach (var column in read.Distinct())
         {
             guard.Demand(column, AthenaColumnUsage.Select);

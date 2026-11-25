@@ -46,8 +46,10 @@ public sealed class AthenaEntityMap
                 InvalidValueHandling = x.a?.InvalidValueHandlingOverride,
                 NonFiniteNumberHandling = x.a?.NonFiniteNumberHandlingOverride,
                 Encoding = x.encoding,
+                Arguments = ArgumentsOf(type, x.p),
+                Template = x.p.IsDefined(typeof(AthenaArgumentAttribute)) ? x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql : null,
                 Expression = x.encoding?.ValueExpression
-                    ?? x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql
+                    ?? Unfilled(x.p, x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql)
                     // The element of an unnested array is known by the name the statement gives it.
                     ?? (x.p.IsDefined(typeof(AthenaUnnestAttribute)) ? AthenaQueryDefinition.ElementAlias : null),
                 IsNullable = Nullable.GetUnderlyingType(x.p.PropertyType) is not null
@@ -59,6 +61,8 @@ public sealed class AthenaEntityMap
         var stored = columns
             .Where(c => c.Encoding is not null || !(c.Property.IsDefined(typeof(AthenaExpressionAttribute)) || c.Property.IsDefined(typeof(AthenaUnnestAttribute))))
             .ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
+
+        _stored = stored;
 
         Columns = columns
             .Select(c => GetReads(type, c, stored) is { Count: > 0 } reads
@@ -115,7 +119,8 @@ public sealed class AthenaEntityMap
 
         try
         {
-            return AthenaExpressionReads.Find(expression.Sql, stored.GetValueOrDefault);
+            // The columns it reads do not depend on the values of its arguments.
+            return AthenaExpressionReads.Find(column.Expression ?? expression.Sql, stored.GetValueOrDefault);
         }
         catch (GraphQLException) when (!expression.InheritAccess)
         {
@@ -132,6 +137,68 @@ public sealed class AthenaEntityMap
     }
 
     public bool HasPartitions => Columns.Any(c => c.IsPartition);
+
+    private readonly Dictionary<string, AthenaColumn> _stored = [];
+
+    private static AthenaArgumentAttribute[]? ArgumentsOf(Type type, PropertyInfo property)
+    {
+        var arguments = property.GetCustomAttributes<AthenaArgumentAttribute>().ToArray();
+
+        if (arguments.Length == 0)
+        {
+            return null;
+        }
+
+        var template = property.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql
+            ?? throw new InvalidOperationException($"`{type.Name}.{property.Name}` has [AthenaArgument] but no [AthenaExpression]: the arguments belong to its expression.");
+
+        if (property.PropertyType.IsValueType && Nullable.GetUnderlyingType(property.PropertyType) is null)
+        {
+            throw new InvalidOperationException(
+                $"`{type.Name}.{property.Name}` has arguments, so it has no value where they were not given: make it nullable.");
+        }
+
+        var named = arguments.Select(a => a.Name).ToArray();
+        var places = AthenaArgumentAttribute.Place().Matches(template).Select(m => m.Groups[1].Value).ToHashSet();
+
+        if (named.Distinct().Count() != named.Length)
+        {
+            throw new InvalidOperationException($"`{type.Name}.{property.Name}` names an argument twice.");
+        }
+
+        if (places.Except(named).FirstOrDefault() is { } missing)
+        {
+            throw new InvalidOperationException($"The expression of `{type.Name}.{property.Name}` has the place `{{{missing}}}`, which no [AthenaArgument] declares.");
+        }
+
+        if (named.Except(places).FirstOrDefault() is { } unused)
+        {
+            throw new InvalidOperationException($"`{type.Name}.{property.Name}` declares the argument `{unused}`, which its expression does not use.");
+        }
+
+        return arguments;
+    }
+
+    // The places of the arguments hold NULL until a query fills them in: the column is a valid expression without them.
+    private static string? Unfilled(PropertyInfo property, string? sql)
+        => sql is not null && property.IsDefined(typeof(AthenaArgumentAttribute))
+            ? AthenaArgumentAttribute.Place().Replace(sql, "NULL")
+            : sql;
+
+    /// <summary>
+    /// The column with the values of its arguments in their places; what it reads of other columns is read again, because
+    /// the expression is another text now.
+    /// </summary>
+    internal AthenaColumn Fill(AthenaColumn column, IReadOnlyDictionary<string, string> literals)
+    {
+        var sql = AthenaArgumentAttribute.Place().Replace(column.Template!, match => literals[match.Groups[1].Value]);
+
+        return column with
+        {
+            Expression = sql,
+            Reads = column.Reads.Count == 0 ? column.Reads : AthenaExpressionReads.Find(sql, _stored.GetValueOrDefault)
+        };
+    }
 
     /// <summary>
     /// The array the rows are unnested by (<see cref="AthenaUnnestAttribute"/>), <c>null</c> for an entity whose rows are
@@ -254,6 +321,12 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
 
     /// <summary>The SQL expression the value is computed with, <c>null</c> for a plain column.</summary>
     public string? Expression { get; init; }
+
+    /// <summary>The arguments of the expression (SRC-14), <c>null</c> for a column without any.</summary>
+    internal IReadOnlyList<AthenaArgumentAttribute>? Arguments { get; init; }
+
+    /// <summary>The expression with the places of its arguments, <see cref="Expression"/> has <c>NULL</c> in them.</summary>
+    internal string? Template { get; init; }
 
     /// <summary>
     /// The partition holds the date of this column in another form; <see cref="Expression"/> turns it into the date.

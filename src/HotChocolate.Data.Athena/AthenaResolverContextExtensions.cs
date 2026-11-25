@@ -103,6 +103,9 @@ public static class AthenaResolverContextExtensions
             ];
         }
 
+        // The values of the arguments of the computed columns go into their expressions (SRC-14).
+        columns = AthenaExpressionArguments.Fill(context, map, typeof(T), columns, context.GetSelectedField());
+
         var options = GetOptions(context, typeof(T));
 
         // The arrays the client cuts (`tags(take: 2)`) are read through filter and slice.

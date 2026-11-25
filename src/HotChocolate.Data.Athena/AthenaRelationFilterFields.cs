@@ -22,7 +22,9 @@ internal sealed class AthenaRelationFilterFields : TypeInterceptor
         {
             foreach (var field in filter.Fields.OfType<FilterFieldConfiguration>())
             {
-                if (field.Member?.GetCustomAttribute<AthenaRelationAttribute>() is { Filterable: false })
+                if (field.Member?.GetCustomAttribute<AthenaRelationAttribute>() is { Filterable: false }
+                    // The value of such a column depends on arguments, which a filter does not have (SRC-14).
+                    || field.Member?.IsDefined(typeof(AthenaArgumentAttribute)) == true)
                 {
                     field.Ignore = true;
                 }
@@ -32,7 +34,8 @@ internal sealed class AthenaRelationFilterFields : TypeInterceptor
         {
             foreach (var field in sort.Fields.OfType<SortFieldConfiguration>())
             {
-                if (field.Member?.GetCustomAttribute<AthenaRelationAttribute>() is { } relation && !(relation.Join && relation.Sortable))
+                if ((field.Member?.GetCustomAttribute<AthenaRelationAttribute>() is { } relation && !(relation.Join && relation.Sortable))
+                    || field.Member?.IsDefined(typeof(AthenaArgumentAttribute)) == true)
                 {
                     field.Ignore = true;
                 }
