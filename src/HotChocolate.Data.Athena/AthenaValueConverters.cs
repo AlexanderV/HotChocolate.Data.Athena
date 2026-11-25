@@ -85,6 +85,23 @@ public sealed class AthenaConverterAttribute(Type converter) : Attribute
     }
 }
 
+/// <summary>The value of a <c>uuid</c> column, which a literal of its own stands for.</summary>
+internal readonly record struct AthenaUuidLiteral(Guid Value);
+
+/// <summary>A column of the type <c>uuid</c> (<see cref="AthenaColumnAttribute.Uuid"/>): read as a guid, compared with a <c>UUID '...'</c> literal.</summary>
+internal sealed class AthenaUuidConverter : IAthenaValueConverter
+{
+    public static AthenaUuidConverter Instance { get; } = new();
+
+    public Type ModelType => typeof(Guid);
+
+    public Type StoredType => typeof(Guid);
+
+    public object FromStored(object stored) => stored;
+
+    public object ToStored(object model) => new AthenaUuidLiteral((Guid)model);
+}
+
 /// <summary>A column of epoch milliseconds (<c>bigint</c>) as a <see cref="DateTimeOffset"/> (UTC).</summary>
 public sealed class AthenaEpochMillisecondsConverter : AthenaValueConverter<DateTimeOffset, long>
 {

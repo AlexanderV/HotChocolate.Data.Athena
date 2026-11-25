@@ -84,6 +84,7 @@ public sealed class Cents : AthenaValueConverter<decimal, long>
 - [SRC-15](SRC-15-try-cast-columns.md) — `TRY_CAST` для брудних даних
 - [SRC-12](SRC-12-composite-relation-keys.md) — Ключі зв'язків
 - [API-07](API-07-table-check-at-startup.md) — Перевірка таблиць при запуску
+- [TYPE-06](TYPE-06-uuid-literal.md) — Колонка `uuid`: літерал, який пишеться без конвертера
 
 ---
 

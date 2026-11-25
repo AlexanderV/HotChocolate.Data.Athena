@@ -195,6 +195,7 @@
 | [TYPE-03](TYPE-03-row-subfield-projection.md) | Проєкція підполів `row`: читаються лише вибрані вкладені поля | клієнт вибором полів |
 | [TYPE-04](TYPE-04-bigint-as-string.md) | `bigint` рядком для клієнтів JavaScript | сервер |
 | [TYPE-05](TYPE-05-value-converters.md) | Конвертери значень: епоха ↔ момент, `'Y'` / `'N'` ↔ `bool`, рядкова дата ↔ `DateOnly` | сервер |
+| [TYPE-06](TYPE-06-uuid-literal.md) | Колонка `uuid` і літерал `UUID '…'` | сервер |
 
 ### GraphQL
 

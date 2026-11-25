@@ -28,6 +28,7 @@ Athena повертає всі значення текстом. Бібліоте
 | `varchar` зі значеннями з переліку | `enum` (за іменем або `[EnumMember]`, без урахування регістру) |
 | ціле число зі значеннями з переліку | `enum` з `[AthenaEnum(AthenaEnumStorage.Number)]` |
 | `varchar` з UUID | `Guid` |
+| `uuid` | `Guid` з `[AthenaColumn(Uuid = true)]` ([TYPE-06](TYPE-06-uuid-literal.md)): умови пишуться літералом `UUID '…'` |
 | `varbinary` | `byte[]` |
 
 ```csharp
@@ -62,6 +63,7 @@ public class AnimalLog
 - [TYPE-02](TYPE-02-complex-types.md) — Складні типи
 - [API-18](API-18-column-types.md) — Типи колонок результату (тип Athena в повідомленні про помилку)
 - [TYPE-05](TYPE-05-value-converters.md) — Конвертери значень
+- [TYPE-06](TYPE-06-uuid-literal.md) — Колонка `uuid` і літерал `UUID '…'`
 
 ---
 

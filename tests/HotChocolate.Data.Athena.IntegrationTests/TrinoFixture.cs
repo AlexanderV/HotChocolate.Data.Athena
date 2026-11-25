@@ -136,6 +136,17 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('k-4', NULL, 'N', NULL)
             """);
 
+        // A column of the type uuid, and the same guids as text (TYPE-06).
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.tokens (id varchar, uid uuid, text varchar)");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.tokens VALUES
+            ('t-1', UUID '3f2504e0-4f89-11d3-9a0c-0305e82c3301', '3f2504e0-4f89-11d3-9a0c-0305e82c3301'),
+            ('t-2', UUID '6ba7b810-9dad-11d1-80b4-00c04fd430c8', '6ba7b810-9dad-11d1-80b4-00c04fd430c8'),
+            ('t-3', UUID '3f2504e0-4f89-11d3-9a0c-0305e82c3301', NULL),
+            ('t-4', NULL, NULL)
+            """);
+
         // Every kind of value a double sorts by, each tie twice.
         await Runner.ExecuteAsync("CREATE TABLE memory.default.readings (id varchar, value double)");
         await Runner.ExecuteAsync(

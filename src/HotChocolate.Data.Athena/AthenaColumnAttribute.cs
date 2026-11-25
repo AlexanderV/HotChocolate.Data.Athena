@@ -40,6 +40,14 @@ public sealed class AthenaColumnAttribute : Attribute
     /// </summary>
     public string? CastType { get; set; }
 
+    /// <summary>
+    /// The column is of the SQL type <c>uuid</c> and the property is a <see cref="Guid"/> (TYPE-06): a value in a filter is written
+    /// as <c>UUID '...'</c>, because the engine does not compare a <c>uuid</c> with text. A column of text that holds a guid needs
+    /// nothing: its values are text literals, as they are for any other property of this type. Not for a partition column and not
+    /// for the key of a relation.
+    /// </summary>
+    public bool Uuid { get; set; }
+
     /// <summary>Overrides <see cref="AthenaOptions.NullHandling"/> for this column.</summary>
     public AthenaNullHandling NullHandling
     {

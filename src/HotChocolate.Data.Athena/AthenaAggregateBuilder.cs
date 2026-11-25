@@ -28,7 +28,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     {
         var column = _sourceMap.GetColumn(property);
 
-        return column.Converter is null
+        return !column.IsConverted
             ? column
             : throw new InvalidOperationException(
                 $"`{typeof(TSource).Name}.{column.Property.Name}` has a converter: the column holds {column.StoredType.Name}, and an aggregate or a group of it would be read as {column.Property.PropertyType.Name}.");

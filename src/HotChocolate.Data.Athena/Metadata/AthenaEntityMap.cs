@@ -177,7 +177,10 @@ public sealed class AthenaEntityMap
     // The column holds another type than the property does (TYPE-05).
     private static IAthenaValueConverter? ConverterOf(Type entity, PropertyInfo property, bool isPartition)
     {
-        if (property.GetCustomAttribute<AthenaConverterAttribute>() is not { } attribute)
+        var attribute = property.GetCustomAttribute<AthenaConverterAttribute>();
+        var uuid = property.GetCustomAttribute<AthenaColumnAttribute>() is { Uuid: true };
+
+        if (attribute is null && !uuid)
         {
             return null;
         }
@@ -187,7 +190,16 @@ public sealed class AthenaEntityMap
         if (isPartition)
         {
             throw new InvalidOperationException(
-                $"{name} is a partition column and has a converter: the engine prunes partitions by what they store, and the limits of a range are counted in what the property holds.");
+                $"{name} is a partition column and has a converter or is a uuid: the engine prunes partitions by what they store, and the limits of a range are counted in what the property holds.");
+        }
+
+        if (uuid)
+        {
+            return attribute is not null
+                ? throw new InvalidOperationException($"{name} is a uuid and has a converter: it is one or the other.")
+                : (Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType) == typeof(Guid)
+                    ? AthenaUuidConverter.Instance
+                    : throw new InvalidOperationException($"{name} is a uuid, and the property is {property.PropertyType.Name}: it has to be a Guid.");
         }
 
         if (property.IsDefined(typeof(AthenaUnnestAttribute)))
@@ -195,7 +207,7 @@ public sealed class AthenaEntityMap
             throw new InvalidOperationException($"{name} is the element of an unnested array and has a converter, which is not supported.");
         }
 
-        return attribute.Create(property);
+        return attribute!.Create(property);
     }
 
     private static AthenaArgumentAttribute[]? ArgumentsOf(Type type, PropertyInfo property)
@@ -367,6 +379,9 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
 
     /// <summary>Turns the value the column holds into the value of the property and back (TYPE-05), <c>null</c> for a column that holds the type of its property.</summary>
     internal IAthenaValueConverter? Converter { get; init; }
+
+    /// <summary>A converter that changes the value, not only the way it is written (a uuid does not).</summary>
+    internal bool IsConverted => Converter is not null and not AthenaUuidConverter;
 
     /// <summary>The type the column holds: the type of the property, or what its converter stores.</summary>
     internal Type StoredType => Converter?.StoredType ?? Property.PropertyType;

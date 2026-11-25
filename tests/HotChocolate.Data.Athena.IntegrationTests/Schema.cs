@@ -251,6 +251,17 @@ public class Query
     public IExecutable<Shape> GetShapes(IResolverContext context)
         => context.AthenaQuery<Shape>("memory.default.shapes");
 
+    // TYPE-06
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<Token> GetTokens(IResolverContext context)
+        => context.AthenaQuery<Token>("memory.default.tokens");
+
+    // TYPE-06: the same column, without saying that it is a uuid.
+    [UseFiltering]
+    public IExecutable<PlainToken> GetPlainTokens(IResolverContext context)
+        => context.AthenaQuery<PlainToken>("memory.default.tokens");
+
     // TYPE-05
     [UseFiltering]
     [UseSorting]
@@ -876,6 +887,25 @@ public class Origin
     public string? Country { get; set; }
 
     public string? City { get; set; }
+}
+
+// TYPE-06
+public class Token
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaColumn(Uuid = true)]
+    public Guid? Uid { get; set; }
+
+    public Guid? Text { get; set; }
+}
+
+public class PlainToken
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaColumn("uid")]
+    public Guid? Uid { get; set; }
 }
 
 // TYPE-05: columns that hold another type than their properties.

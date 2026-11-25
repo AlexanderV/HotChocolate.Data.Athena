@@ -618,11 +618,13 @@ public class PrestoFilterVisitor
             or DefaultFilterOperations.In or DefaultFilterOperations.NotIn
             or DefaultFilterOperations.GreaterThan or DefaultFilterOperations.GreaterThanOrEquals
             or DefaultFilterOperations.LowerThan or DefaultFilterOperations.LowerThanOrEquals
+            or DefaultFilterOperations.NotGreaterThan or DefaultFilterOperations.NotGreaterThanOrEquals
+            or DefaultFilterOperations.NotLowerThan or DefaultFilterOperations.NotLowerThanOrEquals
             or AthenaFilterOperations.NotEqualsOrNull or AthenaFilterOperations.NotInOrNull))
         {
             throw new GraphQLException(
                 $"`{operation.Field.Name}` does not work on `{field}`: the column holds {column.StoredType.Name}, and the property is converted from it. "
-                + "Compare it with eq, neq, in, nin, gt, gte, lt or lte.");
+                + "Compare it with eq, neq, in, nin, gt, gte, lt, lte, ngt, ngte, nlt or nlte.");
         }
 
         if (operation.Value is not IFilterValue { Value: { } value })

@@ -113,7 +113,8 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
             .Concat(ParentPartition is null ? [] : [(Type: parent, Name: ParentPartition)])
             .Concat(ChildKeys.Select(name => (Type: child, Name: name)))
             .Concat(ChildPartition is null ? [] : [(Type: child, Name: ChildPartition)])
-            .FirstOrDefault(key => key.Type.GetProperty(key.Name)?.IsDefined(typeof(AthenaConverterAttribute)) == true);
+            .FirstOrDefault(key => key.Type.GetProperty(key.Name) is { } property
+                && (property.IsDefined(typeof(AthenaConverterAttribute)) || property.GetCustomAttribute<AthenaColumnAttribute>() is { Uuid: true }));
 
         if (converted.Type is not null)
         {

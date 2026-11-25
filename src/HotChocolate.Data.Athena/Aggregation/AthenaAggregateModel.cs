@@ -187,7 +187,7 @@ internal static class AthenaAggregateSchema
 
     /// <summary>Only plain values can be grouped and aggregated; what a converter turns into another type cannot (TYPE-05).</summary>
     public static IEnumerable<AthenaColumn> Columns(Type entityType)
-        => AthenaEntityMap.For(entityType).Columns.Where(c => c.Kind == AthenaColumnKind.Scalar && c.Arguments is null && c.Converter is null);
+        => AthenaEntityMap.For(entityType).Columns.Where(c => c.Kind == AthenaColumnKind.Scalar && c.Arguments is null && !c.IsConverted);
 
     public static string FieldName(AthenaColumn column)
         => char.ToLowerInvariant(column.Property.Name[0]) + column.Property.Name[1..];

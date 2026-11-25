@@ -81,6 +81,8 @@ public static class PrestoSqlFormatter
                 return FormatValue(AthenaEnumMap.For(member.GetType()).ToStored(member));
             case Guid:
                 return FormatString(value.ToString()!);
+            case AthenaUuidLiteral uuid:
+                return $"UUID '{uuid.Value:D}'";
             default:
                 throw new NotSupportedException($"Values of type {value.GetType().Name} cannot be used in an Athena query.");
         }

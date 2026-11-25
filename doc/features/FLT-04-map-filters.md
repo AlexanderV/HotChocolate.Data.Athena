@@ -38,7 +38,7 @@
 - **Порожня мапа й `all`.** `all` над порожньою мапою істинне (як у `all_match` для порожнього масиву); рядок, де мапа `NULL`, не підходить жодному з `some` / `all` / `none` / `hasKey`: умова невідома. `any: false` знаходить порожні мапи, але не `NULL`.
 - **Фільтр не рахується фільтром по партиції** ([COST-02](COST-02-partition-filter-guard.md)), як і інші умови всередині значень. Умови входять у межі складності ([SEC-05](SEC-05-filter-complexity-limits.md)): кожна умова — у `MaxPredicates`, `some` / `all` / `none` — у `MaxDepth`, `hasKey` — одна умова.
 - Колонка перевіряється авторизацією й масками так само, як інші ([SEC-04](SEC-04-column-authorization.md), [SEC-10](SEC-10-column-masking.md)).
-- Значення `Guid` порівнюється як рядок, без `UUID '…'`: так, як і для звичайних колонок `uuid` ([TYPE-06](../checklist.md)); для мап `uuid` це поки не перевірено на рушії.
+- Значення `Guid` порівнюється як рядок, без `UUID '…'`: `[AthenaColumn(Uuid = true)]` ([TYPE-06](TYPE-06-uuid-literal.md)) на мапу не діє; для мап `uuid` це не перевірено на рушії.
 - Функції `map_keys` і `map_entries` додано до переліку функцій, дозволених у згенерованому SQL ([SEC-11](SEC-11-sql-source-check.md)).
 - `hasKey: null` — помилка, а не «усі рядки».
 - Перевірено модульними тестами (текст SQL, межі фільтра, схема) і на Trino 435 (15 запитів до таблиці з мапами: наявність ключа, значення, `all` на порожній мапі, `NULL`). Athena engine v3 — це Trino, але на живій Athena це не запускали.
@@ -52,6 +52,7 @@
 - [SEC-05](SEC-05-filter-complexity-limits.md) — Обмеження складності фільтра
 - [SEC-11](SEC-11-sql-source-check.md) — Перевірка джерел у згенерованому SQL
 - [FLT-05](FLT-05-json-field-filters.md) — Фільтри за JSON у рядковій колонці
+- [TYPE-06](TYPE-06-uuid-literal.md) — Колонка `uuid` і літерал `UUID '…'`
 
 ---
 
