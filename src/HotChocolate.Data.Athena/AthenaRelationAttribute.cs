@@ -70,6 +70,22 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
     /// </summary>
     public bool Filterable { get; set; } = true;
 
+    /// <summary>
+    /// Reads a to-one relation together with its parent: the statement of the parent <c>LEFT JOIN</c>s the related
+    /// table, so the related rows cost no query of their own (SRC-09). The related table is read whole, with the
+    /// conditions of its row filters, and joined by the engine: use it for small tables, such as dictionaries. A field
+    /// that has arguments, a related table whose partition the query does not narrow, and a request of a server that
+    /// turned <see cref="AthenaOptions.JoinRelations"/> off are read the usual way, by a query of their own.
+    /// </summary>
+    public bool Join { get; set; }
+
+    /// <summary>
+    /// The key of the related table is unique, so the join needs no care for a repeated key. Without it the first related
+    /// row of a key is chosen (<c>row_number()</c>), which is what the query of its own does too; with it a repeated key
+    /// repeats the parent row. Only with <see cref="Join"/>.
+    /// </summary>
+    public bool UniqueKey { get; set; }
+
     protected override void OnConfigure(
         IDescriptorContext context,
         IObjectFieldDescriptor descriptor,
@@ -121,6 +137,24 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
                     .Build());
             }
         });
+
+        if ((Join || UniqueKey) && (isMany || !Join))
+        {
+            throw new SchemaException(SchemaErrorBuilder.New()
+                .SetMessage(
+                    isMany
+                        ? $"The relation `{property.DeclaringType!.Name}.{property.Name}` reads many rows: {nameof(Join)} and {nameof(UniqueKey)} are for a to-one relation."
+                        : $"{nameof(UniqueKey)} of the relation `{property.DeclaringType!.Name}.{property.Name}` has a meaning with {nameof(Join)} only.")
+                .Build());
+        }
+
+        if (Join && (ParentPartition is not null || ChildPartition is not null))
+        {
+            // A join reads the whole related table: it is not narrowed by the partitions of the parents.
+            throw new SchemaException(SchemaErrorBuilder.New()
+                .SetMessage($"The relation `{property.DeclaringType!.Name}.{property.Name}` is read by a join, which does not narrow the related table by the partitions of the parents: drop {nameof(ParentPartition)} and {nameof(ChildPartition)}.")
+                .Build());
+        }
 
         if (!isMany && MaxPerParent > 0)
         {
@@ -233,6 +267,13 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         }
 
         var parent = context.Parent<object>();
+
+        // The statement of the parent read it together with the row (SRC-09): there is nothing to load.
+        if (context.Selection.Field is ObjectField { Member: PropertyInfo joined } && AthenaJoinedRelations.IsJoined(parent, joined))
+        {
+            return joined.GetValue(parent);
+        }
+
         var key = _parentKey.GetValue(parent);
         var partition = _parentPartition?.GetValue(parent);
 

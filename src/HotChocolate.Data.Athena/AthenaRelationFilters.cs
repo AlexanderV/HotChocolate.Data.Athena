@@ -183,16 +183,21 @@ internal sealed class AthenaRelationFilters(
 
     // The child column against the column of the parent, which the subquery names with the table of the parent.
     private string Equal(AthenaColumn child, AthenaColumn parent)
-    {
-        var parentSql = $"{parentTable}.{parent.Alias}";
-        var childType = Nullable.GetUnderlyingType(child.Property.PropertyType) ?? child.Property.PropertyType;
-        var parentType = Nullable.GetUnderlyingType(parent.Property.PropertyType) ?? parent.Property.PropertyType;
+        => EqualSql(child.Sql, child.Property.PropertyType, $"{parentTable}.{parent.Alias}", parent.Property.PropertyType);
 
-        // The engine does not compare text with a number or a uuid: the one that is not text is written as text.
+    /// <summary>
+    /// <c>child = parent</c>. The engine does not compare text with a number or a uuid: the side that is not text is
+    /// written as text.
+    /// </summary>
+    internal static string EqualSql(string childSql, Type childType, string parentSql, Type parentType)
+    {
+        childType = Nullable.GetUnderlyingType(childType) ?? childType;
+        parentType = Nullable.GetUnderlyingType(parentType) ?? parentType;
+
         return childType == parentType || (childType != typeof(string) && parentType != typeof(string))
-            ? $"{child.Sql} = {parentSql}"
+            ? $"{childSql} = {parentSql}"
             : childType == typeof(string)
-                ? $"{child.Sql} = CAST({parentSql} AS varchar)"
-                : $"CAST({child.Sql} AS varchar) = {parentSql}";
+                ? $"{childSql} = CAST({parentSql} AS varchar)"
+                : $"CAST({childSql} AS varchar) = {parentSql}";
     }
 }

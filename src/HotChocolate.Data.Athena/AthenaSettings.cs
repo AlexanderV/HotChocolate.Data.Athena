@@ -52,6 +52,9 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.NegationMatchesNull"/>
     public bool? NegationMatchesNull { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.JoinRelations"/>
+    public bool? JoinRelations { get; set; }
+
     /// <inheritdoc cref="AthenaOptions.Arguments"/>
     public AthenaArgumentPolicy Arguments { get; set; } = new();
 
@@ -186,6 +189,7 @@ public sealed class AthenaSettings
         options.TakeOverLimit = TakeOverLimit ?? options.TakeOverLimit;
         options.SkipOverLimit = SkipOverLimit ?? options.SkipOverLimit;
         options.NegationMatchesNull = NegationMatchesNull ?? options.NegationMatchesNull;
+        options.JoinRelations = JoinRelations ?? options.JoinRelations;
         options.Arguments.Merge(Arguments);
         options.DefaultOrder = DefaultOrder ?? options.DefaultOrder;
         options.ForcedOrder = ForcedOrder ?? options.ForcedOrder;
@@ -392,6 +396,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.NegationMatchesNull ?? default;
         set => Settings.NegationMatchesNull = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.JoinRelations"/>
+    public bool JoinRelations
+    {
+        get => Settings.JoinRelations ?? default;
+        set => Settings.JoinRelations = value;
     }
 
     /// <inheritdoc cref="AthenaArgumentPolicy.AllowSkip"/>

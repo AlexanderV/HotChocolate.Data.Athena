@@ -334,6 +334,7 @@
 | [SRC-26](features/SRC-26-client-argument-policy.md) політика аргументів клієнта | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` — у межах політики | `AthenaArgumentPolicy`: `Allow…`, `DefaultDistinct`, `DefaultSample`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample` — глобально, для сутності й поля | `sampleMethod` (SRC-28), `maxAge` (PERF-09), `fullScan` (GQL-26) |
 | [SRC-07](features/SRC-07-computed-and-pseudo-columns.md) обчислювані колонки | вибір, фільтр і сортування за колонкою | вираз задає `[AthenaExpression]` | вираз з аргументами клієнта (SRC-14) |
 | [SRC-08](features/SRC-08-filter-by-related-rows.md) фільтр батьків за пов'язаною таблицею | `where: { logs: { some / none / all / any } }`, `keeper: { … }` | `[AthenaRelation(Filterable = false)]`; `MaxRelationFilters` (глобально, для сутності й поля, `0` вимикає); `WhereRelated` і `WhereRelatedOne` у C# | умова за агрегатом дочірніх рядків (FLT-22), порядок за пов'язаною таблицею (SRC-13) |
+| [SRC-09](features/SRC-09-join-for-to-one-relations.md) `JOIN` для зв'язків «до одного» | немає: відповідь від вибору не залежить | `[AthenaRelation(Join = true)]`, `UniqueKey`; `JoinRelations` глобально, для сутності й поля | з'єднання вкладених і «до багатьох» зв'язків |
 
 ### Типи даних і мапінг
 
@@ -451,7 +452,7 @@
 | API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16 |
-| Джерела й типи | SRC-09, SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
+| Джерела й типи | SRC-11, SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |

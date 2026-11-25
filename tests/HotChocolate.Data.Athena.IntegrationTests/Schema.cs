@@ -617,6 +617,27 @@ public class Order
 
     [AthenaRelation("memory.default.customers", nameof(Customer), nameof(IntegrationTests.Customer.Id))]
     public Customer? CustomerInfo { get; set; }
+
+    // SRC-09: the customer is read together with the order.
+    [AthenaRelation("memory.default.customers", nameof(Customer), nameof(IntegrationTests.Customer.Id), Join = true)]
+    public Customer? CustomerJoined { get; set; }
+
+    [AthenaRelation("memory.default.customers", nameof(Customer), nameof(IntegrationTests.Customer.Id), Join = true, UniqueKey = true)]
+    public Customer? CustomerJoinedUnique { get; set; }
+
+    // The key of this table is not unique: acme is there twice.
+    [AthenaRelation("memory.default.dup_customers", nameof(Customer), nameof(DupCustomer.Id), Join = true)]
+    public DupCustomer? DupJoined { get; set; }
+
+    [AthenaRelation("memory.default.dup_customers", nameof(Customer), nameof(DupCustomer.Id), Join = true, UniqueKey = true)]
+    public DupCustomer? DupJoinedUnique { get; set; }
+}
+
+public class DupCustomer
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string? Name { get; set; }
 }
 
 public class Customer

@@ -86,6 +86,12 @@ public sealed partial record AthenaQueryDefinition
     /// </summary>
     internal IReadOnlyList<string> RelatedTables { get; init; } = [];
 
+    /// <summary>
+    /// The to-one relations that the statement reads together with the row (SRC-09): each is a <c>LEFT JOIN</c> after the
+    /// table, and its columns are select items. The count of the rows does not need them.
+    /// </summary>
+    internal IReadOnlyList<AthenaJoin> Joins { get; init; } = [];
+
     /// <summary>The grouping expressions.</summary>
     public IReadOnlyList<string> GroupBy { get; init; } = [];
 
@@ -496,7 +502,7 @@ public sealed partial record AthenaQueryDefinition
     /// <c>SELECT * FROM (SELECT ..., row_number() OVER (PARTITION BY key ORDER BY ...) AS "athena_rn" FROM ...)
     /// WHERE "athena_rn" &lt;= n</c>. The number is not a property of the entity: the rows are mapped without it.
     /// </summary>
-    private void AppendLimitedGroups(PrestoSqlContext sql)
+    private void AppendLimitedGroups(PrestoSqlContext sql, bool joins = true)
     {
         var limit = GroupLimit!;
 
@@ -511,13 +517,13 @@ public sealed partial record AthenaQueryDefinition
                 .Select(o => (o with { KeyAlias = o.Column.Alias }).Sql);
 
             sql.Append($"SELECT *, {RowNumber(limit.Keys.Select(k => k.Alias), order)} FROM (");
-            AppendSelect(sql);
+            AppendSelect(sql, joins: joins);
             sql.Append(")");
         }
         else
         {
             // In the window the names mean the columns of the table, whatever the select items are called.
-            AppendSelect(sql, [RowNumber(limit.Keys.Select(k => k.Sql), limit.Order.Select(o => o.Sql))]);
+            AppendSelect(sql, [RowNumber(limit.Keys.Select(k => k.Sql), limit.Order.Select(o => o.Sql))], joins);
         }
 
         var bounds = new List<string>();
@@ -556,51 +562,53 @@ public sealed partial record AthenaQueryDefinition
         if (GroupLimit is not null && !IsAggregate)
         {
             sql.Append("SELECT count(*) FROM (");
-            AppendLimitedGroups(sql);
+            AppendLimitedGroups(sql, joins: false);
             sql.Append(")");
         }
         else if (IsDistinct)
         {
             sql.Append("SELECT count(*) FROM (");
-            AppendSelect(sql);
+            AppendSelect(sql, joins: false);
             sql.Append($"{cap})");
         }
         else if (FiltersGroups)
         {
             // The condition reads the items of the groups, so they have to be computed.
             sql.Append("SELECT count(*) FROM (SELECT * FROM (");
-            AppendSelect(sql);
+            AppendSelect(sql, joins: false);
             sql.Append($") WHERE {string.Join(" AND ", GroupFilter)}{cap})");
         }
         else if (IsAggregate)
         {
             sql.Append($"SELECT count(*) FROM (SELECT {(GroupBy.Count > 0 ? "1" : "count(*)")}");
-            AppendFromWhereGroupBy(sql);
+            AppendFromWhereGroupBy(sql, joins: false);
             sql.Append($"{cap})");
         }
         else if (CountCap is not null)
         {
             sql.Append("SELECT count(*) FROM (SELECT 1");
-            AppendFromWhereGroupBy(sql);
+            AppendFromWhereGroupBy(sql, joins: false);
             sql.Append($"{cap})");
         }
         else
         {
             sql.Append("SELECT count(*)");
-            AppendFromWhereGroupBy(sql);
+            AppendFromWhereGroupBy(sql, joins: false);
         }
 
         return sql.GetSql();
     }
 
-    private void AppendSelect(PrestoSqlContext sql, IEnumerable<string>? sortKeys = null)
+    private void AppendSelect(PrestoSqlContext sql, IEnumerable<string>? sortKeys = null, bool joins = true)
     {
         var derived = GetDerivedKeys();
-        var items = Columns.Select(c => UseDerivedKey(c, derived)).Concat(sortKeys ?? [])
+        var items = Columns.Select(c => UseDerivedKey(c, derived))
+            .Concat(joins ? Joins.SelectMany(j => j.Items) : [])
+            .Concat(sortKeys ?? [])
             .Concat(CountInSelect ? [$"count(*) OVER () AS {PrestoSqlFormatter.QuoteIdentifier(TotalAlias)}"] : []);
 
         sql.Append($"SELECT {(IsDistinct ? "DISTINCT " : "")}{string.Join(", ", items)}");
-        AppendFromWhereGroupBy(sql);
+        AppendFromWhereGroupBy(sql, joins);
     }
 
     /// <summary>
@@ -670,7 +678,7 @@ public sealed partial record AthenaQueryDefinition
     [GeneratedRegex("^\"(?:[^\"]|\"\")*\"$")]
     private static partial Regex ColumnReference();
 
-    private void AppendFromWhereGroupBy(PrestoSqlContext sql)
+    private void AppendFromWhereGroupBy(PrestoSqlContext sql, bool joins = true)
     {
         var derived = GetDerivedKeys();
 
@@ -684,6 +692,15 @@ public sealed partial record AthenaQueryDefinition
         if (Sample is not null)
         {
             from += $" {Sample}";
+        }
+
+        // A join of a to-one relation: it neither adds nor removes a row, so counting does without it.
+        if (joins)
+        {
+            foreach (var join in Joins)
+            {
+                from += $" {join.Clause}";
+            }
         }
 
         var where = Predicates.Count > 0 ? $" WHERE {string.Join(" AND ", Predicates)}" : string.Empty;

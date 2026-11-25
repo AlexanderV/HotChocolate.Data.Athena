@@ -35,6 +35,7 @@
 | `MaxScannedBytesPerQuery` | байти, які може просканувати один запит Athena ([COST-11](COST-11-stop-query-over-budget.md)); `long.MaxValue` знімає межу |
 | `MaxFilterPredicates`, `MaxFilterDepth`, `MaxFilterListSize`, `MaxFilterPatternLength`, `MaxFilterRelations` | складність фільтра ([SEC-05](SEC-05-filter-complexity-limits.md)); `Unlimited` знімає межу |
 | `NullHandling`, `InvalidValueHandling`, `NonFiniteNumberHandling` | читання значень ([BUG-04](BUG-04-null-in-non-null-fields.md), [BUG-05](BUG-05-invalid-values.md), [BUG-07](BUG-07-nan-and-infinity.md)) |
+| `JoinRelations` | читати зв'язки з `Join = true` з'єднанням з батьком; `false` — кожен окремим запитом ([SRC-09](SRC-09-join-for-to-one-relations.md)) |
 | `AuditDetail` | скільки запиту потрапляє в запис аудиту; `Off` вимикає запис ([OBS-02](OBS-02-audit.md)) |
 
 ## Використання

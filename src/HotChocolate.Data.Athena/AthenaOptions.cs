@@ -194,6 +194,13 @@ public sealed class AthenaOptions
     public bool NegationMatchesNull { get; set; }
 
     /// <summary>
+    /// Lets the relations declared with <c>[AthenaRelation(Join = true)]</c> be read by a join with their parent.
+    /// With <c>false</c> every relation is read by a query of its own, whatever its declaration says: a switch for
+    /// an operator who sees that the join of a table is too much for the engine. <c>true</c> by default.
+    /// </summary>
+    public bool JoinRelations { get; set; } = true;
+
+    /// <summary>
     /// What the client may do with the arguments of <c>[UseAthenaArguments]</c>: which of them it may send, the
     /// default of those it leaves out and how far back or how small a sample it may ask for. Everything is allowed
     /// by default. <c>[AthenaSettings]</c> and the settings of an entity or of a field replace single values.

@@ -88,8 +88,16 @@ public static class AthenaResolverContextExtensions
                 context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default,
                 options.FilterOperators);
 
-        var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options) with
+        var joined = AthenaRelationJoins.Plan(context, map, guard, typeof(T), options);
+
+        var filtered = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options);
+
+        var query = filtered with
         {
+            // The to-one relations that are read together with the rows (SRC-09).
+            Joins = joined.Joins,
+            RelatedTables = [.. filtered.RelatedTables, .. joined.Joins.Select(j => j.Table)],
+            SubqueryScanBytes = filtered.SubqueryScanBytes + joined.ScanBytes,
             Columns = columns.Select(c => cuts.TryGetValue(c, out var cut) ? cut : guard.Mask(c).SelectSql).ToArray(),
             OrderBy = GetOrderBy(context, map, guard),
             UndeclaredField = undeclaredField,
@@ -294,11 +302,24 @@ public static class AthenaResolverContextExtensions
         Type entityType,
         AthenaColumnGuard? guard,
         out string? undeclaredField)
+        => GetSelectedColumns(context, map, entityType, guard, context.GetSelectedField(), out undeclaredField);
+
+    /// <summary>
+    /// The columns the fields below <paramref name="root"/> need: the field that is being resolved, or a related
+    /// entity that is read together with it.
+    /// </summary>
+    internal static IReadOnlyList<AthenaColumn>? GetSelectedColumns(
+        IResolverContext context,
+        AthenaEntityMap map,
+        Type entityType,
+        AthenaColumnGuard? guard,
+        ISelectedField root,
+        out string? undeclaredField)
     {
         var columns = new List<AthenaColumn>();
         undeclaredField = null;
 
-        foreach (var selectedField in GetEntityFields(context.GetSelectedField(), entityType, depth: 0))
+        foreach (var selectedField in GetEntityFields(root, entityType, depth: 0))
         {
             if (selectedField.Field is ObjectField field && map.FindByMember(field.Member) is { } column)
             {

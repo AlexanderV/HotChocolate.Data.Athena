@@ -523,7 +523,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                     failure = Truncated(limit.Value);
                 }
 
-                foreach (var item in AthenaRowMapper.Map<T>(new AthenaResultSet(columns, rows) { ColumnInfo = columnInfo }, _options))
+                foreach (var item in AthenaRowMapper.Map<T>(new AthenaResultSet(columns, rows) { ColumnInfo = columnInfo }, _options, _query.Joins))
                 {
                     read++;
                     yield return item;
@@ -781,7 +781,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         EnsureDistinct(query);
 
         var result = await RunAsync(BoundOffset(query), count: false, cancellationToken);
-        var items = AthenaRowMapper.Map<T>(result, _options);
+        var items = AthenaRowMapper.Map<T>(result, _options, _query.Joins);
         var column = result.Columns.ToList().FindIndex(c => string.Equals(c, AthenaQueryDefinition.TotalAlias, StringComparison.OrdinalIgnoreCase));
         (int Count, bool Capped) total;
 
@@ -1221,7 +1221,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
             }
         }
 
-        var items = AthenaRowMapper.Map<T>(new AthenaResultSet(columns, rows) { ColumnInfo = columnInfo }, _options);
+        var items = AthenaRowMapper.Map<T>(new AthenaResultSet(columns, rows) { ColumnInfo = columnInfo }, _options, _query.Joins);
         var edges = items
             .Select((item, i) => new Edge<T>(item, cursors[i].Encode(signingKey, binding)))
             .ToArray();
@@ -1540,7 +1540,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         EnsurePartitionFilter();
         EnsureDistinct(query);
 
-        return AthenaRowMapper.Map<T>(await RunAsync(BoundOffset(query), count: false, cancellationToken), _options);
+        return AthenaRowMapper.Map<T>(await RunAsync(BoundOffset(query), count: false, cancellationToken), _options, query.Joins);
     }
 
     private Task<AthenaResultSet> RunAsync(AthenaStatement statement, CancellationToken cancellationToken)

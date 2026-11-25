@@ -90,14 +90,48 @@ public static class AthenaRowMapper
     /// that does not accept it and to values that cannot be converted.
     /// </summary>
     public static List<T> Map<T>(AthenaResultSet resultSet, AthenaOptions? options = null) where T : class, new()
+        => Map<T>(resultSet, options, []);
+
+    /// <summary>
+    /// Creates an entity per row, and from the columns of the <paramref name="joins"/> the related entities that the
+    /// statement read together with the row: they are set to the parent, and the parent is marked so that the relation
+    /// does not read them again.
+    /// </summary>
+    internal static List<T> Map<T>(AthenaResultSet resultSet, AthenaOptions? options, IReadOnlyList<Sql.AthenaJoin> joins)
+        where T : class, new()
     {
         var map = AthenaEntityMap.For<T>();
         var columns = resultSet.Columns.Select(map.FindByColumn).ToArray();
-        var info = resultSet.ColumnInfo;
         var list = new List<T>(resultSet.Rows.Count);
-        var nullHandling = options?.NullHandling ?? AthenaNullHandling.Error;
-        var invalidValueHandling = options?.InvalidValueHandling ?? AthenaInvalidValueHandling.Error;
-        var nonFiniteHandling = options?.NonFiniteNumberHandling ?? AthenaNonFiniteHandling.Error;
+        var cells = new Cells(
+            resultSet.ColumnInfo,
+            options?.NullHandling ?? AthenaNullHandling.Error,
+            options?.InvalidValueHandling ?? AthenaInvalidValueHandling.Error,
+            options?.NonFiniteNumberHandling ?? AthenaNonFiniteHandling.Error);
+
+        // The columns of a join are in the result under names of their own: they belong to the related entity.
+        var joinColumns = new (int Join, AthenaColumn Column)?[columns.Length];
+        var keys = new int[joins.Count];
+
+        for (var j = 0; j < joins.Count; j++)
+        {
+            keys[j] = -1;
+
+            foreach (var column in joins[j].Columns)
+            {
+                var index = IndexOf(resultSet.Columns, column.Name);
+
+                if (index >= 0)
+                {
+                    joinColumns[index] = (j, column.Column);
+                }
+
+                if (column == joins[j].Key)
+                {
+                    keys[j] = index;
+                }
+            }
+        }
 
         foreach (var row in resultSet.Rows)
         {
@@ -105,67 +139,113 @@ public static class AthenaRowMapper
 
             for (var i = 0; i < row.Count && i < columns.Length; i++)
             {
-                if (columns[i] is not { } column)
+                if (joinColumns[i] is null && columns[i] is { } column)
                 {
-                    continue;
+                    SetCell(item, column, row[i], i, list.Count + 1, cells);
                 }
+            }
 
-                object? value = null;
+            for (var j = 0; j < joins.Count; j++)
+            {
+                var join = joins[j];
 
-                if (row[i] is { } rawValue)
+                // The row of the related table is not there when its key is not.
+                if (keys[j] >= 0 && keys[j] < row.Count && row[keys[j]] is not null)
                 {
-                    var nonFinite = column.NonFiniteNumberHandling ?? nonFiniteHandling;
+                    var child = Activator.CreateInstance(join.ChildType)!;
 
-                    try
+                    for (var i = 0; i < row.Count && i < columns.Length; i++)
                     {
-                        value = Convert(rawValue, column, nonFinite);
-                    }
-                    catch (NonFiniteException ex) when (nonFinite == AthenaNonFiniteHandling.Error)
-                    {
-                        throw InvalidValue(column.Name, column.Property.PropertyType, ex, list.Count + 1);
-                    }
-                    catch (Exception ex) when (IsConversionError(ex))
-                    {
-                        if ((column.InvalidValueHandling ?? invalidValueHandling) == AthenaInvalidValueHandling.Error)
+                        if (joinColumns[i] is { } joined && joined.Join == j)
                         {
-                            throw InvalidValue(column.Name, column.Property.PropertyType, ex, list.Count + 1, info is { } known && i < known.Count ? known[i].Describe() : null);
+                            SetCell(child, joined.Column, row[i], i, list.Count + 1, cells);
                         }
-
-                        AthenaDiagnostics.ValuesReplaced.Add(1);
                     }
 
-                    if (IsNonFinite(value) && nonFinite != AthenaNonFiniteHandling.Keep)
-                    {
-                        if (nonFinite == AthenaNonFiniteHandling.Error)
-                        {
-                            throw InvalidValue(column.Name, column.Property.PropertyType, new NonFiniteException(), list.Count + 1);
-                        }
-
-                        value = null;
-                        AthenaDiagnostics.ValuesReplaced.Add(1);
-                    }
+                    join.Property.SetValue(item, child);
                 }
 
-                if (value is not null)
-                {
-                    column.Property.SetValue(item, value);
-                }
-                else if (!column.IsNullable)
-                {
-                    if ((column.NullHandling ?? nullHandling) == AthenaNullHandling.Error)
-                    {
-                        throw NullValue(column, list.Count + 1);
-                    }
-
-                    // The property keeps the value it got in the constructor.
-                    AthenaDiagnostics.ValuesReplaced.Add(1);
-                }
+                AthenaJoinedRelations.Mark(item, join.Property);
             }
 
             list.Add(item);
         }
 
         return list;
+    }
+
+    private static int IndexOf(IReadOnlyList<string> names, string name)
+    {
+        for (var i = 0; i < names.Count; i++)
+        {
+            if (string.Equals(names[i], name, StringComparison.OrdinalIgnoreCase))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    // What the mapping of a result does with a value that cannot be taken as it is.
+    private sealed record Cells(
+        IReadOnlyList<AthenaColumnInfo>? Info,
+        AthenaNullHandling NullHandling,
+        AthenaInvalidValueHandling InvalidValueHandling,
+        AthenaNonFiniteHandling NonFiniteHandling);
+
+    private static void SetCell(object target, AthenaColumn column, string? raw, int index, int row, Cells cells)
+    {
+        object? value = null;
+
+        if (raw is { } rawValue)
+        {
+            var nonFinite = column.NonFiniteNumberHandling ?? cells.NonFiniteHandling;
+
+            try
+            {
+                value = Convert(rawValue, column, nonFinite);
+            }
+            catch (NonFiniteException ex) when (nonFinite == AthenaNonFiniteHandling.Error)
+            {
+                throw InvalidValue(column.Name, column.Property.PropertyType, ex, row);
+            }
+            catch (Exception ex) when (IsConversionError(ex))
+            {
+                if ((column.InvalidValueHandling ?? cells.InvalidValueHandling) == AthenaInvalidValueHandling.Error)
+                {
+                    throw InvalidValue(column.Name, column.Property.PropertyType, ex, row, cells.Info is { } known && index < known.Count ? known[index].Describe() : null);
+                }
+
+                AthenaDiagnostics.ValuesReplaced.Add(1);
+            }
+
+            if (IsNonFinite(value) && nonFinite != AthenaNonFiniteHandling.Keep)
+            {
+                if (nonFinite == AthenaNonFiniteHandling.Error)
+                {
+                    throw InvalidValue(column.Name, column.Property.PropertyType, new NonFiniteException(), row);
+                }
+
+                value = null;
+                AthenaDiagnostics.ValuesReplaced.Add(1);
+            }
+        }
+
+        if (value is not null)
+        {
+            column.Property.SetValue(target, value);
+        }
+        else if (!column.IsNullable)
+        {
+            if ((column.NullHandling ?? cells.NullHandling) == AthenaNullHandling.Error)
+            {
+                throw NullValue(column, row);
+            }
+
+            // The property keeps the value it got in the constructor.
+            AthenaDiagnostics.ValuesReplaced.Add(1);
+        }
     }
 
     /// <summary>

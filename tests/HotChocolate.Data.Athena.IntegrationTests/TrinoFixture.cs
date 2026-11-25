@@ -154,6 +154,14 @@ public sealed class TrinoFixture : IAsyncLifetime
             INSERT INTO memory.default.customers VALUES
             ('acme', 'Acme Corp', 1), ('globex', 'Globex', 2), ('initech', 'Initech', 3)
             """);
+
+        // SRC-09: a table whose key is not unique, acme is there twice.
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.dup_customers (id varchar, name varchar)");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.dup_customers VALUES
+            ('acme', 'Acme Corp'), ('acme', 'Acme Corp'), ('globex', 'Globex')
+            """);
     }
 
     // An Iceberg table for time travel: three rows in the first snapshot, four in the second.
