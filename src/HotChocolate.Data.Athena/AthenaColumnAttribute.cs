@@ -26,6 +26,20 @@ public sealed class AthenaColumnAttribute : Attribute
     /// </summary>
     public bool FixedLength { get; set; }
 
+    /// <summary>
+    /// The column holds text (or another type) that does not always fit the type of the property, and a row that does not must not
+    /// fail the query (SRC-15): the engine reads it as <c>TRY_CAST("column" AS type)</c>, <c>NULL</c> where the value does not
+    /// fit. The same expression is used wherever the column is: selected, filtered, sorted, grouped. The property should be
+    /// nullable, or have <see cref="NullHandling"/> that lets <c>NULL</c> pass. Not for a partition column.
+    /// </summary>
+    public bool TryCast { get; set; }
+
+    /// <summary>
+    /// The SQL type <see cref="TryCast"/> converts to, for the types that need a precision (<c>decimal(10, 2)</c>) or when the
+    /// default for the type of the property is not the one wanted. Letters, digits, spaces, parentheses and commas only.
+    /// </summary>
+    public string? CastType { get; set; }
+
     /// <summary>Overrides <see cref="AthenaOptions.NullHandling"/> for this column.</summary>
     public AthenaNullHandling NullHandling
     {

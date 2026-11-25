@@ -340,6 +340,7 @@
 | [SRC-12](features/SRC-12-composite-relation-keys.md) складені ключі зв'язків | немає: клієнт вибирає поле зв'язку, як завжди | імена колонок ключа через кому в `[AthenaRelation]` | |
 | [SRC-13](features/SRC-13-sort-by-related-column.md) порядок за колонкою пов'язаної таблиці | `order: [{ зв'язок: { колонка: ASC } }]` | `Join = true`, `Sortable`; право `Sort` на колонку пов'язаної сутності; `JoinRelations` | курсорні сторінки за таким порядком, порядок за агрегатом дочірніх |
 | [SRC-14](features/SRC-14-expression-arguments.md) колонки з аргументами | значення аргументів поля `priceIn(rate: 1.1)` | `[AthenaArgument]`: тип, `Default`, `Min`, `Max`, `MaxLength`; вираз у `[AthenaExpression]` | фільтр і сортування за такою колонкою |
+| [SRC-15](features/SRC-15-try-cast-columns.md) `TryCast` для брудних даних | немає: клієнт вибирає поле, як завжди | `[AthenaColumn(TryCast = true, CastType = …)]` | `TRY(...)` довільного виразу |
 
 ### Типи даних і мапінг
 
@@ -457,7 +458,7 @@
 | API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16 |
-| Джерела й типи | SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
+| Джерела й типи | SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |

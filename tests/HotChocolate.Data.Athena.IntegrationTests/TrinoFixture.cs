@@ -56,6 +56,7 @@ public sealed class TrinoFixture : IAsyncLifetime
 
         await CreateCustomersAsync();
         await CreateShipmentsAsync();
+        await CreateDirtyRowsAsync();
         await CreateVisitsAsync();
         await CreateGadgetsAsync();
         await CreateEnvelopesAsync();
@@ -162,6 +163,20 @@ public sealed class TrinoFixture : IAsyncLifetime
             """
             INSERT INTO memory.default.dup_customers VALUES
             ('acme', 'Acme Corp'), ('acme', 'Acme Corp'), ('globex', 'Globex')
+            """);
+    }
+
+    // SRC-15: text columns that do not always hold what the properties are.
+    private async Task CreateDirtyRowsAsync()
+    {
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.dirty_rows (id varchar, qty varchar, price varchar, day varchar)");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.dirty_rows VALUES
+            ('r-1', '5', '1.50', '2024-01-05'),
+            ('r-2', 'x', 'abc', '2024-13-45'),
+            ('r-3', '7', '2.25', '2024-02-01'),
+            ('r-4', NULL, NULL, NULL)
             """);
     }
 

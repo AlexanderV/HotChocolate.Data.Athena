@@ -41,6 +41,7 @@ WHERE (upper("species")) = 'LION' ORDER BY (upper("species")) ASC LIMIT 100
 - Віконні функції над групами агрегації пишуться без тексту SQL — [AGG-05](AGG-05-window-functions.md); над рядками, як тут.
 - [SRC-11](SRC-11-select-as-source.md) — Довільний `SELECT` розробника як джерело
 - [SRC-14](SRC-14-expression-arguments.md) — Обчислювані колонки з аргументами поля
+- [SRC-15](SRC-15-try-cast-columns.md) — Безпечне приведення брудних даних
 
 ---
 

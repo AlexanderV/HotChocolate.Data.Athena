@@ -49,6 +49,7 @@ public sealed class AthenaEntityMap
                 Arguments = ArgumentsOf(type, x.p),
                 Template = x.p.IsDefined(typeof(AthenaArgumentAttribute)) ? x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql : null,
                 Expression = x.encoding?.ValueExpression
+                    ?? TryCast(type, x.p, x.a, x.partition is not null)
                     ?? Unfilled(x.p, x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql)
                     // The element of an unnested array is known by the name the statement gives it.
                     ?? (x.p.IsDefined(typeof(AthenaUnnestAttribute)) ? AthenaQueryDefinition.ElementAlias : null),
@@ -139,6 +140,37 @@ public sealed class AthenaEntityMap
     public bool HasPartitions => Columns.Any(c => c.IsPartition);
 
     private readonly Dictionary<string, AthenaColumn> _stored = [];
+
+    // The column is read as the type of the property, and a value that does not fit is NULL (SRC-15).
+    private static string? TryCast(Type entity, PropertyInfo property, AthenaColumnAttribute? column, bool isPartition)
+    {
+        if (column is not { TryCast: true })
+        {
+            return column?.CastType is null
+                ? null
+                : throw new InvalidOperationException($"`{entity.Name}.{property.Name}` has a CastType but not TryCast = true.");
+        }
+
+        var name = $"`{entity.Name}.{property.Name}`";
+
+        if (isPartition)
+        {
+            throw new InvalidOperationException($"{name} is a partition column: TryCast would keep the engine from pruning by it.");
+        }
+
+        if (property.IsDefined(typeof(AthenaExpressionAttribute)) || property.IsDefined(typeof(AthenaUnnestAttribute)))
+        {
+            throw new InvalidOperationException($"{name} has TryCast and is computed: the expression is what decides its type.");
+        }
+
+        var type = AthenaCastTypes.For(property.PropertyType, column.CastType)
+            ?? throw new InvalidOperationException(
+                $"{name}: TryCast does not know the SQL type of {(Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType).Name}. Name it with CastType, for example CastType = \"decimal(10, 2)\".");
+
+        var physical = PrestoSqlFormatter.QuoteIdentifier(column.Name ?? property.Name.ToLowerInvariant());
+
+        return $"TRY_CAST({physical} AS {type})";
+    }
 
     private static AthenaArgumentAttribute[]? ArgumentsOf(Type type, PropertyInfo property)
     {

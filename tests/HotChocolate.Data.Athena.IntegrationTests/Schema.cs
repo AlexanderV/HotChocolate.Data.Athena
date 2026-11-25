@@ -128,6 +128,15 @@ public class Query
     [UseSorting]
     public IExecutable<PricedOrder> GetPricedOrders(IResolverContext context) => context.AthenaQuery<PricedOrder>(Table);
 
+    // SRC-15
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<DirtyRow> GetDirtyRows(IResolverContext context) => context.AthenaQuery<DirtyRow>("memory.default.dirty_rows");
+
+    [UseAthenaAggregation<DirtyRow>]
+    public Task<IReadOnlyList<AthenaAggregateRow>> GetDirtyRowsAggregate(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregation<DirtyRow>("memory.default.dirty_rows").ExecuteAsync(ct);
+
     [UseSorting]
     public IExecutable<Visit> GetVisits(IResolverContext context) => context.AthenaQuery<Visit>("memory.default.visits");
 
@@ -1127,4 +1136,18 @@ public class PricedOrder
     [AthenaExpression("concat(\"id\", {suffix})")]
     [AthenaArgument("suffix", typeof(string), Default = "-x")]
     public string? Tag { get; set; }
+}
+
+public class DirtyRow
+{
+    public string Id { get; set; } = string.Empty;
+
+    [AthenaColumn(TryCast = true)]
+    public int? Qty { get; set; }
+
+    [AthenaColumn(TryCast = true, CastType = "decimal(10, 2)")]
+    public decimal? Price { get; set; }
+
+    [AthenaColumn(TryCast = true)]
+    public DateOnly? Day { get; set; }
 }

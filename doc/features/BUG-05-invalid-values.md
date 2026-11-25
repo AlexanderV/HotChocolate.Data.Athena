@@ -65,6 +65,7 @@ public class AnimalLog
 - [BUG-19](BUG-19-time-zones.md) — Час із часовим поясом
 - [API-20](API-20-settings-layers.md) — Шари серверних налаштувань
 - SEC-14 — відкритий пункт [чекліста](../checklist.md): політика помилок для клієнта
+- [SRC-15](SRC-15-try-cast-columns.md) — Безпечне приведення брудних даних на боці рушія
 
 ---
 
