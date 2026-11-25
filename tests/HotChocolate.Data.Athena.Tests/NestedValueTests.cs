@@ -69,7 +69,8 @@ public class NestedValueTests
             + """CAST(transform("hashes", x0 -> to_hex(x0)) AS JSON) AS "hashes", """
             + """CAST(transform_values("badges", (k0, v0) -> CAST(v0 AS varchar)) AS JSON) AS "badges", """
             + """CAST(IF("slot" IS NULL, NULL, map_from_entries(ARRAY[ROW('opens', CAST(CAST("slot"."opens" AS varchar) AS JSON)), ROW('token', CAST(to_hex("slot"."token") AS JSON)), ROW('note', CAST("slot"."note" AS JSON))])) AS JSON) AS "slot", """
-            + """CAST(transform("slots", x0 -> IF(x0 IS NULL, NULL, map_from_entries(ARRAY[ROW('opens', CAST(CAST(x0."opens" AS varchar) AS JSON)), ROW('token', CAST(to_hex(x0."token") AS JSON)), ROW('note', CAST(x0."note" AS JSON))]))) AS JSON) AS "slots", """
+            // `slots { opens }` selects one field of the rows (TYPE-03).
+            + """CAST(transform("slots", x0 -> IF(x0 IS NULL, NULL, map_from_entries(ARRAY[ROW('opens', CAST(CAST(x0."opens" AS varchar) AS JSON))]))) AS JSON) AS "slots", """
             + """CAST(transform_values("byday", (k0, v0) -> IF(v0 IS NULL, NULL, map_from_entries(ARRAY[ROW('opens', CAST(CAST(v0."opens" AS varchar) AS JSON)), ROW('token', CAST(to_hex(v0."token") AS JSON)), ROW('note', CAST(v0."note" AS JSON))]))) AS JSON) AS "byday" """
             + """FROM "visits" LIMIT 100""",
             runner.Sql);

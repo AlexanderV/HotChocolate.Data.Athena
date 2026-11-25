@@ -57,7 +57,8 @@ public class ComplexTypeTests
 
         Assert.False(json.Contains("\"errors\""), json);
         Assert.Equal(
-            """SELECT "id", CAST("tags" AS JSON) AS "tags", CAST("address" AS JSON) AS "address" FROM "orders" LIMIT 100""",
+            // Of the row only the field the query selects is read (TYPE-03).
+            """SELECT "id", CAST("tags" AS JSON) AS "tags", CAST(IF("address" IS NULL, NULL, map_from_entries(ARRAY[ROW('city', CAST("address"."city" AS JSON))])) AS JSON) AS "address" FROM "orders" LIMIT 100""",
             runner.Sql);
         Assert.Contains("\"city\": \"Kyiv\"", json);
         Assert.Contains("\"b\"", json);
