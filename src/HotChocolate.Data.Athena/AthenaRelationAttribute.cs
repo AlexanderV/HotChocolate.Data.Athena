@@ -2,6 +2,7 @@ using System.Collections;
 using System.Reflection;
 using GreenDonut;
 using HotChocolate.Data.Athena.Metadata;
+using HotChocolate.Data.Athena.Sql;
 using HotChocolate.Data.Filters;
 using HotChocolate.Resolvers;
 using HotChocolate.Types;
@@ -20,8 +21,14 @@ namespace HotChocolate.Data.Athena;
 /// The table of the related entity, optionally qualified: <c>zoo_db.animals</c>. With <see cref="Database"/>
 /// set it is the bare table name and is not split at dots.
 /// </param>
-/// <param name="parentKey">The property of the declaring class that holds the key.</param>
-/// <param name="childKey">The property of the related entity that refers to <paramref name="parentKey"/>.</param>
+/// <param name="parentKey">
+/// The property of the declaring class that holds the key. A key of several columns names them all, separated by commas:
+/// <c>"Region,Number"</c>.
+/// </param>
+/// <param name="childKey">
+/// The property of the related entity that refers to <paramref name="parentKey"/>; for a key of several columns the properties
+/// in the same order: <c>"Region,Number"</c>. A related row belongs to a parent when all of them are equal.
+/// </param>
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class AthenaRelationAttribute(string tableName, string parentKey, string childKey)
     : ObjectFieldDescriptorAttribute
@@ -31,6 +38,14 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
     public string ParentKey { get; } = parentKey;
 
     public string ChildKey { get; } = childKey;
+
+    /// <summary>The properties of the key, one for a simple key.</summary>
+    internal string[] ParentKeys => Names(ParentKey);
+
+    /// <summary>The properties of the key of the related entity, in the order of <see cref="ParentKeys"/>.</summary>
+    internal string[] ChildKeys => Names(ChildKey);
+
+    private static string[] Names(string list) => [.. list.Split(',', StringSplitOptions.TrimEntries)];
 
     /// <summary>The database of the table, for names that contain a dot.</summary>
     public string? Database { get; set; }
@@ -96,6 +111,15 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
 
         // A wrong name fails the schema, not the first request.
         _ = Table;
+
+        if (ParentKeys.Concat(ChildKeys).Any(string.IsNullOrEmpty) || ParentKeys.Length != ChildKeys.Length)
+        {
+            throw new SchemaException(SchemaErrorBuilder.New()
+                .SetMessage(
+                    $"The keys of the relation `{property.DeclaringType!.Name}.{property.Name}` do not match: `{ParentKey}` and `{ChildKey}` "
+                    + "have to name the same number of properties, separated by commas.")
+                .Build());
+        }
 
         if (MaxPerParent < 0)
         {
@@ -182,8 +206,8 @@ internal interface IAthenaRelationResolver
 internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver where TChild : class, new()
 {
     private readonly AthenaRelationAttribute _relation;
-    private readonly PropertyInfo _parentKey;
-    private readonly AthenaColumn _childKey;
+    private readonly PropertyInfo[] _parentKeys;
+    private readonly AthenaColumn[] _childKeys;
     private readonly PropertyInfo? _parentPartition;
     private readonly AthenaColumn? _childPartition;
     private readonly bool _isMany;
@@ -193,13 +217,16 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         _relation = relation;
         _isMany = isMany;
 
-        _parentKey = parentType.GetProperty(relation.ParentKey)
-            ?? throw new InvalidOperationException($"`{parentType.Name}` has no property `{relation.ParentKey}`.");
+        _parentKeys = [.. relation.ParentKeys.Select(name => parentType.GetProperty(name)
+            ?? throw new InvalidOperationException($"`{parentType.Name}` has no property `{name}`."))];
 
-        _childKey = AthenaEntityMap.For<TChild>().Columns.FirstOrDefault(c => c.Property.Name == relation.ChildKey)
-            ?? throw new InvalidOperationException($"`{typeof(TChild).Name}` has no mapped property `{relation.ChildKey}`.");
+        _childKeys = [.. relation.ChildKeys.Select(name => AthenaEntityMap.For<TChild>().Columns.FirstOrDefault(c => c.Property.Name == name)
+            ?? throw new InvalidOperationException($"`{typeof(TChild).Name}` has no mapped property `{name}`."))];
 
-        EnsureComparable(parentType, _parentKey, _childKey);
+        for (var i = 0; i < _parentKeys.Length; i++)
+        {
+            EnsureComparable(parentType, _parentKeys[i], _childKeys[i]);
+        }
 
         if (relation.ParentPartition is null && relation.ChildPartition is null)
         {
@@ -274,11 +301,11 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
             return joined.GetValue(parent);
         }
 
-        var key = _parentKey.GetValue(parent);
+        var keys = _parentKeys.Select(key => key.GetValue(parent)).ToArray();
         var partition = _parentPartition?.GetValue(parent);
 
         // A parent without a key, or without the partition its rows are in, has no related rows.
-        if (key is null || (_parentPartition is not null && partition is null))
+        if (keys.Any(key => key is null) || (_parentPartition is not null && partition is null))
         {
             return _isMany ? new List<TChild>() : null;
         }
@@ -287,20 +314,27 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
 
         // Every parent of the page resolves the same selection and shares its loader.
         var loader = scope.GetOrAddLoader(context.Selection, () => CreateLoader(context));
+        var key = NormalizeKey(keys);
         var loaderKey = partition is null
-            ? Normalize(key, _parentKey, _childKey)
-            : (Normalize(key, _parentKey, _childKey), Normalize(partition, _parentPartition!, _childPartition!));
+            ? key
+            : (key, Normalize(partition, _parentPartition!, _childPartition!));
         var children = await loader.LoadAsync(loaderKey, context.RequestAborted) ?? [];
 
         return _isMany ? children.ToList() : children.FirstOrDefault();
     }
+
+    // One column is the value itself, several are a tuple that is compared by value.
+    private object NormalizeKey(object?[] values)
+        => _parentKeys.Length == 1
+            ? Normalize(values[0]!, _parentKeys[0], _childKeys[0])
+            : new AthenaKeyTuple([.. values.Select((value, i) => Normalize(value!, _parentKeys[i], _childKeys[i]))]);
 
     private RelationLoader CreateLoader(IResolverContext context)
     {
         var query = context.AthenaQuery<TChild>(_relation.Table);
 
         // The rows are matched to their parents by the real key, which the client could then read from them.
-        if (new[] { _childKey, _childPartition }.FirstOrDefault(c => c is not null && query.MaskedColumns.ContainsKey(c.Name)) is { } masked)
+        if (_childKeys.Append(_childPartition).FirstOrDefault(c => c is not null && query.MaskedColumns.ContainsKey(c.Name)) is { } masked)
         {
             throw new GraphQLException(ErrorBuilder.New()
                 .SetMessage($"The field `{context.Selection.Field.Name}` cannot be read: `{masked.Property.Name}`, which it is loaded by, is masked.")
@@ -308,7 +342,10 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
                 .Build());
         }
 
-        query = query.Include(_childKey);
+        foreach (var childKey in _childKeys)
+        {
+            query = query.Include(childKey);
+        }
 
         if (_childPartition is not null)
         {
@@ -322,7 +359,7 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
 
         // `skip` and `take` of the field count the rows of each parent, the batch is limited below.
         query = query.LimitPerGroup(
-            _childPartition is null ? [_childKey] : [_childKey, _childPartition],
+            _childPartition is null ? _childKeys : [.. _childKeys, _childPartition],
             _relation.MaxPerParent > 0 ? _relation.MaxPerParent : null,
             AthenaEntityMap.For<TChild>().Key);
 
@@ -331,7 +368,7 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
 
         return new RelationLoader(
             query,
-            _childKey,
+            _childKeys,
             _childPartition,
             options.MaxLimit,
             new AthenaBatchScheduler(options.RelationBatchWindow));
@@ -364,7 +401,7 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
 
     private sealed class RelationLoader(
         AthenaPrestoExecutable<TChild> query,
-        AthenaColumn childKey,
+        AthenaColumn[] childKeys,
         AthenaColumn? childPartition,
         int maxRows,
         IBatchScheduler scheduler)
@@ -379,8 +416,7 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
                 return await LoadFromPartitionsAsync(keys.Cast<(object Key, object Partition)>().ToArray(), cancellationToken);
             }
 
-            var children = await query
-                .WhereIn(childKey, keys)
+            var children = await WhereKeys(query, keys)
                 // The rows are grouped by the key right below.
                 .GroupedByInList()
                 .Take(maxRows)
@@ -388,8 +424,8 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
                 .ToListAsync(cancellationToken);
 
             return children
-                .Where(child => childKey.Property.GetValue(child) is not null)
-                .ToLookup(child => childKey.Property.GetValue(child)!);
+                .Where(child => KeyOf(child) is not null)
+                .ToLookup(child => KeyOf(child)!);
         }
 
         // The partitions of the parents come first: without them the whole child table is scanned for the keys.
@@ -397,9 +433,9 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
             (object Key, object Partition)[] keys,
             CancellationToken cancellationToken)
         {
-            var children = await query
-                .WhereIn(childPartition!, keys.Select(k => k.Partition).Distinct())
-                .WhereIn(childKey, keys.Select(k => k.Key).Distinct())
+            var children = await WhereKeys(
+                    query.WhereIn(childPartition!, keys.Select(k => k.Partition).Distinct()),
+                    keys.Select(k => k.Key).Distinct().ToArray())
                 .GroupedByInList()
                 .Take(maxRows)
                 .RequireComplete()
@@ -407,8 +443,24 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
 
             // A row belongs to the parent with both its key and its partition.
             return children
-                .Where(child => childKey.Property.GetValue(child) is not null && childPartition!.Property.GetValue(child) is not null)
-                .ToLookup(child => (object)(childKey.Property.GetValue(child)!, childPartition!.Property.GetValue(child)!));
+                .Where(child => KeyOf(child) is not null && childPartition!.Property.GetValue(child) is not null)
+                .ToLookup(child => (object)(KeyOf(child)!, childPartition!.Property.GetValue(child)!));
+        }
+
+        // One column is compared with `IN`, several as tuples: `(a, b) IN ((1, 'x'), (2, 'y'))`.
+        private AthenaPrestoExecutable<TChild> WhereKeys(AthenaPrestoExecutable<TChild> source, IReadOnlyCollection<object> keys)
+            => childKeys.Length == 1
+                ? source.WhereIn(childKeys[0], keys)
+                : source.WhereInTuples(childKeys, [.. keys.Cast<AthenaKeyTuple>()]);
+
+        // The key of a related row as the parents are looked up by it; `null` when a part of it is missing.
+        private object? KeyOf(TChild child)
+        {
+            var values = childKeys.Select(key => key.Property.GetValue(child)).ToArray();
+
+            return values.Any(value => value is null)
+                ? null
+                : childKeys.Length == 1 ? values[0] : new AthenaKeyTuple(values);
         }
     }
 }

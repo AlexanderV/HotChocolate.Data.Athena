@@ -118,6 +118,11 @@ public class Query
             """,
             minAmount).ToCollectionSegmentAsync(context, ct);
 
+    // SRC-12
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<Shipment> GetShipments(IResolverContext context) => context.AthenaQuery<Shipment>("memory.default.shipments");
+
     [UseSorting]
     public IExecutable<Visit> GetVisits(IResolverContext context) => context.AthenaQuery<Visit>("memory.default.visits");
 
@@ -1069,4 +1074,37 @@ public class CustomerSpend
     public decimal Total { get; set; }
 
     public long Orders { get; set; }
+}
+
+public class Shipment
+{
+    public string Name { get; set; } = string.Empty;
+
+    public string? Region { get; set; }
+
+    public long Number { get; set; }
+
+    [AthenaRelation("memory.default.parcels", "Region,Number", "Region,Number")]
+    public List<Parcel> Parcels { get; set; } = [];
+
+    [AthenaRelation("memory.default.depots", "Region,Number", "Region,Number", Join = true)]
+    public Depot? Depot { get; set; }
+}
+
+public class Parcel
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string? Region { get; set; }
+
+    public long Number { get; set; }
+}
+
+public class Depot
+{
+    public string Name { get; set; } = string.Empty;
+
+    public string? Region { get; set; }
+
+    public long Number { get; set; }
 }

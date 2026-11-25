@@ -232,7 +232,7 @@
 | [COST-07](features/COST-07-partition-range-width.md) ширина діапазону партиції | межі діапазону у `where`: клієнт виконує вимогу сам | `[AthenaPartition(BoundedRange = true)]`, `[AthenaPartition(MaxRange = …)]`; `RequireBoundedPartitionRanges` глобально, на сутність і поле | межа кількості партицій |
 | [COST-08](features/COST-08-partition-date-formats.md) дата в партиції | фільтр і сортування за полем дати, як за звичайним | `[AthenaPartition(Format = …)]`, `[AthenaPartition(Year = …, Month = …, Day = …)]`, `TextParts` | година й партиції за місяцем |
 | [COST-09](features/COST-09-iceberg-hidden-partitioning.md) приховане партиціювання Iceberg | фільтр за вихідною колонкою | `[AthenaPartition(Transform = …)]` на вихідній колонці | звірка перетворення з каталогом |
-| [COST-10](features/COST-10-relation-partition-pushdown.md) партиції батьків у запиті зв'язку | не потрібно: клієнт вибирає поле зв'язку як завжди | `ParentPartition` / `ChildPartition` у `[AthenaRelation]` | кілька колонок партиції (SRC-12) |
+| [COST-10](features/COST-10-relation-partition-pushdown.md) партиції батьків у запиті зв'язку | не потрібно: клієнт вибирає поле зв'язку як завжди | `ParentPartition` / `ChildPartition` у `[AthenaRelation]` | кілька колонок партиції — у складеному ключі ([SRC-12](features/SRC-12-composite-relation-keys.md)) |
 | [COST-11](features/COST-11-stop-query-over-budget.md) зупинка запиту за бюджетом | нічого | `MaxScannedBytesPerQuery` глобально, на сутність і поле; залишок `MaxScannedBytesPerRequest` | клієнт звужує залишок через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)) |
 | [COST-12](features/COST-12-partition-metadata.md) метадані партицій | клієнт читає як звичайні поля, які оголошує застосунок: колонки, проєкція, наявні партиції | `IAthenaPartitions`; поле, його права й межа кількості — на сервері; Iceberg не списується | відбір партицій за правами принципала; сторінки списку |
 | [COST-13](features/COST-13-scan-budget-reservation.md) резервування бюджету для паралельних запитів | нічого: оцінка описує дані, клієнт лише звужує бюджет, який оцінки ділять, через `@athena(maxScannedBytes:)` ([GQL-25](features/GQL-25-request-directive.md)) | `ScanEstimate` — глобально, на сутність і поле (атрибут, код, конфігурація); на значення партиції — `[AthenaPartition(ScanEstimatePerValue = …)]` і `PartitionScanEstimates` у шарах; нуль знімає оцінку | спільне резервування для паралельних GraphQL-запитів (COST-21, TEN-02) |
@@ -337,6 +337,7 @@
 | [SRC-09](features/SRC-09-join-for-to-one-relations.md) `JOIN` для зв'язків «до одного» | немає: відповідь від вибору не залежить | `[AthenaRelation(Join = true)]`, `UniqueKey`; `JoinRelations` глобально, для сутності й поля | з'єднання вкладених і «до багатьох» зв'язків |
 | [SRC-10](features/SRC-10-unnest-as-rows.md) `UNNEST` як окреме поле | `where`, `order`, `skip`, `take` над елементом | `[AthenaUnnest("колонка", KeepEmpty = …)]` на властивості-елементі; права й маски властивості | позиція елемента (SRC-23), курсорні сторінки |
 | [SRC-11](features/SRC-11-select-as-source.md) `SELECT` розробника як джерело | вибір полів, `where`, `order`, сторінки поверх запиту | `AthenaSql<T>` і `IAthenaQueryFactory.Sql<T>`: текст і значення в ньому; таблиці запиту дозволені перевіркою джерел | `AsOf`, `Sample` і умова за пов'язаною таблицею (нема таблиці батька) |
+| [SRC-12](features/SRC-12-composite-relation-keys.md) складені ключі зв'язків | немає: клієнт вибирає поле зв'язку, як завжди | імена колонок ключа через кому в `[AthenaRelation]` | |
 
 ### Типи даних і мапінг
 
@@ -454,7 +455,7 @@
 | API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16 |
-| Джерела й типи | SRC-12, SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
+| Джерела й типи | SRC-15, SRC-20, SRC-21, FLT-12, AGG-18, TYPE-03 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |

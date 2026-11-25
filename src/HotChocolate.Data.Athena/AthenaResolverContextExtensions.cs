@@ -363,10 +363,14 @@ public static class AthenaResolverContextExtensions
             }
             else if (selectedField.Field is ObjectField { Member: { } member }
                 && member.GetCustomAttribute<AthenaRelationAttribute>() is { } relation
-                && map.Columns.FirstOrDefault(c => c.Property.Name == relation.ParentKey) is { } parentKey)
+                && relation.ParentKeys.Select(name => map.Columns.FirstOrDefault(c => c.Property.Name == name)).ToArray() is { } parentKeys
+                && parentKeys.All(key => key is not null))
             {
                 // The related rows are loaded by the key of this row, and from its partition when the relation says so.
-                columns.Add(Unmasked(parentKey, guard, selectedField.Field.Name));
+                foreach (var parentKey in parentKeys)
+                {
+                    columns.Add(Unmasked(parentKey!, guard, selectedField.Field.Name));
+                }
 
                 if (relation.ParentPartition is { } partition
                     && map.Columns.FirstOrDefault(c => c.Property.Name == partition) is { } parentPartition)

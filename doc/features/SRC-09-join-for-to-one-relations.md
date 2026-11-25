@@ -76,6 +76,7 @@ LIMIT 100
 - [SEC-03](SEC-03-row-filters.md) — Глобальні фільтри рядків
 - [SEC-04](SEC-04-column-authorization.md) — Авторизація колонок у фільтрах, сортуванні й групуванні
 - [SEC-11](SEC-11-sql-source-check.md) — Що може читати й викликати згенерований SQL
+- [SRC-12](SRC-12-composite-relation-keys.md) — Складені ключі зв'язків
 
 ---
 

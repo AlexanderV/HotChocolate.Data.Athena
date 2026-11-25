@@ -67,6 +67,7 @@ SELECT "id", "customerid", "total" FROM "orders" WHERE "customerid" IN ('c-20001
 - [API-03](API-03-execution-parameters.md) — Параметризоване виконання
 - [API-21](API-21-typed-literal-parameters.md) — Дати й час як параметри виконання
 - [COST-14](COST-14-capped-total-count.md) — `totalCount` з верхньою межею
+- [SRC-12](SRC-12-composite-relation-keys.md) — Складені ключі зв'язків
 
 ---
 

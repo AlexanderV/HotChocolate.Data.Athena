@@ -87,7 +87,7 @@ public static class AthenaRelationQueryExtensions
 
         var map = AthenaEntityMap.For<TParent>();
         var guard = AthenaResolverContextExtensions.CreateGuard(context, typeof(TParent));
-        var parentKey = ParentColumn(map, guard, declaration.ParentKey, property);
+        var parentKeys = declaration.ParentKeys.Select(name => ParentColumn(map, guard, name, property)).ToArray();
         var parentPartition = declaration.ParentPartition is null ? null : ParentColumn(map, guard, declaration.ParentPartition, property);
 
         var tables = new List<string>();
@@ -104,7 +104,7 @@ public static class AthenaRelationQueryExtensions
                 scanned += bytes;
             });
 
-        var sql = filters.Build(new AthenaRelationFilterRequest(property.Name, property, declaration, match, null, parentKey, parentPartition)
+        var sql = filters.Build(new AthenaRelationFilterRequest(property.Name, property, declaration, match, null, parentKeys, parentPartition)
         {
             Expression = condition
         });

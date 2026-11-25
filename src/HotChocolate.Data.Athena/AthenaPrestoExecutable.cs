@@ -233,6 +233,10 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// <summary>Replaces the query with what <paramref name="revise"/> makes of it.</summary>
     internal AthenaPrestoExecutable<T> Revise(Func<AthenaQueryDefinition, AthenaQueryDefinition> revise) => With(revise(_query));
 
+    /// <summary>Adds <c>(a, b) IN ((1, 'x'), (2, 'y'))</c> for the composite key of a relation (SRC-12).</summary>
+    internal AthenaPrestoExecutable<T> WhereInTuples(IReadOnlyList<AthenaColumn> columns, IReadOnlyCollection<AthenaKeyTuple> tuples)
+        => With(_query.WhereInTuples(columns, tuples));
+
     /// <summary>The rows are grouped by the values of the <c>WhereIn</c> list, see <see cref="AthenaQueryDefinition.IsGroupedByInList"/>.</summary>
     internal AthenaPrestoExecutable<T> GroupedByInList() => With(_query with { IsGroupedByInList = true });
 

@@ -109,6 +109,7 @@ public IExecutable<Zone> GetZonesOfOlena(IResolverContext context)
 - [SEC-11](SEC-11-sql-source-check.md) — Що може читати й викликати згенерований SQL
 - [AGG-23](AGG-23-conditions-on-aggregate-fields.md) — Умови на полях агрегатних функцій
 - [SRC-09](SRC-09-join-for-to-one-relations.md) — `JOIN` для зв'язків «до одного»
+- [SRC-12](SRC-12-composite-relation-keys.md) — Складені ключі зв'язків
 
 ---
 

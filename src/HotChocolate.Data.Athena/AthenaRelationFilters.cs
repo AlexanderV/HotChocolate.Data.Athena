@@ -56,11 +56,11 @@ internal sealed class AthenaRelationFilters(
         var guard = AthenaResolverContextExtensions.CreateGuard(context, typeof(TChild));
         var options = AthenaResolverContextExtensions.GetOptions(context, typeof(TChild));
 
-        var childKey = Find(childMap, relation.ChildKey, request);
+        var childKeys = relation.ChildKeys.Select(name => Find(childMap, name, request)).ToArray();
         var childPartition = relation.ChildPartition is null ? null : Find(childMap, relation.ChildPartition, request);
 
         // The related rows are matched by the real value of the key, never by a mask.
-        foreach (var column in new[] { childKey, childPartition }.OfType<AthenaColumn>())
+        foreach (var column in childKeys.Append(childPartition).OfType<AthenaColumn>())
         {
             if (guard.Mask(column).IsMasked)
             {
@@ -74,7 +74,10 @@ internal sealed class AthenaRelationFilters(
         // Row filters first: what the user may not see of the related table does not take part in the answer.
         var query = AthenaResolverContextExtensions.CreateBase(context, relation.Table, childMap, typeof(TChild));
 
-        query = query.AddPredicate(Equal(childKey, request.ParentKey));
+        for (var i = 0; i < childKeys.Length; i++)
+        {
+            query = query.AddPredicate(Equal(childKeys[i], request.ParentKeys[i]));
+        }
 
         if (childPartition is not null && request.ParentPartition is not null)
         {

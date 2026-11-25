@@ -343,6 +343,25 @@ public sealed partial record AthenaQueryDefinition
         };
 
     /// <summary>
+    /// Adds <c>(a, b) IN ((1, 'x'), (2, 'y'))</c>, the rows whose columns equal the values of one of the <paramref name="tuples"/>
+    /// together (SRC-12). A tuple with a missing value matches nothing. A partition column of the tuple is narrowed by a
+    /// condition of its own as well, which the engine can prune by.
+    /// </summary>
+    internal AthenaQueryDefinition WhereInTuples(IReadOnlyList<AthenaColumn> columns, IReadOnlyCollection<AthenaKeyTuple> tuples)
+    {
+        var rows = tuples.Where(t => !t.HasNull).ToArray();
+
+        return AddPredicate(
+            AthenaKeyTuple.InSql(columns, rows),
+            columns.Select(c => c.Name),
+            rows.Length > 0 ? columns.Select(c => c.Name) : null,
+            equalityValueCounts: columns.Select((c, i) => (c.Name, rows.Select(r => r.Values[i]).Distinct().Count())).ToDictionary()) with
+        {
+            InLists = [.. InLists, new AthenaInList(columns[0], [.. tuples], Predicates.Count) { Columns = columns }]
+        };
+    }
+
+    /// <summary>
     /// Adds a predicate written as an expression: <c>e => e.Day >= from &amp;&amp; e.Region != "x"</c>.
     /// The conditions joined with <c>&amp;&amp;</c> at the top restrict their columns for the partition check.
     /// </summary>
@@ -439,11 +458,11 @@ public sealed partial record AthenaQueryDefinition
         {
             Predicates =
             [
-                .. Predicates.Select((predicate, i) => i == list.Predicate ? list.Column.InSql(values) : predicate)
+                .. Predicates.Select((predicate, i) => i == list.Predicate ? list.Sql(values) : predicate)
             ],
-            EqualityValueCounts = EqualityValueCounts.ContainsKey(list.Column.Name)
-                ? Fewest(EqualityValueCounts, [(list.Column.Name, values.Distinct().Count())])
-                : EqualityValueCounts
+            EqualityValueCounts = Fewest(
+                EqualityValueCounts,
+                list.Counts(values).Where(count => EqualityValueCounts.ContainsKey(count.Column)))
         };
 
     public string ToSql()
@@ -896,7 +915,20 @@ public sealed record AthenaGroupLimit(IReadOnlyList<AthenaColumn> Keys, int? Ski
 /// <param name="Column">The column.</param>
 /// <param name="Values">The values, <c>null</c> stands for a missing value.</param>
 /// <param name="Predicate">The index of the predicate in <see cref="AthenaQueryDefinition.Predicates"/>.</param>
-public sealed record AthenaInList(AthenaColumn Column, IReadOnlyList<object?> Values, int Predicate);
+public sealed record AthenaInList(AthenaColumn Column, IReadOnlyList<object?> Values, int Predicate)
+{
+    /// <summary>The columns of a list of tuples (<see cref="AthenaKeyTuple"/>), <c>null</c> for a list of values of <see cref="Column"/>.</summary>
+    internal IReadOnlyList<AthenaColumn>? Columns { get; init; }
+
+    internal string Sql(IReadOnlyCollection<object?> values)
+        => Columns is null ? Column.InSql(values) : AthenaKeyTuple.InSql(Columns, values);
+
+    /// <summary>How many values each column of the list is narrowed to by <paramref name="values"/>.</summary>
+    internal IEnumerable<(string Column, int Count)> Counts(IReadOnlyCollection<object?> values)
+        => Columns is null
+            ? [(Column.Name, values.Distinct().Count())]
+            : Columns.Select((c, i) => (c.Name, values.Cast<AthenaKeyTuple>().Where(t => !t.HasNull).Select(t => t.Values[i]).Distinct().Count()));
+}
 
 /// <summary>
 /// An item of the <c>ORDER BY</c> clause.

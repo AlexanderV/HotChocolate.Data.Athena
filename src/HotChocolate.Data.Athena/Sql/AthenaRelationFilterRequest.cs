@@ -27,7 +27,7 @@ public enum AthenaRelationMatch
 /// <param name="Relation">The declaration.</param>
 /// <param name="Match">Which related rows make a parent match.</param>
 /// <param name="Condition">The condition on a related row, <c>null</c> for none.</param>
-/// <param name="ParentKey">The column of the parent that holds the key, as the user may use it.</param>
+/// <param name="ParentKeys">The columns of the parent that hold the key, as the user may use them.</param>
 /// <param name="ParentPartition">The column of the parent that holds the partition of the related rows, if the relation has one.</param>
 internal sealed record AthenaRelationFilterRequest(
     string Field,
@@ -35,7 +35,7 @@ internal sealed record AthenaRelationFilterRequest(
     AthenaRelationAttribute Relation,
     AthenaRelationMatch Match,
     IFilterInfo? Condition,
-    AthenaColumn ParentKey,
+    IReadOnlyList<AthenaColumn> ParentKeys,
     AthenaColumn? ParentPartition)
 {
     /// <summary>The condition a developer wrote in C# (<see cref="AthenaRelationQueryExtensions"/>) instead of <see cref="Condition"/>.</summary>

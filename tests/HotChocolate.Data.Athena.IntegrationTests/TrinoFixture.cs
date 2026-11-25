@@ -55,6 +55,7 @@ public sealed class TrinoFixture : IAsyncLifetime
             """);
 
         await CreateCustomersAsync();
+        await CreateShipmentsAsync();
         await CreateVisitsAsync();
         await CreateGadgetsAsync();
         await CreateEnvelopesAsync();
@@ -162,6 +163,21 @@ public sealed class TrinoFixture : IAsyncLifetime
             INSERT INTO memory.default.dup_customers VALUES
             ('acme', 'Acme Corp'), ('acme', 'Acme Corp'), ('globex', 'Globex')
             """);
+    }
+
+    // SRC-12: relations by a key of two columns.
+    private async Task CreateShipmentsAsync()
+    {
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.shipments (name varchar, region varchar, number bigint)");
+        await Runner.ExecuteAsync("INSERT INTO memory.default.shipments VALUES ('First', 'eu', BIGINT '1'), ('Second', 'eu', BIGINT '2'), ('Third', 'us', BIGINT '1')");
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.parcels (id varchar, region varchar, number bigint)");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.parcels VALUES
+            ('p-1', 'eu', BIGINT '1'), ('p-2', 'us', BIGINT '1'), ('p-3', 'eu', BIGINT '1'), ('p-4', 'eu', BIGINT '9')
+            """);
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.depots (name varchar, region varchar, number bigint)");
+        await Runner.ExecuteAsync("INSERT INTO memory.default.depots VALUES ('Depot eu-1', 'eu', BIGINT '1'), ('Depot eu-1 again', 'eu', BIGINT '1')");
     }
 
     // An Iceberg table for time travel: three rows in the first snapshot, four in the second.

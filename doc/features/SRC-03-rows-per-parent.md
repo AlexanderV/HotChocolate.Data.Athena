@@ -73,6 +73,7 @@ SELECT * FROM (
 - [GQL-09](GQL-09-entity-key.md) — Ключ сутності
 - HC-06 — відкритий пункт [чекліста](../checklist.md)
 - [SRC-08](SRC-08-filter-by-related-rows.md) — Фільтр батьківських рядків за пов'язаною таблицею
+- [SRC-12](SRC-12-composite-relation-keys.md) — Складені ключі зв'язків
 
 ---
 

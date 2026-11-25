@@ -439,7 +439,7 @@ public class PrestoFilterVisitor
                 .Build());
         }
 
-        var parentKey = RelationColumn(map, property, relation.ParentKey, name, columnUsed);
+        var parentKeys = relation.ParentKeys.Select(key => RelationColumn(map, property, key, name, columnUsed)).ToArray();
         var parentPartition = relation.ParentPartition is null ? null : RelationColumn(map, property, relation.ParentPartition, name, columnUsed);
         var predicates = new List<string>();
 
@@ -447,7 +447,7 @@ public class PrestoFilterVisitor
         if (AthenaRelationAttribute.GetElementType(property.PropertyType) is null)
         {
             budget.Enter();
-            predicates.Add(build(new AthenaRelationFilterRequest(name, property, relation, AthenaRelationMatch.Some, operations, parentKey, parentPartition)));
+            predicates.Add(build(new AthenaRelationFilterRequest(name, property, relation, AthenaRelationMatch.Some, operations, parentKeys, parentPartition)));
             budget.Leave();
 
             return predicates;
@@ -468,7 +468,7 @@ public class PrestoFilterVisitor
             };
 
             budget.Enter();
-            predicates.Add(build(new AthenaRelationFilterRequest(name, property, relation, match, condition, parentKey, parentPartition)));
+            predicates.Add(build(new AthenaRelationFilterRequest(name, property, relation, match, condition, parentKeys, parentPartition)));
             budget.Leave();
         }
 

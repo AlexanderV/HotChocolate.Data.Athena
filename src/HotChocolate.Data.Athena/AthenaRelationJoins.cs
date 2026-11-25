@@ -86,20 +86,20 @@ internal static class AthenaRelationJoins
         var guard = AthenaResolverContextExtensions.CreateGuard(context, typeof(TChild));
         var options = AthenaResolverContextExtensions.GetOptions(context, typeof(TChild));
 
-        var parentKey = parentMap.Columns.FirstOrDefault(c => c.Property.Name == relation.ParentKey)
-            ?? throw new InvalidOperationException($"`{property.DeclaringType?.Name}` has no mapped property `{relation.ParentKey}`.");
-        var childKey = childMap.Columns.FirstOrDefault(c => c.Property.Name == relation.ChildKey)
-            ?? throw new InvalidOperationException($"`{typeof(TChild).Name}` has no mapped property `{relation.ChildKey}`.");
+        var parentKeys = relation.ParentKeys.Select(name => parentMap.Columns.FirstOrDefault(c => c.Property.Name == name)
+            ?? throw new InvalidOperationException($"`{property.DeclaringType?.Name}` has no mapped property `{name}`.")).ToArray();
+        var childKeys = relation.ChildKeys.Select(name => childMap.Columns.FirstOrDefault(c => c.Property.Name == name)
+            ?? throw new InvalidOperationException($"`{typeof(TChild).Name}` has no mapped property `{name}`.")).ToArray();
 
         // The query of its own tells the user why a key cannot be read.
-        if (parentGuard.Mask(parentKey).IsMasked || guard.Mask(childKey).IsMasked)
+        if (parentKeys.Any(key => parentGuard.Mask(key).IsMasked) || childKeys.Any(key => guard.Mask(key).IsMasked))
         {
             return null;
         }
 
         var selectedColumns = AthenaResolverContextExtensions.GetSelectedColumns(context, childMap, typeof(TChild), guard, selected, out _);
         var columns = (selectedColumns ?? childMap.Columns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)).ToArray())
-            .Append(childKey)
+            .Concat(childKeys)
             .Distinct()
             .ToArray();
 
@@ -127,18 +127,24 @@ internal static class AthenaRelationJoins
 
         var prefix = $"athena_j{number}_";
         var items = columns.Select(c => new AthenaJoinColumn(c, PrestoSqlFormatter.QuoteIdentifier(prefix + c.Name))).ToArray();
-        var key = items.Single(i => i.Column == childKey);
+        var key = items.Single(i => i.Column == childKeys[0]);
         var where = query.Predicates.Count > 0 ? $" WHERE {string.Join(" AND ", query.Predicates)}" : string.Empty;
 
         // The key of the related table is not unique unless the server says so: one row of a key is picked, as the
         // query of its own picks the first one.
         var ranked = relation.UniqueKey
             ? string.Empty
-            : $", row_number() OVER (PARTITION BY {childKey.Sql}) AS {Rank}";
+            : $", row_number() OVER (PARTITION BY {string.Join(", ", childKeys.Select(k => k.Sql))}) AS {Rank}";
         var inner = $"SELECT {string.Join(", ", columns.Select(c => guard.Mask(c).SelectSql))}{ranked} FROM {query.Table}{where}";
         var outer = $"SELECT {string.Join(", ", items.Select(i => $"{i.Column.Alias} AS {i.Alias}"))} FROM ({inner}){(relation.UniqueKey ? string.Empty : $" WHERE {Rank} = 1")}";
         var alias = PrestoSqlFormatter.QuoteIdentifier($"athena_j{number}");
-        var on = AthenaRelationFilters.EqualSql(key.Alias, childKey.Property.PropertyType, parentKey.Sql, parentKey.Property.PropertyType);
+        var on = string.Join(
+            " AND ",
+            childKeys.Select((childKey, i) => AthenaRelationFilters.EqualSql(
+                items.Single(item => item.Column == childKey).Alias,
+                childKey.Property.PropertyType,
+                parentKeys[i].Sql,
+                parentKeys[i].Property.PropertyType)));
 
         var join = new AthenaJoin(property, typeof(TChild), $"LEFT JOIN ({outer}) AS {alias} ON {on}", items, query.Table)
         {
