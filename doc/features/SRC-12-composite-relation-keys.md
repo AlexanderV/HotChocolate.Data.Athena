@@ -66,6 +66,7 @@ WHERE ("region", "number") IN (('eu', 1), ('eu', 2), ('us', 1)) LIMIT 1001
 - [SRC-09](SRC-09-join-for-to-one-relations.md) — `JOIN` для зв'язків «до одного»
 - [COST-10](COST-10-relation-partition-pushdown.md) — Партиції батьків у запиті зв'язку
 - [API-08](API-08-query-length-limit.md) — Межа довжини SQL
+- [TYPE-05](TYPE-05-value-converters.md) — Конвертери значень: колонка з конвертером не може бути ключем зв'язку
 
 ---
 

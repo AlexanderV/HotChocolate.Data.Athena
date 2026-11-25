@@ -185,9 +185,9 @@ internal static class AthenaAggregateSchema
     private static readonly HashSet<Type> s_integers = [typeof(byte), typeof(short), typeof(int), typeof(long)];
     private static readonly HashSet<Type> s_fractions = [typeof(float), typeof(double), typeof(decimal), typeof(AthenaDecimal)];
 
-    /// <summary>Only plain values can be grouped and aggregated.</summary>
+    /// <summary>Only plain values can be grouped and aggregated; what a converter turns into another type cannot (TYPE-05).</summary>
     public static IEnumerable<AthenaColumn> Columns(Type entityType)
-        => AthenaEntityMap.For(entityType).Columns.Where(c => c.Kind == AthenaColumnKind.Scalar && c.Arguments is null);
+        => AthenaEntityMap.For(entityType).Columns.Where(c => c.Kind == AthenaColumnKind.Scalar && c.Arguments is null && c.Converter is null);
 
     public static string FieldName(AthenaColumn column)
         => char.ToLowerInvariant(column.Property.Name[0]) + column.Property.Name[1..];

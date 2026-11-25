@@ -118,7 +118,7 @@ public sealed class AthenaColumnMask
     /// <exception cref="InvalidOperationException">The mask does not fit the type of the property.</exception>
     internal AthenaColumn Apply(AthenaColumn column)
     {
-        var type = Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
+        var type = Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
         var name = $"{column.Property.DeclaringType?.Name}.{column.Property.Name}";
 
         if (_textOnly && type != typeof(string))

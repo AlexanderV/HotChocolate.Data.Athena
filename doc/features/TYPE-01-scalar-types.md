@@ -61,6 +61,7 @@ public class AnimalLog
 - [BUG-19](BUG-19-time-zones.md) — Час із часовим поясом
 - [TYPE-02](TYPE-02-complex-types.md) — Складні типи
 - [API-18](API-18-column-types.md) — Типи колонок результату (тип Athena в повідомленні про помилку)
+- [TYPE-05](TYPE-05-value-converters.md) — Конвертери значень
 
 ---
 

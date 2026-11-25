@@ -105,6 +105,24 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
         => string.IsNullOrWhiteSpace(Predicate) ? query : query.AddPredicate($"({Predicate})");
 
     /// <summary>
+    /// The keys of a relation are compared as the values of their properties, which a converter would change (TYPE-05).
+    /// </summary>
+    internal void RequirePlainKeys(Type parent, Type child)
+    {
+        var converted = ParentKeys.Select(name => (Type: parent, Name: name))
+            .Concat(ParentPartition is null ? [] : [(Type: parent, Name: ParentPartition)])
+            .Concat(ChildKeys.Select(name => (Type: child, Name: name)))
+            .Concat(ChildPartition is null ? [] : [(Type: child, Name: ChildPartition)])
+            .FirstOrDefault(key => key.Type.GetProperty(key.Name)?.IsDefined(typeof(AthenaConverterAttribute)) == true);
+
+        if (converted.Type is not null)
+        {
+            throw new InvalidOperationException(
+                $"`{converted.Type.Name}.{converted.Name}` has a converter and is a key of a relation: the keys are compared as they are stored, so a column that is read through a converter cannot be one.");
+        }
+    }
+
+    /// <summary>
     /// Reads a to-one relation together with its parent: the statement of the parent <c>LEFT JOIN</c>s the related
     /// table, so the related rows cost no query of their own (SRC-09). The related table is read whole, with the
     /// conditions of its row filters, and joined by the engine: use it for small tables, such as dictionaries. A field
@@ -236,7 +254,9 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         _relation = relation;
         _isMany = isMany;
 
-        _parentKeys = [.. relation.ParentKeys.Select(name => parentType.GetProperty(name)
+        relation.RequirePlainKeys(parentType, typeof(TChild));
+
+        _parentKeys =[.. relation.ParentKeys.Select(name => parentType.GetProperty(name)
             ?? throw new InvalidOperationException($"`{parentType.Name}` has no property `{name}`."))];
 
         _childKeys = [.. relation.ChildKeys.Select(name => AthenaEntityMap.For<TChild>().Columns.FirstOrDefault(c => c.Property.Name == name)

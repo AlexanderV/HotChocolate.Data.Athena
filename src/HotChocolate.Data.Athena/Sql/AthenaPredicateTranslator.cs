@@ -142,6 +142,10 @@ internal sealed class AthenaPredicateTranslator
                 when hasValue.Expression is not null && Nullable.GetUnderlyingType(hasValue.Expression.Type) is not null:
                 return new Leaf($"{Column(hasValue.Expression).Sql} IS NOT NULL");
 
+            // A bool the column holds as text or a number is compared with what stands for true.
+            case MemberExpression member when member.Type == typeof(bool) && TryGetColumn(StripConvert(member)) is { Column.Converter: not null } converted:
+                return Compare(converted, "=", true, member);
+
             case MemberExpression member when member.Type == typeof(bool):
                 return new Leaf(Column(member).Sql, Closed: true);
 
@@ -350,7 +354,11 @@ internal sealed class AthenaPredicateTranslator
 
         if (method.DeclaringType == typeof(string) && method.Name == nameof(string.IsNullOrEmpty))
         {
-            var sql = Column(call.Arguments[0]).Sql;
+            var operand = Column(call.Arguments[0]);
+
+            RequireNoConverter(operand, call);
+
+            var sql = operand.Sql;
             return new Leaf($"({sql} IS NULL OR {sql} = '')", Closed: true);
         }
 
@@ -382,6 +390,8 @@ internal sealed class AthenaPredicateTranslator
         {
             throw NotSupported(whole, "the text to look for is null");
         }
+
+        RequireNoConverter(operand, whole);
 
         // char(n) is padded with spaces, a pattern would have to match them.
         var sql = operand.IsRoot ? operand.Column.ValueSql : operand.Sql;
@@ -462,6 +472,11 @@ internal sealed class AthenaPredicateTranslator
 
         var rowMap = AthenaEntityMap.For(Nullable.GetUnderlyingType(owner.Type) ?? owner.Type);
 
+        if (rowMap.FindByMember(member.Member) is { Converter: not null })
+        {
+            throw NotSupported(member, "a converter does not work on the field of a row");
+        }
+
         return rowMap.FindByMember(member.Member) is { } field
             ? new ColumnOperand(field, rowMap.FieldSql(row.Sql, field), IsRoot: false)
             : null;
@@ -520,11 +535,26 @@ internal sealed class AthenaPredicateTranslator
     }
 
     // The compiler compares an enum as its number: the value is turned back into the member the column stores.
+    // A column with a converter is compared with what it holds, not with the value of the property (TYPE-05).
     private static object? Coerce(object? value, AthenaColumn column)
     {
         var type = Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
 
-        return value is not null && type.IsEnum && value is not Enum ? Enum.ToObject(type, value) : value;
+        if (value is not null && type.IsEnum && value is not Enum)
+        {
+            value = Enum.ToObject(type, value);
+        }
+
+        return column.ToStored(value);
+    }
+
+    // What a pattern or a function would be applied to is the stored form of the value, not the value of the property.
+    private static void RequireNoConverter(ColumnOperand operand, Expression whole)
+    {
+        if (operand.Column.Converter is not null)
+        {
+            throw NotSupported(whole, $"`{operand.Column.Property.Name}` has a converter: compare it with ==, !=, <, <=, > or >=, or Contains on a list of values");
+        }
     }
 
     private static bool IsNaN(object? value) => value is double.NaN or float.NaN;

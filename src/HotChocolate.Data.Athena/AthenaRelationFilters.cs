@@ -52,6 +52,9 @@ internal sealed class AthenaRelationFilters(
         where TChild : class, new()
     {
         var relation = request.Relation;
+
+        relation.RequirePlainKeys(request.Property.DeclaringType!, typeof(TChild));
+
         var childMap = AthenaEntityMap.For<TChild>();
         var guard = AthenaResolverContextExtensions.CreateGuard(context, typeof(TChild));
         var options = AthenaResolverContextExtensions.GetOptions(context, typeof(TChild));

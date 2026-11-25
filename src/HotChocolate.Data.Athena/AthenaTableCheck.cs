@@ -111,7 +111,7 @@ public sealed partial class AthenaTableChecker(
             }
             else if (_options.TableCheck.CheckTypes && DescribeMismatch(column, tableColumn.Type) is { } mismatch)
             {
-                findings.Add($"`{property}` ({TypeName(column.Property.PropertyType)}) does not fit the column `{column.Name}` of `{table}` ({tableColumn.Type}): {mismatch}");
+                findings.Add($"`{property}` ({TypeName(column.StoredType)}) does not fit the column `{column.Name}` of `{table}` ({tableColumn.Type}): {mismatch}");
             }
         }
 
@@ -167,7 +167,7 @@ public sealed partial class AthenaTableChecker(
     // Says what is wrong, or nothing when the property can hold the values of the column.
     private static string? DescribeMismatch(AthenaColumn column, string? tableType)
     {
-        var type = Nullable.GetUnderlyingType(column.Property.PropertyType) ?? column.Property.PropertyType;
+        var type = Nullable.GetUnderlyingType(column.StoredType) ?? column.StoredType;
         var normalized = (tableType ?? string.Empty).Trim().ToLowerInvariant();
         var name = TypeNameOnly().Match(normalized).Value;
 

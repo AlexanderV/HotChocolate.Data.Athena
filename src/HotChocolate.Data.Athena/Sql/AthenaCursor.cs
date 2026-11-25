@@ -84,7 +84,8 @@ public static class AthenaCursor
         {
             var item = orderBy[i];
             var key = item.KeySql;
-            var value = values[i];
+            // The column is compared with what it holds, not with the value of the property (TYPE-05).
+            var value = item.Column.ToStored(values[i]);
             var isNan = item.MayBeNan && value is double.NaN or float.NaN;
 
             // Athena sorts NULL last in both directions: nothing follows a NULL but other NULLs,

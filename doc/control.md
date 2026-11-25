@@ -349,10 +349,11 @@
 
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
-| [TYPE-01](features/TYPE-01-scalar-types.md) скалярні типи | не потрібно | `[AthenaColumn]`, `[AthenaIgnore]` на властивість | конвертери (TYPE-05), політика імен (TYPE-09) |
+| [TYPE-01](features/TYPE-01-scalar-types.md) скалярні типи | не потрібно | `[AthenaColumn]`, `[AthenaIgnore]` на властивість; `[AthenaConverter]` ([TYPE-05](features/TYPE-05-value-converters.md)) | політика імен (TYPE-09) |
 | [TYPE-02](features/TYPE-02-complex-types.md) складні типи | вибір вкладених полів; читаються лише вибрані ([TYPE-03](features/TYPE-03-row-subfield-projection.md)) | типи властивостей | — |
 | [TYPE-03](features/TYPE-03-row-subfield-projection.md) проєкція підполів `row` | вибір підполів у запиті | немає: працює завжди, зі стороною сервера нічого не пов'язано | поле з власним резолвером і `[AthenaRequires]` читають рядок цілком; сортування й групування за підполями — MIX-01, MIX-02 |
 | [TYPE-04](features/TYPE-04-bigint-as-string.md) `bigint` рядком | нічого: тип поля задано в схемі, клієнт бачить `BigInt` в інтроспекції | `AddAthenaLongAsString()` — уся схема; `[GraphQLType<AthenaBigIntType>]` — одне поле | фільтр поля з атрибутом лишається числовим |
+| [TYPE-05](features/TYPE-05-value-converters.md) конвертери значень | значення властивості (момент, `true`, дата) у фільтрі, замість значення колонки | `[AthenaConverter]` на властивості; клас від `AthenaValueConverter<TModel, TStored>` | шаблони, частини дати, агрегати, партиції, ключі зв'язків |
 
 ### GraphQL
 
@@ -416,7 +417,7 @@
 | [BUG-32](features/BUG-32-rollup-by-expression.md) `ROLLUP` / `CUBE` за виразом, [BUG-33](features/BUG-33-percentile-of-decimal.md) перцентиль `decimal`, [BUG-34](features/BUG-34-computed-sort-key-behind-select-item.md) сортування за обчислюваною колонкою | керувати нічим: бібліотека пише SQL, який рушій приймає й рахує без втрати цифр |
 | [BUG-30](features/BUG-30-cursor-paging-over-nan.md) сторінки за колонкою з `NaN` | сервер: порядок сторінок визначає `NonFiniteNumberHandling` колонки (глобально або `[AthenaColumn]`). Клієнтові керувати нічим: він сортує як завжди |
 | [BUG-07](features/BUG-07-nan-and-infinity.md) `NaN` та `Infinity` | клієнт: оператори `isNan`, `isFinite` у `where`. Сервер: `NonFiniteNumberHandling` — глобально і на колонку; оператори вмикає `AddAthenaFiltering()` і може прибрати налаштуванням типу фільтра; на сутність, поле й користувача — API-20 |
-| [BUG-08](features/BUG-08-enum-storage.md) зберігання enum | сервер: `[AthenaEnum]` і `[EnumMember]` на типі enum; інше зберігання для окремої колонки — конвертер TYPE-05. Клієнт завжди бачить імена GraphQL |
+| [BUG-08](features/BUG-08-enum-storage.md) зберігання enum | сервер: `[AthenaEnum]` і `[EnumMember]` на типі enum; інше зберігання для окремої колонки — конвертер ([TYPE-05](features/TYPE-05-value-converters.md)). Клієнт завжди бачить імена GraphQL |
 | [BUG-09](features/BUG-09-cursor-paging-over-distinct.md), [BUG-11](features/BUG-11-distinct-sorting.md) `DISTINCT` з курсорами й сортуванням | клієнт: вибірка полів і `order` визначають унікальність, ключ сторінки й порядок. Сервер: вмикає `distinct` і пагінацію на полі |
 | [BUG-10](features/BUG-10-distinct-with-resolver-fields.md) `DISTINCT` і поля-резолвери | сервер: `[AthenaRequires]` на полі-резолвері ([SRC-05](features/SRC-05-resolver-field-columns.md)) |
 | [BUG-12](features/BUG-12-total-timeout.md) загальний дедлайн | сервер: `TotalTimeout` — глобально, `.WithTimeout()` — на поле; шари сутності й поля — [API-20](features/API-20-settings-layers.md); на користувача — [TEN-04](features/TEN-04-user-settings.md). Клієнт може лише скоротити час усієї операції: `@athena(timeout:)` — [GQL-25](features/GQL-25-request-directive.md) |
@@ -461,7 +462,7 @@
 | API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16 |
-| Джерела й типи | SRC-20, SRC-21, FLT-12, AGG-18, TYPE-05 – TYPE-18, MIX-05 – MIX-07 |
+| Джерела й типи | SRC-20, SRC-21, FLT-12, AGG-18, TYPE-06 – TYPE-18, MIX-05 – MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-03 – HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |

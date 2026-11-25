@@ -194,6 +194,7 @@
 | [TYPE-02](TYPE-02-complex-types.md) | Складні типи | бібліотека |
 | [TYPE-03](TYPE-03-row-subfield-projection.md) | Проєкція підполів `row`: читаються лише вибрані вкладені поля | клієнт вибором полів |
 | [TYPE-04](TYPE-04-bigint-as-string.md) | `bigint` рядком для клієнтів JavaScript | сервер |
+| [TYPE-05](TYPE-05-value-converters.md) | Конвертери значень: епоха ↔ момент, `'Y'` / `'N'` ↔ `bool`, рядкова дата ↔ `DateOnly` | сервер |
 
 ### GraphQL
 

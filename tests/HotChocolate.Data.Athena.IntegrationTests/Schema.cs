@@ -251,6 +251,23 @@ public class Query
     public IExecutable<Shape> GetShapes(IResolverContext context)
         => context.AthenaQuery<Shape>("memory.default.shapes");
 
+    // TYPE-05
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<Tick> GetTicks(IResolverContext context)
+        => context.AthenaQuery<Tick>("memory.default.ticks");
+
+    // TYPE-05: the same rows, a condition of the server written in code.
+    public IExecutable<Tick> GetActiveTicks(IResolverContext context)
+        => context.AthenaQuery<Tick>("memory.default.ticks").Where(t => t.Active && t.At >= new DateTimeOffset(2023, 11, 14, 22, 13, 20, TimeSpan.Zero));
+
+    // TYPE-05
+    [UsePaging]
+    [UseFiltering]
+    [UseSorting]
+    public Task<Connection<Tick>> GetTickPages(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<Tick>("memory.default.ticks").ToConnectionAsync(context, t => t.Id, ct);
+
     [UsePaging]
     [UseFiltering]
     [UseSorting]
@@ -859,6 +876,24 @@ public class Origin
     public string? Country { get; set; }
 
     public string? City { get; set; }
+}
+
+// TYPE-05: columns that hold another type than their properties.
+public class Tick
+{
+    public string Id { get; set; } = string.Empty;
+
+    // bigint, epoch milliseconds
+    [AthenaConverter(typeof(AthenaEpochMillisecondsConverter))]
+    public DateTimeOffset? At { get; set; }
+
+    // varchar, 'Y' or 'N'
+    [AthenaConverter(typeof(AthenaYesNoConverter))]
+    public bool Active { get; set; }
+
+    // varchar, 'yyyy-MM-dd'
+    [AthenaConverter(typeof(AthenaDateTextConverter))]
+    public DateOnly? Day { get; set; }
 }
 
 public class Shape

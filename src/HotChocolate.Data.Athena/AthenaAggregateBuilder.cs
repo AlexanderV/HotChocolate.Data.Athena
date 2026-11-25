@@ -23,6 +23,17 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
 
     internal List<AthenaAggregateItem> Items { get; } = [];
 
+    // The engine groups and aggregates what the column holds, and the result would be read as the property (TYPE-05).
+    private AthenaColumn SourceColumn(LambdaExpression property)
+    {
+        var column = _sourceMap.GetColumn(property);
+
+        return column.Converter is null
+            ? column
+            : throw new InvalidOperationException(
+                $"`{typeof(TSource).Name}.{column.Property.Name}` has a converter: the column holds {column.StoredType.Name}, and an aggregate or a group of it would be read as {column.Property.PropertyType.Name}.");
+    }
+
     /// <summary>The properties the conditions of <see cref="WhereResult"/> read.</summary>
     internal List<AthenaColumn> FilterColumns { get; } = [];
 
@@ -30,7 +41,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     public AthenaAggregateBuilder<TSource, TResult> Key<TValue>(
         Expression<Func<TResult, TValue>> target,
         Expression<Func<TSource, TValue>> source)
-        => Add(target, _sourceMap.GetColumn(source).ValueSql, isKey: true);
+        => Add(target, SourceColumn(source).ValueSql, isKey: true);
 
     /// <summary><c>count(*)</c></summary>
     public AthenaAggregateBuilder<TSource, TResult> Count<TTarget>(Expression<Func<TResult, TTarget>> target)
@@ -40,33 +51,33 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     public AthenaAggregateBuilder<TSource, TResult> CountDistinct<TTarget, TValue>(
         Expression<Func<TResult, TTarget>> target,
         Expression<Func<TSource, TValue>> source)
-        => Add(target, $"count(DISTINCT {_sourceMap.GetColumn(source).Sql})");
+        => Add(target, $"count(DISTINCT {SourceColumn(source).Sql})");
 
     public AthenaAggregateBuilder<TSource, TResult> Sum<TTarget, TValue>(
         Expression<Func<TResult, TTarget>> target,
         Expression<Func<TSource, TValue>> source)
-        => Add(target, $"sum({_sourceMap.GetColumn(source).Sql})");
+        => Add(target, $"sum({SourceColumn(source).Sql})");
 
     public AthenaAggregateBuilder<TSource, TResult> Avg<TTarget, TValue>(
         Expression<Func<TResult, TTarget>> target,
         Expression<Func<TSource, TValue>> source)
-        => Add(target, $"avg({_sourceMap.GetColumn(source).Sql})");
+        => Add(target, $"avg({SourceColumn(source).Sql})");
 
     public AthenaAggregateBuilder<TSource, TResult> Min<TTarget, TValue>(
         Expression<Func<TResult, TTarget>> target,
         Expression<Func<TSource, TValue>> source)
-        => Add(target, $"min({_sourceMap.GetColumn(source).ValueSql})");
+        => Add(target, $"min({SourceColumn(source).ValueSql})");
 
     public AthenaAggregateBuilder<TSource, TResult> Max<TTarget, TValue>(
         Expression<Func<TResult, TTarget>> target,
         Expression<Func<TSource, TValue>> source)
-        => Add(target, $"max({_sourceMap.GetColumn(source).ValueSql})");
+        => Add(target, $"max({SourceColumn(source).ValueSql})");
 
     /// <summary><c>approx_distinct(column)</c>: much cheaper than an exact distinct count on big tables.</summary>
     public AthenaAggregateBuilder<TSource, TResult> ApproxDistinct<TTarget, TValue>(
         Expression<Func<TResult, TTarget>> target,
         Expression<Func<TSource, TValue>> source)
-        => Add(target, $"approx_distinct({_sourceMap.GetColumn(source).Sql})");
+        => Add(target, $"approx_distinct({SourceColumn(source).Sql})");
 
     /// <summary>
     /// <c>approx_percentile(column, percentile)</c>, the percentile is within [0, 1]. A decimal column is
@@ -82,7 +93,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
             throw new ArgumentOutOfRangeException(nameof(percentile), "The percentile has to be within [0, 1].");
         }
 
-        return Add(target, AthenaAggregateSchema.PercentileSql(_sourceMap.GetColumn(source), percentile));
+        return Add(target, AthenaAggregateSchema.PercentileSql(SourceColumn(source), percentile));
     }
 
     /// <summary>
@@ -116,14 +127,14 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         Expression<Func<TResult, TTarget>> target,
         Expression<Func<TSource, TValue>> value,
         Expression<Func<TSource, TBy>> by)
-        => Add(target, AthenaAggregateSchema.BySql(AthenaAggregateFunction.MaxBy, _sourceMap.GetColumn(value), _sourceMap.GetColumn(by)));
+        => Add(target, AthenaAggregateSchema.BySql(AthenaAggregateFunction.MaxBy, SourceColumn(value), SourceColumn(by)));
 
     /// <summary><c>min_by(value, by)</c>: like <see cref="MaxBy{TTarget, TValue, TBy}"/> for the smallest <paramref name="by"/>, e.g. the first record.</summary>
     public AthenaAggregateBuilder<TSource, TResult> MinBy<TTarget, TValue, TBy>(
         Expression<Func<TResult, TTarget>> target,
         Expression<Func<TSource, TValue>> value,
         Expression<Func<TSource, TBy>> by)
-        => Add(target, AthenaAggregateSchema.BySql(AthenaAggregateFunction.MinBy, _sourceMap.GetColumn(value), _sourceMap.GetColumn(by)));
+        => Add(target, AthenaAggregateSchema.BySql(AthenaAggregateFunction.MinBy, SourceColumn(value), SourceColumn(by)));
 
     /// <summary>
     /// <c>array_agg(value ORDER BY ...)</c>: the values of the group as a list, e.g. the tags of an owner. The property
@@ -135,7 +146,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         Expression<Func<TSource, TValue>> value,
         int? limit = null,
         bool skipNulls = false)
-        => CollectArray(target, _sourceMap.GetColumn(value), null, descending: false, limit, skipNulls);
+        => CollectArray(target, SourceColumn(value), null, descending: false, limit, skipNulls);
 
     /// <inheritdoc cref="ArrayAgg{TTarget, TValue}"/>
     /// <param name="target">The list property of the result.</param>
@@ -151,7 +162,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         bool descending = false,
         int? limit = null,
         bool skipNulls = false)
-        => CollectArray(target, _sourceMap.GetColumn(value), _sourceMap.GetColumn(orderBy), descending, limit, skipNulls);
+        => CollectArray(target, SourceColumn(value), SourceColumn(orderBy), descending, limit, skipNulls);
 
     /// <summary>
     /// <c>listagg(value, separator) WITHIN GROUP (ORDER BY value)</c>: the values of the group as one text. A value that is
@@ -165,7 +176,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         string separator = ", ",
         bool descending = false,
         string? truncation = null)
-        => Add(target, AthenaAggregateSchema.ListSql(_sourceMap.GetColumn(value), null, descending, separator, truncation));
+        => Add(target, AthenaAggregateSchema.ListSql(SourceColumn(value), null, descending, separator, truncation));
 
     /// <inheritdoc cref="ListAgg{TTarget, TValue}"/>
     /// <param name="target">The text property of the result.</param>
@@ -181,7 +192,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         string separator = ", ",
         bool descending = false,
         string? truncation = null)
-        => Add(target, AthenaAggregateSchema.ListSql(_sourceMap.GetColumn(value), _sourceMap.GetColumn(orderBy), descending, separator, truncation));
+        => Add(target, AthenaAggregateSchema.ListSql(SourceColumn(value), SourceColumn(orderBy), descending, separator, truncation));
 
     /// <summary>
     /// <c>map_agg(key, value)</c>: the group as a dictionary. The property is a <c>Dictionary&lt;K, V&gt;</c>. A row whose key is
@@ -191,7 +202,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         Expression<Func<TResult, TTarget>> target,
         Expression<Func<TSource, TKey>> key,
         Expression<Func<TSource, TValue>> value)
-        => Add(target, $"map_agg({_sourceMap.GetColumn(key).ValueSql}, {_sourceMap.GetColumn(value).ValueSql})");
+        => Add(target, $"map_agg({SourceColumn(key).ValueSql}, {SourceColumn(value).ValueSql})");
 
     /// <summary>
     /// Restricts the aggregate declared last to the rows that satisfy <paramref name="condition"/>:
@@ -394,7 +405,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         Expression<Func<TSource, IEnumerable<TValue>?>> array,
         bool keepEmpty = false)
     {
-        var column = _sourceMap.GetColumn(array);
+        var column = SourceColumn(array);
 
         if (AthenaAggregateSchema.ElementType(column) is null)
         {
@@ -430,8 +441,8 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
             throw new InvalidOperationException("The rows are picked by `LatestBy` already.");
         }
 
-        var keyColumn = _sourceMap.GetColumn(key);
-        var orderColumn = _sourceMap.GetColumn(orderBy);
+        var keyColumn = SourceColumn(key);
+        var orderColumn = SourceColumn(orderBy);
 
         _predicates.Add(query => query.LatestBy(keyColumn, orderColumn, descending));
         _latest = true;
@@ -443,7 +454,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     {
         RequireLatest(nameof(LatestKey));
 
-        var column = _sourceMap.GetColumn(key);
+        var column = SourceColumn(key);
 
         _predicates.Add(query => query.LatestKey(column));
         return this;
@@ -454,7 +465,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     {
         RequireLatest(nameof(LatestThenBy));
 
-        var column = _sourceMap.GetColumn(orderBy);
+        var column = SourceColumn(orderBy);
 
         _predicates.Add(query => query.LatestThenBy(column, descending));
         return this;
@@ -488,7 +499,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     /// </summary>
     public AthenaAggregateBuilder<TSource, TResult> Where<TValue>(Expression<Func<TSource, TValue>> property, TValue value)
     {
-        var column = _sourceMap.GetColumn(property);
+        var column = SourceColumn(property);
         _predicates.Add(query => query.WhereEquals(column, value));
         return this;
     }
@@ -511,7 +522,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         Expression<Func<TSource, TValue>> property,
         IEnumerable<TValue> values)
     {
-        var column = _sourceMap.GetColumn(property);
+        var column = SourceColumn(property);
         var items = values.Cast<object?>().ToArray();
         _predicates.Add(query => query.WhereIn(column, items));
         return this;

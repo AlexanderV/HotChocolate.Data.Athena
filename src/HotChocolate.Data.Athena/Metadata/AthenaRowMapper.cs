@@ -63,6 +63,13 @@ public static class AthenaRowMapper
 
             if (map.FindByMember(member) is { } column)
             {
+                // The fields of a row are read by the serializer, which does not know the converters (TYPE-05).
+                if (column.Converter is not null)
+                {
+                    throw new InvalidOperationException(
+                        $"`{typeInfo.Type.Name}.{column.Property.Name}` is a field of a row and has a converter, which does not work there: a converter belongs to a column.");
+                }
+
                 property.Name = column.Name;
             }
             else if (member is not null
@@ -265,12 +272,17 @@ public static class AthenaRowMapper
     }
 
     private static object? Convert(string rawValue, AthenaColumn column, AthenaNonFiniteHandling nonFinite)
-        => column.Kind switch
+    {
+        var stored = column.Kind switch
         {
             AthenaColumnKind.Json => JsonSerializer.Deserialize(rawValue, column.Property.PropertyType, s_jsonOptions[(int)nonFinite]),
             AthenaColumnKind.Binary => ParseBinary(rawValue),
-            _ => ConvertValue(rawValue, column.Property.PropertyType)
+            _ => ConvertValue(rawValue, column.StoredType)
         };
+
+        // The property holds what the converter makes of the value of the column (TYPE-05).
+        return column.Converter is { } converter && stored is not null ? converter.FromStored(stored) : stored;
+    }
 
     /// <summary>Reads <paramref name="rawValue"/>, a JSON array or object that a statement selected, as <paramref name="type"/>.</summary>
     internal static object? ConvertJson(string rawValue, Type type, AthenaNonFiniteHandling nonFinite)

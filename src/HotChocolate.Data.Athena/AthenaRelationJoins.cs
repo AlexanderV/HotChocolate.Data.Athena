@@ -169,7 +169,9 @@ internal static class AthenaRelationJoins
         var guard = AthenaResolverContextExtensions.CreateGuard(context, typeof(TChild));
         var options = AthenaResolverContextExtensions.GetOptions(context, typeof(TChild));
 
-        var parentKeys = relation.ParentKeys.Select(name => parentMap.Columns.FirstOrDefault(c => c.Property.Name == name)
+        relation.RequirePlainKeys(property.DeclaringType!, typeof(TChild));
+
+        var parentKeys =relation.ParentKeys.Select(name => parentMap.Columns.FirstOrDefault(c => c.Property.Name == name)
             ?? throw new InvalidOperationException($"`{property.DeclaringType?.Name}` has no mapped property `{name}`.")).ToArray();
         var childKeys = relation.ChildKeys.Select(name => childMap.Columns.FirstOrDefault(c => c.Property.Name == name)
             ?? throw new InvalidOperationException($"`{typeof(TChild).Name}` has no mapped property `{name}`.")).ToArray();

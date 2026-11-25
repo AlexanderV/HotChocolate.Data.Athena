@@ -29,12 +29,14 @@ public sealed class AthenaEntityMap
             .OrderBy(p => p.MetadataToken)
             .Select(p => (p, a: p.GetCustomAttribute<AthenaColumnAttribute>(), partition: p.GetCustomAttribute<AthenaPartitionAttribute>()))
             .Select(x => (x.p, x.a, x.partition, encoding: AthenaPartitionEncoding.Create(x.p, x.partition, x.a?.Name ?? x.p.Name.ToLowerInvariant())))
+            .Select(x => (x.p, x.a, x.partition, x.encoding, converter: ConverterOf(type, x.p, x.partition is not null)))
             .Select(x => new AthenaColumn(
                 x.p,
                 x.a?.Name ?? x.p.Name.ToLowerInvariant(),
                 x.partition is not null,
-                AthenaRowMapper.GetKind(x.p.PropertyType))
+                AthenaRowMapper.GetKind(x.converter?.StoredType ?? x.p.PropertyType))
             {
+                Converter = x.converter,
                 IsRequiredPartition = x.partition is { Required: true } or { Equality: true },
                 IsEqualityPartition = x.partition is { Equality: true },
                 PartitionTransform = x.partition?.Transform ?? AthenaPartitionTransform.Identity,
@@ -49,7 +51,7 @@ public sealed class AthenaEntityMap
                 Arguments = ArgumentsOf(type, x.p),
                 Template = x.p.IsDefined(typeof(AthenaArgumentAttribute)) ? x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql : null,
                 Expression = x.encoding?.ValueExpression
-                    ?? TryCast(type, x.p, x.a, x.partition is not null)
+                    ?? TryCast(type, x.p, x.a, x.partition is not null, x.converter?.StoredType ?? x.p.PropertyType)
                     ?? Unfilled(x.p, x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql)
                     // The element of an unnested array is known by the name the statement gives it.
                     ?? (x.p.IsDefined(typeof(AthenaUnnestAttribute)) ? AthenaQueryDefinition.ElementAlias : null),
@@ -142,7 +144,7 @@ public sealed class AthenaEntityMap
     private readonly Dictionary<string, AthenaColumn> _stored = [];
 
     // The column is read as the type of the property, and a value that does not fit is NULL (SRC-15).
-    private static string? TryCast(Type entity, PropertyInfo property, AthenaColumnAttribute? column, bool isPartition)
+    private static string? TryCast(Type entity, PropertyInfo property, AthenaColumnAttribute? column, bool isPartition, Type valueType)
     {
         if (column is not { TryCast: true })
         {
@@ -163,13 +165,37 @@ public sealed class AthenaEntityMap
             throw new InvalidOperationException($"{name} has TryCast and is computed: the expression is what decides its type.");
         }
 
-        var type = AthenaCastTypes.For(property.PropertyType, column.CastType)
+        var type = AthenaCastTypes.For(valueType, column.CastType)
             ?? throw new InvalidOperationException(
-                $"{name}: TryCast does not know the SQL type of {(Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType).Name}. Name it with CastType, for example CastType = \"decimal(10, 2)\".");
+                $"{name}: TryCast does not know the SQL type of {(Nullable.GetUnderlyingType(valueType) ?? valueType).Name}. Name it with CastType, for example CastType = \"decimal(10, 2)\".");
 
         var physical = PrestoSqlFormatter.QuoteIdentifier(column.Name ?? property.Name.ToLowerInvariant());
 
         return $"TRY_CAST({physical} AS {type})";
+    }
+
+    // The column holds another type than the property does (TYPE-05).
+    private static IAthenaValueConverter? ConverterOf(Type entity, PropertyInfo property, bool isPartition)
+    {
+        if (property.GetCustomAttribute<AthenaConverterAttribute>() is not { } attribute)
+        {
+            return null;
+        }
+
+        var name = $"`{entity.Name}.{property.Name}`";
+
+        if (isPartition)
+        {
+            throw new InvalidOperationException(
+                $"{name} is a partition column and has a converter: the engine prunes partitions by what they store, and the limits of a range are counted in what the property holds.");
+        }
+
+        if (property.IsDefined(typeof(AthenaUnnestAttribute)))
+        {
+            throw new InvalidOperationException($"{name} is the element of an unnested array and has a converter, which is not supported.");
+        }
+
+        return attribute.Create(property);
     }
 
     private static AthenaArgumentAttribute[]? ArgumentsOf(Type type, PropertyInfo property)
@@ -338,6 +364,34 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
 
     /// <summary>The bytes a query scans for one value of this partition column, see <see cref="AthenaPartitionAttribute.ScanEstimatePerValue"/>.</summary>
     public long? PartitionScanEstimate { get; init; }
+
+    /// <summary>Turns the value the column holds into the value of the property and back (TYPE-05), <c>null</c> for a column that holds the type of its property.</summary>
+    internal IAthenaValueConverter? Converter { get; init; }
+
+    /// <summary>The type the column holds: the type of the property, or what its converter stores.</summary>
+    internal Type StoredType => Converter?.StoredType ?? Property.PropertyType;
+
+    /// <summary>The value of the column for <paramref name="model"/>, a value of the property: what the engine is asked to compare the column with.</summary>
+    internal object? ToStored(object? model)
+    {
+        if (Converter is not { } converter || model is null)
+        {
+            return model;
+        }
+
+        // Hot Chocolate hands over a DateTimeOffset for the scalars of dates and moments.
+        model = model switch
+        {
+            DateTimeOffset moment when converter.ModelType == typeof(DateOnly) => DateOnly.FromDateTime(moment.UtcDateTime),
+            DateTimeOffset moment when converter.ModelType == typeof(DateTime) => moment.UtcDateTime,
+            DateTime moment when converter.ModelType == typeof(DateTimeOffset) => new DateTimeOffset(moment),
+            _ => model
+        };
+
+        return converter.ModelType.IsInstanceOfType(model)
+            ? converter.ToStored(model)
+            : throw new GraphQLException($"`{Property.Name}` is compared with {model.GetType().Name}, and the property is {converter.ModelType.Name}.");
+    }
 
     /// <summary>The column may contain <c>NULL</c>. Reference types without annotations count as nullable.</summary>
     public bool IsNullable { get; init; }

@@ -122,6 +122,28 @@ public class TableCheckTests
         Assert.Empty(await CheckAsync<Event>("events"));
     }
 
+    // TYPE-05: the column holds what the converter stores, not the type of the property.
+    [Theory]
+    [InlineData("bigint", true)]
+    [InlineData("timestamp", false)]
+    public async Task A_converted_property_is_compared_by_the_type_the_column_holds(string type, bool fits)
+    {
+        Returns(new TableMetadata
+        {
+            Name = "ticks",
+            Columns = [new Column { Name = "id", Type = "string" }, new Column { Name = "at", Type = type }]
+        });
+
+        var findings = await CheckAsync<Tick>("ticks");
+
+        Assert.Equal(fits, findings.Count == 0);
+
+        if (!fits)
+        {
+            Assert.Contains("(Int64)", Assert.Single(findings));
+        }
+    }
+
     [Fact]
     public async Task Types_are_not_compared_when_turned_off()
     {
@@ -281,6 +303,14 @@ public class TableCheckTests
 
         change?.Invoke(table);
         return table;
+    }
+
+    public class Tick
+    {
+        public string Id { get; set; } = string.Empty;
+
+        [AthenaConverter(typeof(AthenaEpochMillisecondsConverter))]
+        public DateTimeOffset At { get; set; }
     }
 
     public class Click

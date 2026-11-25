@@ -330,14 +330,18 @@ public sealed partial record AthenaQueryDefinition
 
     /// <summary>Adds <c>column = value</c>, or <c>column IS NULL</c>.</summary>
     public AthenaQueryDefinition WhereEquals(AthenaColumn column, object? value)
-        => value is null
+        => column.ToStored(value) is not { } stored
             ? AddPredicate($"{column.Sql} IS NULL")
-            : AddPredicate(column.EqualsSql(value), [column.Name], [column.Name]);
+            : AddPredicate(column.EqualsSql(stored), [column.Name], [column.Name]);
 
     /// <summary>
     /// Adds <c>column IN (values)</c>. Nothing is in an empty list, <c>null</c> in the list matches a missing value.
     /// </summary>
     public AthenaQueryDefinition WhereIn(AthenaColumn column, IReadOnlyCollection<object?> values)
+        => WhereInStored(column, column.Converter is null ? values : [.. values.Select(column.ToStored)]);
+
+    // The values are the ones the column holds.
+    private AthenaQueryDefinition WhereInStored(AthenaColumn column, IReadOnlyCollection<object?> values)
         => AddPredicate(
             column.InSql(values),
             [column.Name],
@@ -975,7 +979,7 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
     /// <summary>The key may be <c>NaN</c>, which the engine sorts after every number and compares to nothing.</summary>
     public bool MayBeNan
         => !NonFiniteAsNull
-            && (Nullable.GetUnderlyingType(Column.Property.PropertyType) ?? Column.Property.PropertyType) is var type
+            && (Nullable.GetUnderlyingType(Column.StoredType) ?? Column.StoredType) is var type
             && (type == typeof(double) || type == typeof(float));
 
     // With NULLS FIRST the engine moves NaN to the other end of the numbers (Trino 435), which is not the

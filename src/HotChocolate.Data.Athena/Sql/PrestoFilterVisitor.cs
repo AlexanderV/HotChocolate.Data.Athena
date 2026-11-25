@@ -160,6 +160,24 @@ public class PrestoFilterVisitor
             column = columnUsed?.Invoke(column) ?? column;
 
             var expression = prefix is null ? column.Sql : map.FieldSql(prefix, column);
+
+            // The column holds another type than the property: the values are turned into what it holds (TYPE-05).
+            if (column.Converter is not null)
+            {
+                if (prefix is not null)
+                {
+                    throw new GraphQLException($"`{field.Field.Name}` has a converter, which does not work on the field of a row.");
+                }
+
+                foreach (var operation in operations.GetOperations())
+                {
+                    budget.Add(operation);
+                    predicates.Add(Translate(Operand(expression, operation, column.IsFixedLength), ToStoredOperation(column, field.Field.Name, operation), budget));
+                }
+
+                continue;
+            }
+
             var elementType = GetElementType(column.Property.PropertyType);
 
             // A value inside of a JSON text: the server declared the path, the client names the field.
@@ -588,6 +606,33 @@ public class PrestoFilterVisitor
                 => items.Cast<object?>().Select(item => item is DateTimeOffset moment ? moment.UtcDateTime : item).ToArray(),
             _ => value
         };
+
+        return new AdaptedOperation(operation, converted);
+    }
+
+    // A condition on a column that holds what its converter stores compares it with that: the value of the property
+    // is turned into the value of the column. The other operators work on the form of the value, not on the value.
+    private static IFilterOperationInfo ToStoredOperation(AthenaColumn column, string field, IFilterOperationInfo operation)
+    {
+        if (operation.Field.Id is not (DefaultFilterOperations.Equals or DefaultFilterOperations.NotEquals
+            or DefaultFilterOperations.In or DefaultFilterOperations.NotIn
+            or DefaultFilterOperations.GreaterThan or DefaultFilterOperations.GreaterThanOrEquals
+            or DefaultFilterOperations.LowerThan or DefaultFilterOperations.LowerThanOrEquals
+            or AthenaFilterOperations.NotEqualsOrNull or AthenaFilterOperations.NotInOrNull))
+        {
+            throw new GraphQLException(
+                $"`{operation.Field.Name}` does not work on `{field}`: the column holds {column.StoredType.Name}, and the property is converted from it. "
+                + "Compare it with eq, neq, in, nin, gt, gte, lt or lte.");
+        }
+
+        if (operation.Value is not IFilterValue { Value: { } value })
+        {
+            return operation;
+        }
+
+        object converted = value is IEnumerable items and not string
+            ? items.Cast<object?>().Select(column.ToStored).ToArray()
+            : column.ToStored(value)!;
 
         return new AdaptedOperation(operation, converted);
     }

@@ -125,6 +125,17 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('s-3', NULL, NULL, NULL)
             """);
 
+        // Columns that hold another type than their properties (TYPE-05).
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.ticks (id varchar, \"at\" bigint, active varchar, day varchar)");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.ticks VALUES
+            ('k-1', 1700000000000, 'Y', '2026-03-04'),
+            ('k-2', 1700000100000, 'N', '2026-03-05'),
+            ('k-3', 1699999900000, 'Y', '2026-03-06'),
+            ('k-4', NULL, 'N', NULL)
+            """);
+
         // Every kind of value a double sorts by, each tie twice.
         await Runner.ExecuteAsync("CREATE TABLE memory.default.readings (id varchar, value double)");
         await Runner.ExecuteAsync(
