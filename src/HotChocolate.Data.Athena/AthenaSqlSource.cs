@@ -93,6 +93,6 @@ internal static class AthenaSqlSource
     {
         var (source, tables) = Read(Format(sql, values));
 
-        return AthenaQueryDefinition.Create(source, map) with { RelatedTables = tables };
+        return AthenaQueryDefinition.FromSource(source, map) with { RelatedTables = tables };
     }
 }

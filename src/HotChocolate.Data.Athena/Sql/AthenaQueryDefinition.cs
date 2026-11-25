@@ -249,13 +249,13 @@ public sealed partial record AthenaQueryDefinition
     /// <summary>
     /// Creates a query that selects all columns of <paramref name="map"/>.
     /// </summary>
-    public static AthenaQueryDefinition Create(AthenaTable table, AthenaEntityMap map) => Create(table.ToSql(), map);
+    public static AthenaQueryDefinition Create(AthenaTable table, AthenaEntityMap map) => FromSource(table.ToSql(), map);
 
     /// <summary>
     /// Creates a query that selects all columns of <paramref name="map"/> from <paramref name="source"/>: a table as SQL,
     /// or a query of the server in parentheses (<see cref="AthenaSqlSource"/>).
     /// </summary>
-    internal static AthenaQueryDefinition Create(string source, AthenaEntityMap map)
+    internal static AthenaQueryDefinition FromSource(string source, AthenaEntityMap map)
         => new()
         {
             Table = source,
