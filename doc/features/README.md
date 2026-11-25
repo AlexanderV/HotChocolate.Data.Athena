@@ -198,6 +198,7 @@
 | [TYPE-06](TYPE-06-uuid-literal.md) | Колонка `uuid` і літерал `UUID '…'` | сервер |
 | [TYPE-07](TYPE-07-local-date-time.md) | Місцевий час: `timestamp` без пояса як настінний годинник, скаляр `LocalDateTime` | сервер |
 | [TYPE-08](TYPE-08-records-and-constructors.md) | Records і типи без конструктора за замовчуванням, `required` | бібліотека |
+| [TYPE-09](TYPE-09-column-naming-policy.md) | Політика іменування колонок: `snake_case` для збірки чи типу | сервер |
 
 ### GraphQL
 

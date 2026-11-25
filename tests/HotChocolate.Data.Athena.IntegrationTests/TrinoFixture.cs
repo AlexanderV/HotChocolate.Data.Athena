@@ -136,6 +136,16 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('k-4', NULL, 'N', NULL)
             """);
 
+        // Columns named in snake_case (TYPE-09).
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.pick_lines (id varchar, user_name varchar, line_no integer, price row(unit_price decimal(10, 2), currency_code varchar))");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.pick_lines VALUES
+            ('p-1', 'Olena', 1, ROW(12.50, 'UAH')),
+            ('p-2', 'Taras', 2, ROW(3.00, 'USD')),
+            ('p-3', 'Olena', 3, NULL)
+            """);
+
         // Timestamps without a zone: the wall clock (TYPE-07).
         await Runner.ExecuteAsync("CREATE TABLE memory.default.stamps (id varchar, at timestamp(3), at_zone timestamp(3) with time zone)");
         await Runner.ExecuteAsync(

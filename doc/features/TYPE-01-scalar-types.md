@@ -46,7 +46,7 @@ public class AnimalLog
 
 ## Особливості й обмеження
 
-- Ім'я колонки — ім'я властивості малими літерами або значення `[AthenaColumn]`.
+- Ім'я колонки — значення `[AthenaColumn]`, інакше за політикою типу чи збірки (`[AthenaColumnNaming]`, [TYPE-09](TYPE-09-column-naming-policy.md)), інакше ім'я властивості малими літерами.
 - Колонкою вважається кожна публічна властивість, яку можна записати; зайві позначайте `[AthenaIgnore]`.
 - Для колонок, де можливий `NULL`, оголошуйте тип як nullable. `NULL` у властивості, яка його не приймає, дає помилку `ATHENA_NULL_VALUE` — [BUG-04](BUG-04-null-in-non-null-fields.md).
 - Значення, яке не перетворюється на тип властивості, дає помилку `ATHENA_INVALID_VALUE` — [BUG-05](BUG-05-invalid-values.md).
@@ -66,6 +66,7 @@ public class AnimalLog
 - [TYPE-06](TYPE-06-uuid-literal.md) — Колонка `uuid` і літерал `UUID '…'`
 - [TYPE-07](TYPE-07-local-date-time.md) — Місцевий час
 - [TYPE-08](TYPE-08-records-and-constructors.md) — Records і типи без конструктора за замовчуванням
+- [TYPE-09](TYPE-09-column-naming-policy.md) — Політика іменування колонок
 
 ---
 

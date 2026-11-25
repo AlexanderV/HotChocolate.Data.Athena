@@ -251,6 +251,19 @@ public class Query
     public IExecutable<Shape> GetShapes(IResolverContext context)
         => context.AthenaQuery<Shape>("memory.default.shapes");
 
+    // TYPE-09
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<PickLine> GetPickLines(IResolverContext context)
+        => context.AthenaQuery<PickLine>("memory.default.pick_lines");
+
+    // TYPE-09
+    [UsePaging]
+    [UseFiltering]
+    [UseSorting]
+    public Task<Connection<PickLine>> GetPickLinePages(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<PickLine>("memory.default.pick_lines").ToConnectionAsync(context, p => p.Id, ct);
+
     // TYPE-08: records without a constructor that has no parameters.
     [UseFiltering]
     [UseSorting]
@@ -909,6 +922,27 @@ public class Origin
     public string? Country { get; set; }
 
     public string? City { get; set; }
+}
+
+// TYPE-09: the columns are named in snake_case, the fields of its row too.
+[AthenaColumnNaming(AthenaColumnNaming.SnakeCase)]
+public class PickLine
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string? UserName { get; set; }
+
+    public int LineNo { get; set; }
+
+    public PickPrice? Price { get; set; }
+}
+
+[AthenaColumnNaming(AthenaColumnNaming.SnakeCase)]
+public class PickPrice
+{
+    public decimal UnitPrice { get; set; }
+
+    public string? CurrencyCode { get; set; }
 }
 
 // TYPE-08

@@ -62,6 +62,7 @@ FROM "dirty_rows" WHERE (TRY_CAST("qty" AS integer)) > 4 ORDER BY (TRY_CAST("qty
 - [SRC-07](SRC-07-computed-and-pseudo-columns.md) — Обчислювані колонки
 - [API-07](API-07-table-check-at-startup.md) — Перевірка таблиць при запуску
 - [TYPE-05](TYPE-05-value-converters.md) — Конвертери значень: `TryCast` читає колонку як тип зберігання
+- [TYPE-09](TYPE-09-column-naming-policy.md) — Політика іменування колонок
 
 ---
 

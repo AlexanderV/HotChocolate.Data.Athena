@@ -31,11 +31,11 @@ public sealed class AthenaEntityMap
             // The fields of a row without names are matched by the order of the properties in the class.
             .OrderBy(p => p.MetadataToken)
             .Select(p => (p, a: p.GetCustomAttribute<AthenaColumnAttribute>(), partition: p.GetCustomAttribute<AthenaPartitionAttribute>()))
-            .Select(x => (x.p, x.a, x.partition, encoding: AthenaPartitionEncoding.Create(x.p, x.partition, x.a?.Name ?? x.p.Name.ToLowerInvariant())))
+            .Select(x => (x.p, x.a, x.partition, encoding: AthenaPartitionEncoding.Create(x.p, x.partition, AthenaColumnNames.For(type, x.p, x.a?.Name))))
             .Select(x => (x.p, x.a, x.partition, x.encoding, converter: ConverterOf(type, x.p, x.partition is not null)))
             .Select(x => new AthenaColumn(
                 x.p,
-                x.a?.Name ?? x.p.Name.ToLowerInvariant(),
+                AthenaColumnNames.For(type, x.p, x.a?.Name),
                 x.partition is not null,
                 AthenaRowMapper.GetKind(x.converter?.StoredType ?? x.p.PropertyType))
             {
@@ -172,7 +172,7 @@ public sealed class AthenaEntityMap
             ?? throw new InvalidOperationException(
                 $"{name}: TryCast does not know the SQL type of {(Nullable.GetUnderlyingType(valueType) ?? valueType).Name}. Name it with CastType, for example CastType = \"decimal(10, 2)\".");
 
-        var physical = PrestoSqlFormatter.QuoteIdentifier(column.Name ?? property.Name.ToLowerInvariant());
+        var physical = PrestoSqlFormatter.QuoteIdentifier(AthenaColumnNames.For(entity, property, column.Name));
 
         return $"TRY_CAST({physical} AS {type})";
     }
