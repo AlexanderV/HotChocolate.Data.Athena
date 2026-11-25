@@ -48,7 +48,7 @@ SELECT "name", "id" FROM "keepers" WHERE "id" IN ('k-1') LIMIT 1001
 - З батьківської таблиці для зв'язку читається лише його ключ, а не всі колонки.
 - Діють глобальні фільтри рядків ([SEC-03](SEC-03-row-filters.md)), авторизація колонок ([SEC-04](SEC-04-column-authorization.md)), перевірка партицій ([COST-02](COST-02-partition-filter-guard.md)) і бюджети ([COST-04](COST-04-scan-budget.md), [COST-05](COST-05-query-count-limit.md)). Якщо дочірня таблиця партиціонована, а ключ зв'язку — не партиція, клієнт має додати фільтр по партиції в `where` зв'язку, або зв'язок оголошується з `AllowFullScan = true`.
 - Пакетний запит читає не більше `MaxLimit` дочірніх рядків і повертає `ATHENA_RESULT_TRUNCATED`, якщо їх більше ([BUG-17](BUG-17-truncated-results.md)), — мовчазного обрізання немає. Обмеження «не більше N на кожного батька» — `take` на полі зв'язку й `MaxPerParent` ([SRC-03](SRC-03-rows-per-parent.md)).
-- Властивість зі зв'язком не є колонкою: вона не вибирається з батьківської таблиці. Фільтр батьківських рядків за дочірніми (`zones(where: { logs: { some: … } })`) — пункт SRC-08.
+- Властивість зі зв'язком не є колонкою: вона не вибирається з батьківської таблиці. Фільтр батьківських рядків за дочірніми (`zones(where: { logs: { some: … } })`) — [SRC-08](SRC-08-filter-by-related-rows.md).
 
 ## Пов'язані пункти
 
@@ -62,7 +62,7 @@ SELECT "name", "id" FROM "keepers" WHERE "id" IN ('k-1') LIMIT 1001
 - [SEC-03](SEC-03-row-filters.md) — Глобальні фільтри рядків
 - [SEC-04](SEC-04-column-authorization.md) — Авторизація колонок у фільтрах, сортуванні й групуванні
 - [SRC-01](SRC-01-relations-with-dataloader.md) — Зв'язки між таблицями без N+1
-- SRC-08 — відкритий пункт [чекліста](../checklist.md)
+- [SRC-08](SRC-08-filter-by-related-rows.md) — Фільтр батьківських рядків за пов'язаною таблицею
 
 ---
 

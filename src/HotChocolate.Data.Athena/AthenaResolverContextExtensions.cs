@@ -223,7 +223,7 @@ public static class AthenaResolverContextExtensions
     }
 
     // Row filters and other interceptors come first, the client cannot get in front of them.
-    private static AthenaQueryDefinition CreateBase(
+    internal static AthenaQueryDefinition CreateBase(
         IResolverContext context,
         AthenaTable table,
         AthenaEntityMap map,
@@ -233,7 +233,7 @@ public static class AthenaResolverContextExtensions
             (query, interceptor) => interceptor.Apply(entityType, query, context.Services));
 
     // Each interceptor sees what the one before it made of the query.
-    private static AthenaQueryDefinition ApplyFinal(IResolverContext context, Type entityType, AthenaQueryDefinition query)
+    internal static AthenaQueryDefinition ApplyFinal(IResolverContext context, Type entityType, AthenaQueryDefinition query)
     {
         var interceptors = context.Services.GetServices<IAthenaQueryInterceptor>().ToArray();
 
@@ -248,7 +248,7 @@ public static class AthenaResolverContextExtensions
     }
 
     // The global options with the settings of the entity and of the field on top.
-    private static AthenaOptions GetOptions(IResolverContext context, Type entityType)
+    internal static AthenaOptions GetOptions(IResolverContext context, Type entityType)
         => AthenaSettings.Resolve(context.Services.GetRequiredService<IOptions<AthenaOptions>>().Value, entityType, context);
 
     internal static AthenaColumnGuard CreateGuard(IResolverContext context, Type entityType)
@@ -393,9 +393,16 @@ public static class AthenaResolverContextExtensions
         // The filter is translated to SQL, the default middleware must not apply it again.
         filter.Handled(true);
 
-        var sql = TranslateFilter(context, map, filter, guard, options);
+        var sql = TranslateFilter(context, map, filter, guard, options, query.Table);
 
-        return sql.IsEmpty ? query : query.AddPredicate(sql.GetSql(), sql.RestrictedColumns, sql.EqualityColumns, sql.RangeBounds, sql.EqualityValueCounts);
+        return sql.IsEmpty
+            ? query
+            : query.AddPredicate(sql.GetSql(), sql.RestrictedColumns, sql.EqualityColumns, sql.RangeBounds, sql.EqualityValueCounts)
+                with
+                {
+                    SubqueryScanBytes = query.SubqueryScanBytes + sql.SubqueryScanBytes,
+                    RelatedTables = [.. query.RelatedTables, .. sql.SubqueryTables]
+                };
     }
 
     internal static PrestoSqlContext TranslateFilter(
@@ -403,16 +410,30 @@ public static class AthenaResolverContextExtensions
         AthenaEntityMap map,
         IFilterContext filter,
         AthenaColumnGuard guard,
-        AthenaOptions options)
+        AthenaOptions options,
+        string? parentTable = null)
     {
+        var limits = AthenaFilterLimits.For(context, options);
         var sql = new PrestoSqlContext
         {
             ColumnUsed = column => guard.Demand(column, AthenaColumnUsage.Filter),
             ColumnMapper = guard.Mask,
-            Limits = AthenaFilterLimits.For(context, options),
+            Limits = limits,
             NegationMatchesNull = options.NegationMatchesNull,
             FilterOperators = options.FilterOperators.Count == 0 ? null : (IReadOnlyDictionary<string, bool>)options.FilterOperators
         };
+
+        // Conditions on related tables are subqueries of the statement; where there is none (the filter of an
+        // aggregate function) they have no place.
+        if (parentTable is not null)
+        {
+            sql.RelationFilter = new AthenaRelationFilters(context, limits, AthenaTable.LastPart(parentTable), (subqueryTable, bytes) =>
+                {
+                    sql.SubqueryTables.Add(subqueryTable);
+                    sql.SubqueryScanBytes += bytes;
+                }).Build;
+        }
+
         var visitor = context.Services.GetService<PrestoFilterVisitor>() ?? PrestoFilterVisitor.Default;
         visitor.Visit(filter, map, sql);
 

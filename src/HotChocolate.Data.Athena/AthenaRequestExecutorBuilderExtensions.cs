@@ -25,7 +25,7 @@ public static class AthenaRequestExecutorBuilderExtensions
         Action<IFilterConventionDescriptor>? configure = null,
         IEnumerable<string>? disabledOperators = null)
         => builder.AddAthenaTypes()
-            .TryAddTypeInterceptor(new AthenaOperatorRemoval(disabledOperators)).TryAddTypeInterceptor<AthenaNullSafeOperations>().TryAddTypeInterceptor<AthenaJsonFields>().TryAddTypeInterceptor<AthenaRelativeTimeOperations>().TryAddTypeInterceptor<AthenaDatePartOperations>().AddFiltering(convention =>
+            .TryAddTypeInterceptor(new AthenaOperatorRemoval(disabledOperators)).TryAddTypeInterceptor<AthenaNullSafeOperations>().TryAddTypeInterceptor<AthenaJsonFields>().TryAddTypeInterceptor<AthenaRelativeTimeOperations>().TryAddTypeInterceptor<AthenaDatePartOperations>().TryAddTypeInterceptor<AthenaRelationFilterFields>().AddFiltering(convention =>
         {
             convention.AddDefaults();
 

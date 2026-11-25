@@ -38,6 +38,7 @@ SELECT "id", "species", "zone" FROM "logs" WHERE "species" <> 'x' AND "zone" IN 
 
 - [SRC-02](SRC-02-declarative-relations.md) — Декларативні зв'язки
 - [SRC-03](SRC-03-rows-per-parent.md) — Не більше N дочірніх рядків на кожного батька
+- [SRC-08](SRC-08-filter-by-related-rows.md) — Фільтр батьківських рядків за пов'язаною таблицею
 
 ---
 

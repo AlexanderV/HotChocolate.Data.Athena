@@ -174,6 +174,7 @@
 | [SRC-06](SRC-06-time-travel-and-sampling.md) | Iceberg time travel і вибірка | клієнт у межах сервера |
 | [SRC-26](SRC-26-client-argument-policy.md) | Політика аргументів клієнта | сервер |
 | [SRC-07](SRC-07-computed-and-pseudo-columns.md) | Обчислювані колонки і псевдоколонки | сервер |
+| [SRC-08](SRC-08-filter-by-related-rows.md) | Фільтр батьківських рядків за пов'язаною таблицею | клієнт у межах сервера |
 
 ### Типи даних і мапінг
 

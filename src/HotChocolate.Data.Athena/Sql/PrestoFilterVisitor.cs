@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Reflection;
 using HotChocolate.Data.Athena.Metadata;
 using HotChocolate.Data.Filters;
 
@@ -21,10 +22,17 @@ public class PrestoFilterVisitor
     };
 
     // What one filter has used up of its limits, and how its negations treat NULL.
-    private sealed class Budget(AthenaFilterLimits limits, bool negationMatchesNull = false, IReadOnlyDictionary<string, bool>? operators = null)
+    private sealed class Budget(
+        AthenaFilterLimits limits,
+        bool negationMatchesNull = false,
+        IReadOnlyDictionary<string, bool>? operators = null,
+        Func<AthenaRelationFilterRequest, string>? relations = null)
     {
         private int _predicates;
         private int _depth;
+
+        // The subquery of a condition on a related table, if the filter may have one.
+        public Func<AthenaRelationFilterRequest, string>? Relations { get; } = relations;
 
         // `neq` and `nin` behave like `neqOrNull` and `ninOrNull`.
         public bool NegationMatchesNull { get; } = negationMatchesNull;
@@ -103,7 +111,7 @@ public class PrestoFilterVisitor
             filter,
             map,
             new Restrictions(context.RestrictedColumns, context.EqualityColumns, context.RangeBounds, context.EqualityValueCounts),
-            new Budget(context.Limits ?? s_unlimited, context.NegationMatchesNull, context.FilterOperators),
+            new Budget(context.Limits ?? s_unlimited, context.NegationMatchesNull, context.FilterOperators, context.RelationFilter),
             columnUsed: column =>
             {
                 context.ColumnUsed?.Invoke(column);
@@ -133,6 +141,14 @@ public class PrestoFilterVisitor
         {
             if (field.Value is not IFilterInfo operations)
             {
+                continue;
+            }
+
+            // The related rows of another table: a subquery, not a column.
+            if (field.Field.Member is PropertyInfo relationProperty
+                && relationProperty.GetCustomAttribute<AthenaRelationAttribute>() is { } relation)
+            {
+                predicates.AddRange(VisitRelation(field.Field.Name, relationProperty, relation, operations, map, budget, columnUsed, prefix));
                 continue;
             }
 
@@ -402,6 +418,87 @@ public class PrestoFilterVisitor
             depth,
             fixedLength: false,
             budget);
+    }
+
+    // zones(where: { logs: { some: { … } }, keeper: { … } }): the conditions on the related rows become subqueries.
+    private static List<string> VisitRelation(
+        string name,
+        PropertyInfo property,
+        AthenaRelationAttribute relation,
+        IFilterInfo operations,
+        AthenaEntityMap map,
+        Budget budget,
+        Func<AthenaColumn, AthenaColumn>? columnUsed,
+        string? prefix)
+    {
+        if (prefix is not null || budget.Relations is not { } build)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"The filter by the relation `{name}` is not available here.")
+                .SetCode(AthenaErrorCodes.FilterOperatorDisabled)
+                .Build());
+        }
+
+        var parentKey = RelationColumn(map, property, relation.ParentKey, name, columnUsed);
+        var parentPartition = relation.ParentPartition is null ? null : RelationColumn(map, property, relation.ParentPartition, name, columnUsed);
+        var predicates = new List<string>();
+
+        // A to-one relation is filtered by the fields of the related row itself.
+        if (AthenaRelationAttribute.GetElementType(property.PropertyType) is null)
+        {
+            budget.Enter();
+            predicates.Add(build(new AthenaRelationFilterRequest(name, property, relation, AthenaRelationMatch.Some, operations, parentKey, parentPartition)));
+            budget.Leave();
+
+            return predicates;
+        }
+
+        foreach (var operation in operations.GetOperations())
+        {
+            budget.Check(operation);
+
+            // `any: true` asks for a related row, `any: false` for none.
+            var (match, condition) = operation.Field.Id switch
+            {
+                DefaultFilterOperations.Any => ((operation.Value as IFilterValue)?.Value is false ? AthenaRelationMatch.None : AthenaRelationMatch.Some, (IFilterInfo?)null),
+                DefaultFilterOperations.Some => (AthenaRelationMatch.Some, RelationCondition(operation)),
+                DefaultFilterOperations.None => (AthenaRelationMatch.None, RelationCondition(operation)),
+                DefaultFilterOperations.All => (AthenaRelationMatch.All, RelationCondition(operation)),
+                _ => throw NotSupported(operation)
+            };
+
+            budget.Enter();
+            predicates.Add(build(new AthenaRelationFilterRequest(name, property, relation, match, condition, parentKey, parentPartition)));
+            budget.Leave();
+        }
+
+        return predicates;
+    }
+
+    private static IFilterInfo RelationCondition(IFilterOperationInfo operation)
+        => operation.Value as IFilterInfo
+            ?? throw new GraphQLException($"The operator `{operation.Field.Name}` does not accept null.");
+
+    // The related rows are found by this column of the parent: it has to be one the user may use and see as it is.
+    private static AthenaColumn RelationColumn(AthenaEntityMap map, PropertyInfo relationProperty, string property, string relation, Func<AthenaColumn, AthenaColumn>? columnUsed)
+    {
+        var column = map.Columns.FirstOrDefault(c => c.Property.Name == property)
+            ?? throw new InvalidOperationException($"`{relationProperty.DeclaringType?.Name}` has no mapped property `{property}`.");
+
+        var used = columnUsed?.Invoke(column) ?? column;
+
+        if (used.IsMasked)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"The filter by `{relation}` is not available: `{column.Property.Name}`, which it is joined by, is masked.")
+                .SetCode(AthenaErrorCodes.ColumnForbidden)
+                .Build());
+        }
+
+        // The subquery names the column of the parent: a computed one has no name to refer to.
+        return column.Expression is null
+            ? used
+            : throw new GraphQLException($"The filter by `{relation}` is not available: `{column.Property.Name}`, which it is joined by, is a computed column.");
     }
 
     // any_match(array, x -> predicate)

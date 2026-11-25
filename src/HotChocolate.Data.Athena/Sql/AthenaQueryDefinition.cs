@@ -74,6 +74,18 @@ public sealed partial record AthenaQueryDefinition
     /// <summary>Skips the partition check.</summary>
     public bool AllowFullScan { get; init; }
 
+    /// <summary>
+    /// The bytes the subqueries of the filter by relations are expected to scan (SRC-08), added to the estimate of
+    /// the query; <c>0</c> when nothing is known of them.
+    /// </summary>
+    internal long SubqueryScanBytes { get; init; }
+
+    /// <summary>
+    /// The tables the subqueries of the filter by relations read (SRC-08), as SQL. The check of the sources lets the
+    /// statement read them, and only them, besides the table of the query.
+    /// </summary>
+    internal IReadOnlyList<string> RelatedTables { get; init; } = [];
+
     /// <summary>The grouping expressions.</summary>
     public IReadOnlyList<string> GroupBy { get; init; } = [];
 

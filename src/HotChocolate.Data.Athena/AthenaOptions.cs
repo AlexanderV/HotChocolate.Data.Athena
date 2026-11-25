@@ -123,7 +123,8 @@ public sealed class AthenaOptions
             MaxPredicates = FilterLimits.MaxPredicates,
             MaxDepth = FilterLimits.MaxDepth,
             MaxListSize = FilterLimits.MaxListSize,
-            MaxPatternLength = FilterLimits.MaxPatternLength
+            MaxPatternLength = FilterLimits.MaxPatternLength,
+            MaxRelationFilters = FilterLimits.MaxRelationFilters
         };
         clone.Arguments = Arguments.Clone();
         clone.PartitionScanEstimates = new Dictionary<string, long>(PartitionScanEstimates, StringComparer.OrdinalIgnoreCase);

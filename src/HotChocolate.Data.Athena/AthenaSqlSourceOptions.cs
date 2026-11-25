@@ -35,7 +35,7 @@ public sealed class AthenaSqlSourceOptions
 /// <summary>
 /// Compares the sources of one statement with <see cref="AthenaSqlSourceOptions"/>.
 /// </summary>
-internal sealed class AthenaSqlSourcePolicy(string table, AthenaSqlSourceOptions options)
+internal sealed class AthenaSqlSourcePolicy(string table, AthenaSqlSourceOptions options, IEnumerable<string>? related = null)
 {
     /// <exception cref="GraphQLException">The statement reads or calls something it must not.</exception>
     public void Check(IParseTree statement)
@@ -54,6 +54,8 @@ internal sealed class AthenaSqlSourcePolicy(string table, AthenaSqlSourceOptions
             var tables = options.AllowedTables
                 .Select(name => AthenaSqlSources.Normalize(AthenaTable.Parse(name)))
                 .Append(AthenaSqlSources.Normalize(AthenaTable.Parse(table)))
+                // The tables the filter by relations of the query reads: the library put them there itself.
+                .Concat((related ?? []).Select(name => AthenaSqlSources.Normalize(AthenaTable.Parse(name))))
                 .ToHashSet(StringComparer.Ordinal);
 
             if (sources.Tables.FirstOrDefault(name => !tables.Contains(name)) is { } foreign)

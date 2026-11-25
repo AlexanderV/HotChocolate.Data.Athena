@@ -72,6 +72,7 @@ SELECT * FROM (
 - [SRC-26](SRC-26-client-argument-policy.md) — Політика аргументів клієнта
 - [GQL-09](GQL-09-entity-key.md) — Ключ сутності
 - HC-06 — відкритий пункт [чекліста](../checklist.md)
+- [SRC-08](SRC-08-filter-by-related-rows.md) — Фільтр батьківських рядків за пов'язаною таблицею
 
 ---
 

@@ -107,6 +107,34 @@ public readonly record struct AthenaTable
             ".",
             new[] { Catalog, Database, Name }.Where(part => part is not null).Select(part => PrestoSqlFormatter.QuoteIdentifier(part!)));
 
+    /// <summary>The last identifier of a table written as SQL: <c>"db"."zones"</c> is <c>"zones"</c>.</summary>
+    internal static string LastPart(string sql)
+    {
+        if (!sql.EndsWith('"'))
+        {
+            return sql;
+        }
+
+        // A quote inside of an identifier is doubled: the identifier starts at the last quote that is not part of a pair.
+        for (var i = sql.Length - 2; i >= 0; i--)
+        {
+            if (sql[i] != '"')
+            {
+                continue;
+            }
+
+            if (i > 0 && sql[i - 1] == '"')
+            {
+                i--;
+                continue;
+            }
+
+            return sql[i..];
+        }
+
+        return sql;
+    }
+
     public override string ToString() => Name is null ? string.Empty : ToSql();
 
     public static implicit operator AthenaTable(string qualifiedName) => Parse(qualifiedName);

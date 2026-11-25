@@ -333,6 +333,7 @@
 | [SRC-06](features/SRC-06-time-travel-and-sampling.md) time travel і вибірка | `asOf`, `asOfVersion`, `sample` — де сервер увімкнув | `.AsOf()`, `.AsOfVersion()`, `.Sample()` — значення сервера заміняє те саме налаштування клієнта; time travel і вибірка поєднуються ([BUG-22](features/BUG-22-time-travel-with-sampling.md)); `Allow…`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample`, `DefaultSample` ([SRC-26](features/SRC-26-client-argument-policy.md)) | метод вибірки (SRC-28) |
 | [SRC-26](features/SRC-26-client-argument-policy.md) політика аргументів клієнта | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` — у межах політики | `AthenaArgumentPolicy`: `Allow…`, `DefaultDistinct`, `DefaultSample`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample` — глобально, для сутності й поля | `sampleMethod` (SRC-28), `maxAge` (PERF-09), `fullScan` (GQL-26) |
 | [SRC-07](features/SRC-07-computed-and-pseudo-columns.md) обчислювані колонки | вибір, фільтр і сортування за колонкою | вираз задає `[AthenaExpression]` | вираз з аргументами клієнта (SRC-14) |
+| [SRC-08](features/SRC-08-filter-by-related-rows.md) фільтр батьків за пов'язаною таблицею | `where: { logs: { some / none / all / any } }`, `keeper: { … }` | `[AthenaRelation(Filterable = false)]`; `MaxRelationFilters` (глобально, для сутності й поля, `0` вимикає); `WhereRelated` і `WhereRelatedOne` у C# | умова за агрегатом дочірніх рядків (FLT-22), порядок за пов'язаною таблицею (SRC-13) |
 
 ### Типи даних і мапінг
 
@@ -422,7 +423,7 @@
 | Пункти | З GraphQL | На сервері |
 | --- | --- | --- |
 | GQL-15, FLT-20, MIX-01, MIX-08, SRC-13 | значення й поля в `order`: порядок `NULL`, без урахування регістру, вкладені поля, колонка пов'язаної таблиці | тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) |
-| FLT-11, FLT-13 – FLT-19, FLT-22, SRC-08 | нові оператори у `where` | конвенція фільтра; вимкнення — [FLT-23](features/FLT-23-disable-filter-operators.md); складність — SEC-05 |
+| FLT-11, FLT-13 – FLT-19, FLT-22 | нові оператори у `where` | конвенція фільтра; вимкнення — [FLT-23](features/FLT-23-disable-filter-operators.md); складність — SEC-05 |
 | SRC-24, SRC-14, SRC-27 | аргументи на полі сутності: фільтр і зріз масиву, ключ `map`, шлях JSON, параметр виразу, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
 | AGG-13 – AGG-16, AGG-19, AGG-20, MIX-02, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |

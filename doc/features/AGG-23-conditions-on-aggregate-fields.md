@@ -48,6 +48,7 @@ FROM "orders" GROUP BY "customer" LIMIT 100
 - **Межі.** Складність умови ([SEC-05](SEC-05-filter-complexity-limits.md)) обмежена так само, як і в `where` сутності, кожна умова окремо. Кількість полів з `where` в одному запиті обмежує `MaxFieldFilters` (типово 8, `0` — без межі): кожне поле — окремий агрегат для Athena. Перевищення — помилка до запиту.
 - **Вимкнення.** `FieldFilters = false` прибирає аргумент з усіх полів поля агрегації; запит з `where` на полі тоді не проходить перевірку схеми.
 - **Разом з іншими аргументами поля.** З `by` у `maxBy` / `minBy`, з `orderBy` і `limit` в `arrayAgg`, з `separator` в `listAgg`, з `percentile` в `approxPercentile`: умова додається до функції після них. Для `arrayAgg` вона з'єднується з пропуском `NULL` через `AND`.
+- **Зв'язок в умові не приймається.** `FILTER (WHERE …)` у рушії не допускає підзапитів, тож `where` на полі функції не може називати зв'язок ([SRC-08](SRC-08-filter-by-related-rows.md)): відмова «фільтр за зв'язком недоступний тут». `where` самої агрегації зв'язок називати може.
 - **Нове в схемі.** Кожне поле функції й `count` отримує аргумент `where`, тож SDL змінюється: тест чи клієнт, що порівнює схему текстом, побачить різницю. Прибрати аргумент можна `FieldFilters = false`.
 - **У C#-описі агрегата** умову на агрегат задає `Filter` ([AGG-06](AGG-06-conditional-aggregates.md)); у нього той самий `FILTER (WHERE ...)`.
 - Перевірено модульними тестами (SQL, суфікси, змінна умова, право `Filter`, межі й схема) і на Trino 435 (`sum`, `count`, `maxBy`, `arrayAgg`, `listAgg`, `approxPercentile`, `countDistinct` з умовою; інші поля не звужуються).
@@ -59,6 +60,7 @@ FROM "orders" GROUP BY "customer" LIMIT 100
 - [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
 - [SEC-05](SEC-05-filter-complexity-limits.md) — Межі складності фільтра
 - [AGG-24](AGG-24-map-aggregate.md) — `map_agg` з GraphQL
+- [SRC-08](SRC-08-filter-by-related-rows.md) — Фільтр батьківських рядків за пов'язаною таблицею
 
 ---
 

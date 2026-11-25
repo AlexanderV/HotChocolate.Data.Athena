@@ -1,3 +1,4 @@
+using HotChocolate.Data.Athena.Sql;
 using HotChocolate.Resolvers;
 using HotChocolate.Types;
 using HotChocolate.Types.Pagination;
@@ -73,6 +74,16 @@ public class Query
     [UseSorting]
     public IExecutable<Customer> GetCustomers(IResolverContext context)
         => context.AthenaQuery<Customer>("memory.default.customers");
+
+    // SRC-08: the server asks for the related rows in code.
+    [UseSorting]
+    public IExecutable<Customer> GetBigSpenders(IResolverContext context)
+        => context.AthenaQuery<Customer>("memory.default.customers").WhereRelated(context, c => c.Orders, o => o.Amount > 15);
+
+    [UseSorting]
+    public IExecutable<Customer> GetCustomersWithoutBigOrders(IResolverContext context)
+        => context.AthenaQuery<Customer>("memory.default.customers")
+            .WhereRelated(context, c => c.Orders, o => o.Amount > 15, AthenaRelationMatch.None);
 
     [UseSorting]
     public IExecutable<Visit> GetVisits(IResolverContext context) => context.AthenaQuery<Visit>("memory.default.visits");

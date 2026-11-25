@@ -54,6 +54,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
     /// <summary>The columns the current user sees masked, see <see cref="AthenaQueryDefinition.MaskedColumns"/>.</summary>
     internal IReadOnlyDictionary<string, AthenaColumn> MaskedColumns => _query.MaskedColumns;
 
+    internal AthenaQueryDefinition Definition => _query;
+
     /// <summary>
     /// Skips the first <paramref name="count"/> rows. <c>null</c> keeps the current value.
     /// </summary>
@@ -280,37 +282,40 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
     private AthenaPrestoExecutable<T> With(AthenaQueryDefinition query) => new(_runner, _options, query, _scope, _origin);
 
-    private void EnsurePartitionFilter()
+    private void EnsurePartitionFilter() => EnsurePartitionFilter(_query, _options);
+
+    /// <summary>The partition check of a query, also for the subquery of a filter by a relation.</summary>
+    internal static void EnsurePartitionFilter(AthenaQueryDefinition query, AthenaOptions options)
     {
-        if (!_options.RequirePartitionFilter || _query.AllowFullScan)
+        if (!options.RequirePartitionFilter || query.AllowFullScan)
         {
             return;
         }
 
-        var partitions = _query.PartitionColumns;
+        var partitions = query.PartitionColumns;
 
         // A range that is open at an end or too wide does not count as a filter by its column.
         var open = new List<string>();
-        var restricted = new HashSet<string>(_query.RestrictedColumns, StringComparer.OrdinalIgnoreCase);
+        var restricted = new HashSet<string>(query.RestrictedColumns, StringComparer.OrdinalIgnoreCase);
 
-        foreach (var column in partitions.Where(restricted.Contains).Where(column => !_query.EqualityColumns.Contains(column)))
+        foreach (var column in partitions.Where(restricted.Contains).Where(column => !query.EqualityColumns.Contains(column)))
         {
             double? maxRange = null;
 
             // A range goes through every bucket of a hash.
-            if (_query.BucketPartitionColumns.Contains(column, StringComparer.OrdinalIgnoreCase))
+            if (query.BucketPartitionColumns.Contains(column, StringComparer.OrdinalIgnoreCase))
             {
                 open.Add($"`{column}` is spread over buckets, only `eq` and `in` narrow it");
                 restricted.Remove(column);
                 continue;
             }
 
-            if (!_query.BoundedPartitionColumns.TryGetValue(column, out maxRange) && !_options.RequireBoundedPartitionRanges)
+            if (!query.BoundedPartitionColumns.TryGetValue(column, out maxRange) && !options.RequireBoundedPartitionRanges)
             {
                 continue;
             }
 
-            var bounds = _query.RangeBounds.GetValueOrDefault(column);
+            var bounds = query.RangeBounds.GetValueOrDefault(column);
 
             if (bounds?.Lower is null || bounds.Upper is null)
             {
@@ -335,7 +340,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
         var hint = open.Count == 0 ? string.Empty : $" A filter does not count: {string.Join("; ", open)}.";
 
         // Every partition column, or those that are marked as required.
-        var missing = (_options.RequireAllPartitionFilters ? partitions : _query.RequiredPartitionColumns)
+        var missing = (options.RequireAllPartitionFilters ? partitions : query.RequiredPartitionColumns)
             .Where(column => !restricted.Contains(column))
             .ToArray();
 
@@ -345,7 +350,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
                 $"The query has to filter by {(missing.Length == 1 ? "the partition column" : "the partition columns")} {string.Join(", ", missing)}.{hint}");
         }
 
-        var ranges = _query.EqualityPartitionColumns.Where(column => !_query.EqualityColumns.Contains(column)).ToArray();
+        var ranges = query.EqualityPartitionColumns.Where(column => !query.EqualityColumns.Contains(column)).ToArray();
 
         if (ranges.Length > 0)
         {
@@ -1331,7 +1336,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
     // The statement may read the table of the query and call what the server allows, nothing else.
     private void CheckSources(Antlr4.Runtime.Tree.IParseTree statement)
-        => new AthenaSqlSourcePolicy(_query.Table, _options.SqlSources).Check(statement);
+        => new AthenaSqlSourcePolicy(_query.Table, _options.SqlSources, _query.RelatedTables).Check(statement);
 
     // query is the one the statement was written from, when it is not the query of the executable.
     private AthenaStatement Prepare(string rawSql, bool ensureLength = true, AthenaQueryDefinition? query = null)

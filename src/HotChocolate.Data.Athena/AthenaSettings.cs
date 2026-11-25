@@ -138,6 +138,9 @@ public sealed class AthenaSettings
     /// <summary>See <see cref="AthenaFilterLimits.MaxPatternLength"/>. <see cref="Unlimited"/> lifts it.</summary>
     public int? MaxFilterPatternLength { get; set; }
 
+    /// <summary>See <see cref="AthenaFilterLimits.MaxRelationFilters"/>. <see cref="Unlimited"/> lifts it, <c>0</c> turns the filter by relations off.</summary>
+    public int? MaxFilterRelations { get; set; }
+
     /// <inheritdoc cref="AthenaOptions.MaxQueryLength"/>
     public int? MaxQueryLength { get; set; }
 
@@ -243,6 +246,7 @@ public sealed class AthenaSettings
         options.FilterLimits.MaxDepth = Limit(MaxFilterDepth, options.FilterLimits.MaxDepth);
         options.FilterLimits.MaxListSize = Limit(MaxFilterListSize, options.FilterLimits.MaxListSize);
         options.FilterLimits.MaxPatternLength = Limit(MaxFilterPatternLength, options.FilterLimits.MaxPatternLength);
+        options.FilterLimits.MaxRelationFilters = Limit(MaxFilterRelations, options.FilterLimits.MaxRelationFilters);
     }
 
     private static int? Limit(int? value, int? configured)
@@ -712,5 +716,12 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.MaxFilterPatternLength ?? default;
         set => Settings.MaxFilterPatternLength = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.MaxFilterRelations"/>
+    public int MaxFilterRelations
+    {
+        get => Settings.MaxFilterRelations ?? default;
+        set => Settings.MaxFilterRelations = value;
     }
 }

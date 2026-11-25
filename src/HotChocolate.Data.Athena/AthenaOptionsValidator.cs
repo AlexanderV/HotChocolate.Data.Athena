@@ -124,7 +124,8 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             options.FilterLimits.MaxPredicates,
             options.FilterLimits.MaxDepth,
             options.FilterLimits.MaxListSize,
-            options.FilterLimits.MaxPatternLength);
+            options.FilterLimits.MaxPatternLength,
+            options.FilterLimits.MaxRelationFilters);
         check.Arguments(nameof(options.Arguments), options.Arguments);
         check.Rate($"{nameof(options.ApiRateLimits)}.{nameof(options.ApiRateLimits.Start)}", options.ApiRateLimits.Start);
         check.Rate($"{nameof(options.ApiRateLimits)}.{nameof(options.ApiRateLimits.Status)}", options.ApiRateLimits.Status);
@@ -272,12 +273,13 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             }
         }
 
-        public void Filters(string at, int? predicates, int? depth, int? listSize, int? patternLength)
+        public void Filters(string at, int? predicates, int? depth, int? listSize, int? patternLength, int? relations)
         {
             Positive($"{at}.{nameof(AthenaFilterLimits.MaxPredicates)}", predicates);
             Positive($"{at}.{nameof(AthenaFilterLimits.MaxDepth)}", depth);
             Positive($"{at}.{nameof(AthenaFilterLimits.MaxListSize)}", listSize);
             Positive($"{at}.{nameof(AthenaFilterLimits.MaxPatternLength)}", patternLength);
+            NotNegative($"{at}.{nameof(AthenaFilterLimits.MaxRelationFilters)}", relations);
         }
 
         public void Arguments(string at, AthenaArgumentPolicy policy)
@@ -341,7 +343,7 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             NotNegative($"{at}.{nameof(settings.CacheDuration)}", settings.CacheDuration);
             Reuse($"{at}.{nameof(settings.ResultReuseMaxAge)}", settings.ResultReuseMaxAge);
             Estimates($"{at}.{nameof(settings.PartitionScanEstimates)}", settings.PartitionScanEstimates);
-            Filters(at, settings.MaxFilterPredicates, settings.MaxFilterDepth, settings.MaxFilterListSize, settings.MaxFilterPatternLength);
+            Filters(at, settings.MaxFilterPredicates, settings.MaxFilterDepth, settings.MaxFilterListSize, settings.MaxFilterPatternLength, settings.MaxFilterRelations);
             Arguments($"{at}.{nameof(settings.Arguments)}", settings.Arguments);
         }
     }

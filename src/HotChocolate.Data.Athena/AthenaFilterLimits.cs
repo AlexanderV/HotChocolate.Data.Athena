@@ -22,6 +22,12 @@ public sealed class AthenaFilterLimits
     /// <summary>The length of the text of <c>contains</c>, <c>startsWith</c>, <c>endsWith</c>, <c>matches</c> and their variants.</summary>
     public int? MaxPatternLength { get; set; } = 256;
 
+    /// <summary>
+    /// How many conditions on a related table (<c>where: { logs: { some: … } }</c>) one filter may have. Each is a
+    /// subquery that reads the related table, <c>0</c> turns the filter by relations off.
+    /// </summary>
+    public int? MaxRelationFilters { get; set; } = 4;
+
     internal static GraphQLException TooComplex(string message)
         => new(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.FilterTooComplex).Build());
 
@@ -60,13 +66,17 @@ public sealed class AthenaFilterLimitsAttribute : Attribute
     /// <inheritdoc cref="AthenaFilterLimits.MaxPatternLength"/>
     public int MaxPatternLength { get; set; } = NotSet;
 
+    /// <inheritdoc cref="AthenaFilterLimits.MaxRelationFilters"/>
+    public int MaxRelationFilters { get; set; } = NotSet;
+
     internal AthenaFilterLimits Apply(AthenaFilterLimits limits)
         => new()
         {
             MaxPredicates = Pick(MaxPredicates, limits.MaxPredicates),
             MaxDepth = Pick(MaxDepth, limits.MaxDepth),
             MaxListSize = Pick(MaxListSize, limits.MaxListSize),
-            MaxPatternLength = Pick(MaxPatternLength, limits.MaxPatternLength)
+            MaxPatternLength = Pick(MaxPatternLength, limits.MaxPatternLength),
+            MaxRelationFilters = Pick(MaxRelationFilters, limits.MaxRelationFilters)
         };
 
     private static int? Pick(int value, int? configured)

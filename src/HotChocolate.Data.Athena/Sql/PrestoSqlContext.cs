@@ -45,6 +45,18 @@ public class PrestoSqlContext
     /// <summary><c>neq</c> and <c>nin</c> also match the rows without a value, see <see cref="AthenaOptions.NegationMatchesNull"/>.</summary>
     public bool NegationMatchesNull { get; init; }
 
+    /// <summary>
+    /// Builds the condition of a filter by a relation (<c>logs: { some: … }</c>) as a subquery. Without it the filter
+    /// has no relations: a client that names one gets an error.
+    /// </summary>
+    internal Func<AthenaRelationFilterRequest, string>? RelationFilter { get; set; }
+
+    /// <summary>The bytes the subqueries of <see cref="RelationFilter"/> are expected to scan.</summary>
+    internal long SubqueryScanBytes { get; set; }
+
+    /// <summary>The tables the subqueries of <see cref="RelationFilter"/> read, as SQL.</summary>
+    internal List<string> SubqueryTables { get; } = [];
+
     public bool IsEmpty => _queryBuilder.Length == 0;
 
     public PrestoSqlContext Append(string text)

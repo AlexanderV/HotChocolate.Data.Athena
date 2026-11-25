@@ -41,7 +41,17 @@ internal static class AthenaScanEstimate
             fewest = fewest is { } known && known <= bytes ? known : bytes;
         }
 
-        return fewest ?? (options.ScanEstimate is > 0 ? options.ScanEstimate : null);
+        var estimate = fewest ?? (options.ScanEstimate is > 0 ? options.ScanEstimate : null);
+
+        // A subquery reads another table: its bytes come on top.
+        if (query.SubqueryScanBytes <= 0)
+        {
+            return estimate;
+        }
+
+        var own = estimate ?? 0;
+
+        return own > long.MaxValue - query.SubqueryScanBytes ? long.MaxValue : own + query.SubqueryScanBytes;
     }
 }
 

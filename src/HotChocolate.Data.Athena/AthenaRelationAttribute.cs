@@ -63,6 +63,13 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
     /// </summary>
     public int MaxPerParent { get; set; }
 
+    /// <summary>
+    /// Whether a client may filter the parents by the related rows: <c>zones(where: { logs: { some: … } })</c>. With
+    /// <c>false</c> the relation is not in the filter type of the parent, so the schema does not offer it. How many such
+    /// conditions one filter may have is <see cref="AthenaFilterLimits.MaxRelationFilters"/>.
+    /// </summary>
+    public bool Filterable { get; set; } = true;
+
     protected override void OnConfigure(
         IDescriptorContext context,
         IObjectFieldDescriptor descriptor,
