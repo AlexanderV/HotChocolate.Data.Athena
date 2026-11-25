@@ -1,13 +1,16 @@
 using System.Reflection;
 using HotChocolate.Configuration;
 using HotChocolate.Data.Filters;
+using HotChocolate.Data.Sorting;
 using HotChocolate.Types.Descriptors.Configurations;
 
 namespace HotChocolate.Data.Athena;
 
 /// <summary>
-/// Takes the relations that are declared with <c>Filterable = false</c> out of the filter type of their entity:
-/// the client cannot ask for what the schema does not have.
+/// Takes out of the filter and sort types of an entity the relations a client may not use there: the client cannot ask for what
+/// the schema does not have. A relation declared with <c>Filterable = false</c> is not in the filter type; one that is not
+/// declared with <c>Join = true</c> and <c>Sortable</c> is not in the sort type, because only a join gives the rows a column
+/// of the related row to sort by (SRC-13).
 /// </summary>
 internal sealed class AthenaRelationFilterFields : TypeInterceptor
 {
@@ -15,16 +18,24 @@ internal sealed class AthenaRelationFilterFields : TypeInterceptor
         ITypeCompletionContext completionContext,
         TypeSystemConfiguration configuration)
     {
-        if (configuration is not FilterInputTypeConfiguration filter)
+        if (configuration is FilterInputTypeConfiguration filter)
         {
-            return;
-        }
-
-        foreach (var field in filter.Fields.OfType<FilterFieldConfiguration>())
-        {
-            if (field.Member?.GetCustomAttribute<AthenaRelationAttribute>() is { Filterable: false })
+            foreach (var field in filter.Fields.OfType<FilterFieldConfiguration>())
             {
-                field.Ignore = true;
+                if (field.Member?.GetCustomAttribute<AthenaRelationAttribute>() is { Filterable: false })
+                {
+                    field.Ignore = true;
+                }
+            }
+        }
+        else if (configuration is SortInputTypeConfiguration sort)
+        {
+            foreach (var field in sort.Fields.OfType<SortFieldConfiguration>())
+            {
+                if (field.Member?.GetCustomAttribute<AthenaRelationAttribute>() is { } relation && !(relation.Join && relation.Sortable))
+                {
+                    field.Ignore = true;
+                }
             }
         }
     }

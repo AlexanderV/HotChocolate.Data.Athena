@@ -2,6 +2,8 @@ using System.Reflection;
 using HotChocolate.Data.Athena.Metadata;
 using HotChocolate.Data.Athena.Sql;
 using HotChocolate.Data.Projections.Context;
+using HotChocolate.Data.Sorting;
+using HotChocolate.Language;
 using HotChocolate.Resolvers;
 using HotChocolate.Types;
 
@@ -22,7 +24,10 @@ internal static class AthenaRelationJoins
         nameof(CreateFor),
         BindingFlags.Static | BindingFlags.NonPublic)!;
 
-    /// <summary>The joins of the relations the field selects, and what they read of the related tables.</summary>
+    /// <summary>
+    /// The joins of the relations the field selects and those the rows are sorted by (SRC-13), and what they read of the related
+    /// tables. A relation that is selected more than once is joined once, with the columns of all its selections.
+    /// </summary>
     public static (IReadOnlyList<AthenaJoin> Joins, long ScanBytes) Plan(
         IResolverContext context,
         AthenaEntityMap map,
@@ -35,31 +40,45 @@ internal static class AthenaRelationJoins
             return ([], 0);
         }
 
-        var candidates = AthenaResolverContextExtensions.GetEntityFields(context.GetSelectedField(), entityType, depth: 0)
-            .Where(f => f.Field is ObjectField { Member: PropertyInfo property } field
-                && property.GetCustomAttribute<AthenaRelationAttribute>() is { Join: true }
-                // Arguments shape the query of the relation; a join reads the related table whole.
-                && field.Arguments.Count == 0)
-            .GroupBy(f => ((ObjectField)f.Field).Member!)
-            // One selection per property: the object of the parent holds one related entity.
-            .Where(g => g.Count() == 1)
-            .Select(g => g.Single())
-            .ToArray();
+        var selections = AthenaResolverContextExtensions.GetEntityFields(context.GetSelectedField(), entityType, depth: 0)
+            .Where(f => f.Field is ObjectField { Member: PropertyInfo property }
+                && property.GetCustomAttribute<AthenaRelationAttribute>() is { Join: true })
+            .GroupBy(f => (PropertyInfo)((ObjectField)f.Field).Member!)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<ISelectedField>)[.. g]);
 
+        var sorted = SortKeys(context)
+            .Where(key => key.Declaration.Join)
+            .GroupBy(key => key.Relation)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<AthenaColumn>)[.. g.Select(key => key.Column).Distinct()]);
+
+        var entityObject = context.Schema.Types.OfType<ObjectType>().FirstOrDefault(t => t.RuntimeType == entityType);
         var joins = new List<AthenaJoin>();
         long scanned = 0;
 
-        foreach (var selected in candidates)
+        foreach (var property in selections.Keys.Union(sorted.Keys))
         {
-            var property = (PropertyInfo)((ObjectField)selected.Field).Member!;
             var relation = property.GetCustomAttribute<AthenaRelationAttribute>()!;
-            var childType = property.PropertyType;
 
-            var result = ((AthenaJoin Join, long Scan)?)s_create.MakeGenericMethod(childType).Invoke(
+            // Arguments shape the query of the relation; a join reads the related table whole.
+            if (entityObject?.Fields.FirstOrDefault(f => f.Member == property)?.Arguments.Count is > 0)
+            {
+                continue;
+            }
+
+            var result = ((AthenaJoin Join, long Scan)?)s_create.MakeGenericMethod(property.PropertyType).Invoke(
                 null,
                 BindingFlags.DoNotWrapExceptions,
                 binder: null,
-                [context, selected, property, relation, map, guard, joins.Count + 1],
+                [
+                    context,
+                    selections.GetValueOrDefault(property) ?? [],
+                    sorted.GetValueOrDefault(property) ?? [],
+                    property,
+                    relation,
+                    map,
+                    guard,
+                    joins.Count + 1
+                ],
                 culture: null);
 
             if (result is { } planned)
@@ -72,9 +91,73 @@ internal static class AthenaRelationJoins
         return (joins, scanned);
     }
 
+    /// <summary>The columns of the related rows the client sorts by: <c>order: [{ keeper: { name: ASC } }]</c>.</summary>
+    public static IReadOnlyList<AthenaJoinedSort> SortKeys(IResolverContext context)
+    {
+        if (!AthenaResolverContextExtensions.HasSortArgument(context) || context.GetSortingContext() is not { } sorting)
+        {
+            return [];
+        }
+
+        return [.. sorting.GetFields().SelectMany(fields => fields).SelectMany(SortKeysOf)];
+    }
+
+    /// <summary>The columns of the related row one field of the order names, none for a field of the row itself.</summary>
+    public static IEnumerable<AthenaJoinedSort> SortKeysOf(ISortingFieldInfo field)
+    {
+        if (field.Field.Member is not PropertyInfo relation || relation.GetCustomAttribute<AthenaRelationAttribute>() is not { } declaration)
+        {
+            yield break;
+        }
+
+        var childType = relation.PropertyType;
+        var childMap = AthenaEntityMap.For(childType);
+
+        if (field.Value?.ValueNode is not ObjectValueNode nested || field.Field.Type.NamedType() is not ISortInputType childSort)
+        {
+            throw new GraphQLException($"The field `{field.Field.Name}` is sorted by the fields of the related row.");
+        }
+
+        foreach (var item in nested.Fields)
+        {
+            var column = (childSort.Fields.FirstOrDefault(f => f.Name == item.Name.Value) as ISortField)?.Member is { } member ? childMap.FindByMember(member) : null;
+
+            if (column is null || item.Value is not EnumValueNode direction)
+            {
+                throw new GraphQLException($"Sorting by `{field.Field.Name}.{item.Name.Value}` is not supported: only the columns of the related row are sorted by.");
+            }
+
+            yield return new AthenaJoinedSort(relation, declaration, childType, column, direction.Value == "DESC");
+        }
+    }
+
+    /// <summary>
+    /// The sort item of a column of a joined relation: it stands for the name the column has in the join.
+    /// </summary>
+    /// <exception cref="GraphQLException">The relation is not joined, or the user may not sort by the column.</exception>
+    public static AthenaSortItem SortItem(IResolverContext context, AthenaJoinedSort key, IReadOnlyList<AthenaJoin> joins)
+    {
+        var column = joins.FirstOrDefault(j => j.Property == key.Relation)?.Columns.FirstOrDefault(c => c.Column == key.Column)
+            ?? throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage(
+                    $"The rows cannot be sorted by `{key.Relation.Name}`: the relation has to be read together with them "
+                    + "(`Join = true`, and a join the query allows).")
+                .SetCode(AthenaErrorCodes.ArgumentNotAllowed)
+                .Build());
+
+        AthenaResolverContextExtensions.CreateGuard(context, key.ChildType).Demand(key.Column, AthenaColumnUsage.Sort);
+
+        // The select item of the join holds the value as the user sees it, a masked one included.
+        return new AthenaSortItem(key.Column with { Expression = column.Alias, Encoding = null, IsMasked = false }, key.Descending)
+        {
+            IsJoined = true
+        };
+    }
+
     private static (AthenaJoin Join, long Scan)? CreateFor<TChild>(
         IResolverContext context,
-        ISelectedField selected,
+        IReadOnlyList<ISelectedField> selections,
+        IReadOnlyList<AthenaColumn> sortColumns,
         PropertyInfo property,
         AthenaRelationAttribute relation,
         AthenaEntityMap parentMap,
@@ -97,16 +180,39 @@ internal static class AthenaRelationJoins
             return null;
         }
 
-        var selectedColumns = AthenaResolverContextExtensions.GetSelectedColumns(context, childMap, typeof(TChild), guard, selected, out _);
-        var columns = (selectedColumns ?? childMap.Columns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)).ToArray())
-            .Concat(childKeys)
-            .Distinct()
-            .ToArray();
+        // What every selection of the relation reads; one that needs the whole entity makes it all.
+        var read = new List<AthenaColumn>();
+        var wholeEntity = false;
 
-        foreach (var column in columns)
+        foreach (var selected in selections)
+        {
+            if (AthenaResolverContextExtensions.GetSelectedColumns(context, childMap, typeof(TChild), guard, selected, out _) is { } selectedColumns)
+            {
+                read.AddRange(selectedColumns);
+            }
+            else
+            {
+                wholeEntity = true;
+            }
+        }
+
+        if (wholeEntity)
+        {
+            read.AddRange(childMap.Columns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)));
+        }
+
+        foreach (var column in read.Distinct())
         {
             guard.Demand(column, AthenaColumnUsage.Select);
         }
+
+        // The columns the rows are sorted by are read for the order, not for the client.
+        foreach (var column in sortColumns)
+        {
+            guard.Demand(column, AthenaColumnUsage.Sort);
+        }
+
+        var columns = read.Concat(sortColumns).Concat(childKeys).Distinct().ToArray();
 
         // Row filters and interceptors of the related table: what the user may not see of it is not joined.
         var query = AthenaResolverContextExtensions.ApplyFinal(
@@ -154,3 +260,11 @@ internal static class AthenaRelationJoins
         return (join, AthenaScanEstimate.For(query with { AllowFullScan = relation.AllowFullScan }, options) ?? 0);
     }
 }
+
+/// <summary>A column of a related row the client sorts by, see <see cref="AthenaRelationJoins.SortKeys"/>.</summary>
+internal sealed record AthenaJoinedSort(
+    PropertyInfo Relation,
+    AthenaRelationAttribute Declaration,
+    Type ChildType,
+    AthenaColumn Column,
+    bool Descending);

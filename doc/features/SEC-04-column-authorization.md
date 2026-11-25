@@ -38,6 +38,7 @@ builder.Services.AddScoped<IAthenaColumnAuthorizer, SalaryAuthorizer>();
 - [SEC-15](SEC-15-computed-column-access.md) — Обчислювані колонки успадковують захист колонок, які читають
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 - [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: відмова в праві на колонку має запис аудиту
+- [SRC-13](SRC-13-sort-by-related-column.md) — Сортування батьківських рядків за колонкою пов'язаної таблиці
 
 ---
 

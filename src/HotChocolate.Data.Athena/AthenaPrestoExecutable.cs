@@ -871,6 +871,15 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class, n
 
     private Task<Connection<T>> ReadConnectionAsync(IResolverContext context, Func<AthenaColumn> key, CancellationToken cancellationToken)
     {
+        // A cursor holds the values of the sorted columns of a row, and the row does not have the columns of its relation.
+        if (_query.SortOrder.Any(item => item.IsJoined))
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage("Cursor pages cannot follow an order by a column of a related row: use offset pages (`skip`, `take`).")
+                .SetCode(AthenaErrorCodes.ArgumentNotAllowed)
+                .Build());
+        }
+
         var selection = context.GetSelectedField();
         var arguments = context.Selection.Field.Arguments;
 

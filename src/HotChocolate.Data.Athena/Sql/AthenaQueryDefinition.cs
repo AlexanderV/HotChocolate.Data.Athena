@@ -944,6 +944,9 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
     /// </summary>
     public bool NonFiniteAsNull { get; init; }
 
+    /// <summary>Sorts by a column of a relation that is joined to the rows (SRC-13): <see cref="Column"/> stands for its name in the join.</summary>
+    internal bool IsJoined { get; init; }
+
     /// <summary>Sorts by the select item of the column instead of its expression.</summary>
     internal bool UseAlias { get; init; }
 

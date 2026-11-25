@@ -129,7 +129,7 @@ public static class AthenaResolverContextExtensions
             RelatedTables = [.. filtered.RelatedTables, .. joined.Joins.Select(j => j.Table)],
             SubqueryScanBytes = filtered.SubqueryScanBytes + joined.ScanBytes,
             Columns = columns.Select(c => cuts.TryGetValue(c, out var cut) ? cut : guard.Mask(c).SelectSql).ToArray(),
-            OrderBy = GetOrderBy(context, map, guard),
+            OrderBy = GetOrderBy(context, map, guard, joined.Joins),
             UndeclaredField = undeclaredField,
             MaskedColumns = guard.MaskAll(map).Masked
         };
@@ -504,7 +504,8 @@ public static class AthenaResolverContextExtensions
     private static List<AthenaSortItem> GetOrderBy(
         IResolverContext context,
         AthenaEntityMap map,
-        AthenaColumnGuard? guard = null)
+        AthenaColumnGuard? guard = null,
+        IReadOnlyList<AthenaJoin>? joins = null)
     {
         var items = new List<AthenaSortItem>();
 
@@ -517,6 +518,13 @@ public static class AthenaResolverContextExtensions
 
         foreach (var field in sorting.GetFields().SelectMany(fields => fields))
         {
+            // A column of the related row of a joined relation (SRC-13).
+            if (field.Field.Member is PropertyInfo relation && relation.IsDefined(typeof(AthenaRelationAttribute)))
+            {
+                items.AddRange(AthenaRelationJoins.SortKeysOf(field).Select(key => AthenaRelationJoins.SortItem(context, key, joins ?? [])));
+                continue;
+            }
+
             var column = map.FindByMember(field.Field.Member)
                 ?? throw new GraphQLException($"The field `{field.Field.Name}` is not mapped to an Athena column.");
 

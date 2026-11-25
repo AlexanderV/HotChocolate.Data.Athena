@@ -191,11 +191,17 @@ public partial class RelationJoinTests
     }
 
     [Fact]
-    public async Task One_relation_selected_twice_is_read_by_its_own_queries()
+    public async Task One_relation_selected_twice_is_joined_once_with_the_columns_of_both_selections()
     {
-        await ExecuteAsync("{ zones { a: keeper { name } b: keeper { id } } }");
+        var json = await ExecuteAsync("{ zones { a: keeper { name } b: keeper { email } } }");
 
-        Assert.DoesNotContain(_runner.Statements, sql => sql.Contains("JOIN"));
+        var sql = Assert.Single(_runner.Statements);
+
+        Assert.Equal(1, sql.Split("LEFT JOIN").Length - 1);
+        Assert.Contains("\"athena_j1_name\"", sql);
+        Assert.Contains("\"athena_j1_email\"", sql);
+        Assert.Contains("\"Olena\"", json);
+        Assert.Contains("\"o@zoo\"", json);
     }
 
     [Fact]

@@ -86,6 +86,13 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
     public bool Filterable { get; set; } = true;
 
     /// <summary>
+    /// Whether a client may sort the parents by a column of the related row: <c>zones(order: [{ keeper: { name: ASC } }])</c>
+    /// (SRC-13). Only a to-one relation that is read by a join (<see cref="Join"/>) can be sorted by; every other relation is
+    /// not in the sort type of the parent. With <c>false</c> this one is not either.
+    /// </summary>
+    public bool Sortable { get; set; } = true;
+
+    /// <summary>
     /// Reads a to-one relation together with its parent: the statement of the parent <c>LEFT JOIN</c>s the related
     /// table, so the related rows cost no query of their own (SRC-09). The related table is read whole, with the
     /// conditions of its row filters, and joined by the engine: use it for small tables, such as dictionaries. A field
