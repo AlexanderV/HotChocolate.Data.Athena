@@ -84,4 +84,10 @@ public static class AthenaFilterOperations
 
     /// <summary>As <see cref="SameYearAs"/> for the hour.</summary>
     public const int SameHourAs = 1024;
+
+    /// <summary><c>and</c> of a filter with required fields (GQL-12): it takes conditions that require nothing.</summary>
+    internal const int BranchAnd = 1100;
+
+    /// <summary><c>or</c> of a filter with required fields (GQL-12).</summary>
+    internal const int BranchOr = 1101;
 }

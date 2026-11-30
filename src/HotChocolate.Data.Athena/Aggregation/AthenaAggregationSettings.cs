@@ -64,6 +64,12 @@ public sealed class AthenaAggregationSettings
     /// </summary>
     public string? Name { get; set; }
 
+    /// <summary>
+    /// The <c>where</c> of the field cannot be left out and has to restrict the required partition columns (GQL-12), see
+    /// <see cref="AthenaRequiredFilterInputType{T}"/>. Off by default.
+    /// </summary>
+    public bool RequiredFiltering { get; set; }
+
     /// <summary>The functions the client may compute, filter the groups by and sort by.</summary>
     public AthenaAggregateFunctions Functions { get; set; } = AthenaAggregateFunctions.All;
 

@@ -501,7 +501,7 @@ public static class AthenaResolverContextExtensions
         AthenaColumnGuard guard,
         AthenaOptions options)
     {
-        if (!HasFilterArgument(context) || context.GetFilterContext() is not { } filter)
+        if (!HasFilterArgument(context) || FilterContextOf(context) is not { } filter)
         {
             return query;
         }
@@ -594,6 +594,17 @@ public static class AthenaResolverContextExtensions
 
         return items;
     }
+
+    // Hot Chocolate finds no filter in an argument that cannot be null (GQL-12), and what is not translated would read
+    // every row: the context of such an argument is made here.
+    internal static IFilterContext? FilterContextOf(IResolverContext context)
+        => context.Selection.Field.Arguments.FirstOrDefault(a => a.Type is NonNullType && a.Type.NamedType() is IFilterInputType) is { } required
+            ? new FilterContext(
+                context,
+                required.Type.NamedType(),
+                context.ArgumentLiteral<IValueNode>(required.Name),
+                context.Services.GetRequiredService<InputParser>())
+            : context.GetFilterContext();
 
     // The filter and the sort argument are recognized by their type: their names come from the conventions
     // of Hot Chocolate and may have been changed there.

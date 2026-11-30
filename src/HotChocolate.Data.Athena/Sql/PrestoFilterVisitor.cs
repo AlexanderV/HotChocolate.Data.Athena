@@ -276,12 +276,12 @@ public class PrestoFilterVisitor
 
             var combinator = operation.Field.Id switch
             {
-                DefaultFilterOperations.And => " AND ",
-                DefaultFilterOperations.Or => " OR ",
+                DefaultFilterOperations.And or AthenaFilterOperations.BranchAnd => " AND ",
+                DefaultFilterOperations.Or or AthenaFilterOperations.BranchOr => " OR ",
                 _ => throw NotSupported(operation)
             };
 
-            var isAnd = operation.Field.Id == DefaultFilterOperations.And;
+            var isAnd = operation.Field.Id is DefaultFilterOperations.And or AthenaFilterOperations.BranchAnd;
 
             if (VisitCombinator(operation.Value, map, combinator, isAnd ? restricted : null, budget, prefix, depth, columnUsed) is { } predicate)
             {

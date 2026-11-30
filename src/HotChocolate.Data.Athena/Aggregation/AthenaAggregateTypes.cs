@@ -54,6 +54,13 @@ public sealed class UseAthenaAggregationAttribute<T> : ObjectFieldDescriptorAttr
         set => _settings.Groupings = value;
     }
 
+    /// <inheritdoc cref="AthenaAggregationSettings.RequiredFiltering"/>
+    public bool RequiredFiltering
+    {
+        get => _settings.RequiredFiltering;
+        set => _settings.RequiredFiltering = value;
+    }
+
     /// <inheritdoc cref="AthenaAggregationSettings.MaxGroupKeys"/>
     public int MaxGroupKeys
     {
@@ -217,8 +224,16 @@ internal static class AthenaAggregationField
 
         descriptor
             .Argument("skip", a => a.Type<IntType>())
-            .Argument("take", a => a.Type<IntType>())
-            .UseFiltering<T>();
+            .Argument("take", a => a.Type<IntType>());
+
+        if (settings.RequiredFiltering)
+        {
+            descriptor.UseFiltering<AthenaRequiredFilterInputType<T>>();
+        }
+        else
+        {
+            descriptor.UseFiltering<T>();
+        }
 
         descriptor.Extend().Configuration.Features.Set(model);
     }

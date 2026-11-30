@@ -85,6 +85,7 @@ public class AccessLog { … }
 - [API-20](API-20-settings-layers.md) — Шари серверних налаштувань
 - [API-07](API-07-table-check-at-startup.md) — Звірка сутностей із таблицями під час старту
 - [COST-12](COST-12-partition-metadata.md) — Метадані партицій як дані
+- [GQL-12](GQL-12-partition-contract-in-the-schema.md) — Вимоги партицій у схемі
 
 ---
 

@@ -81,6 +81,12 @@ public sealed class AthenaEntityOptions
     /// <summary>The fields have the <c>where</c> argument.</summary>
     public bool Filtering { get; set; } = true;
 
+    /// <summary>
+    /// The <c>where</c> of the list, the page and the connection cannot be left out and has to restrict the required partition
+    /// columns (GQL-12), see <see cref="AthenaRequiredFilterInputType{T}"/>. Off by default.
+    /// </summary>
+    public bool RequiredFiltering { get; set; }
+
     /// <summary>The fields have the <c>order</c> argument.</summary>
     public bool Sorting { get; set; } = true;
 
@@ -275,7 +281,11 @@ internal static class AthenaEntityFieldBuilder
         {
             var field = descriptor.Field(registration.AggregateName).Description(options.Description);
 
-            field.UseAthenaAggregation<T>(settings => options.Aggregation?.Invoke(settings));
+            field.UseAthenaAggregation<T>(settings =>
+            {
+                settings.RequiredFiltering = options.RequiredFiltering;
+                options.Aggregation?.Invoke(settings);
+            });
             field.Resolve(async context => await context.AthenaAggregation<T>(table).ExecuteAsync(context.RequestAborted));
         }
 
@@ -297,7 +307,11 @@ internal static class AthenaEntityFieldBuilder
     private static void Decorate<T>(IObjectFieldDescriptor field, AthenaEntityOptions options)
         where T : class
     {
-        if (options.Filtering)
+        if (options.RequiredFiltering)
+        {
+            field.UseFiltering<AthenaRequiredFilterInputType<T>>();
+        }
+        else if (options.Filtering)
         {
             field.UseFiltering<T>();
         }

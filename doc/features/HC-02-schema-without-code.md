@@ -104,3 +104,4 @@ SELECT "id", "region" FROM "sales"."orders" WHERE "id" = 'o-1' LIMIT 1
 - [HC-01](HC-01-settings-consistency-check.md) — звірка розмірів сторінок
 - Відкриті пункти [чекліста](../checklist.md): HC-03 (`AddAthenaDefaults()`), HC-13 (`node(id:)`), HC-10 / HC-11 (динамічна схема), SRC-18 (запис за ключем)
 - [GQL-10](GQL-10-interfaces-and-unions.md) — Інтерфейси та union над таблицею з дискримінатором
+- [GQL-12](GQL-12-partition-contract-in-the-schema.md) — `RequiredFiltering` у згенерованих полів

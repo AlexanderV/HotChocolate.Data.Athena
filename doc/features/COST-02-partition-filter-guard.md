@@ -50,6 +50,7 @@ public class Event
 - [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: запит без фільтра за партицією має запис аудиту
 - [COST-12](COST-12-partition-metadata.md) — Метадані партицій як дані
 - [AGG-10](AGG-10-latest-row-per-key.md) — Останній рядок на ключ
+- [GQL-12](GQL-12-partition-contract-in-the-schema.md) — Вимоги партицій у схемі
 
 ---
 

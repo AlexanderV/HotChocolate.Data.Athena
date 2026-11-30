@@ -343,7 +343,7 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         // The filter is part of the batched query, the default middleware must not apply it per parent.
         if (AthenaResolverContextExtensions.HasFilterArgument(context))
         {
-            context.GetFilterContext()?.Handled(true);
+            AthenaResolverContextExtensions.FilterContextOf(context)?.Handled(true);
         }
 
         var parent = context.Parent<object>();
