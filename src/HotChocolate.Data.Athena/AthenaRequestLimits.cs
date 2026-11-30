@@ -40,6 +40,18 @@ public sealed record AthenaRequestLimits
     /// </summary>
     public DateTimeOffset? AsOf { get; init; }
 
+    /// <summary>
+    /// The response carries the statements of the request, <c>@athena(explain: true)</c> (GQL-14), as far as
+    /// <c>AddAthenaExplain</c> lets the request see them.
+    /// </summary>
+    public bool Explain { get; init; }
+
+    /// <summary>
+    /// The statements of the request are written and checked but not sent to Athena, <c>@athena(dryRun: true)</c> (GQL-14):
+    /// the fields get no rows. Allowed like <see cref="Explain"/>.
+    /// </summary>
+    public bool DryRun { get; init; }
+
     /// <summary>The smaller of every limit that both sides set; strict when either side is.</summary>
     public AthenaRequestLimits Narrow(AthenaRequestLimits? other)
         => other is null
@@ -51,7 +63,9 @@ public sealed record AthenaRequestLimits
                 MaxQueries = Smaller(MaxQueries, other.MaxQueries),
                 MaxAge = Smaller(MaxAge, other.MaxAge),
                 Strict = Strict || other.Strict,
-                AsOf = Smaller(AsOf, other.AsOf)
+                AsOf = Smaller(AsOf, other.AsOf),
+                Explain = Explain || other.Explain,
+                DryRun = DryRun || other.DryRun
             };
 
     internal static T? Smaller<T>(T? first, T? second) where T : struct, IComparable<T>
@@ -79,7 +93,9 @@ public sealed record AthenaRequestLimits
                 MaxQueries = (int?)Number(context, directive, AthenaDirectiveType.MaxQueries, minimum: 1),
                 MaxAge = Seconds(context, directive, AthenaDirectiveType.MaxAge, minimum: 0),
                 Strict = Value(context, directive, AthenaDirectiveType.Strict) is BooleanValueNode { Value: true },
-                AsOf = Moment(context, directive, AthenaDirectiveType.AsOf)
+                AsOf = Moment(context, directive, AthenaDirectiveType.AsOf),
+                Explain = Value(context, directive, AthenaDirectiveType.Explain) is BooleanValueNode { Value: true },
+                DryRun = Value(context, directive, AthenaDirectiveType.DryRun) is BooleanValueNode { Value: true }
             });
         }
 
@@ -150,6 +166,15 @@ public sealed class AthenaDirectiveOptions
 
     /// <summary><c>asOf</c>: the moment the Iceberg tables of the request are read at (<see cref="AthenaOptions.ConsistentRead"/>).</summary>
     public bool AsOf { get; set; } = true;
+
+    /// <summary>
+    /// <c>explain</c>: the response carries the statements and plans of the request (GQL-14). Off by default; who may use it
+    /// is decided by <c>AddAthenaExplain</c>.
+    /// </summary>
+    public bool Explain { get; set; }
+
+    /// <summary><c>dryRun</c>: the statements are written but not sent to Athena. Off by default, allowed like <see cref="Explain"/>.</summary>
+    public bool DryRun { get; set; }
 }
 
 internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : DirectiveType
@@ -161,6 +186,8 @@ internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : Dire
     public const string MaxAge = "maxAge";
     public const string Strict = "strict";
     public const string AsOf = "asOf";
+    public const string Explain = "explain";
+    public const string DryRun = "dryRun";
 
     protected override void Configure(IDirectiveTypeDescriptor descriptor)
     {
@@ -193,6 +220,18 @@ internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : Dire
         {
             descriptor.Argument(AsOf).Type<DateTimeType>()
                 .Description("The moment the Iceberg tables of the operation are read at, the same for all its queries; within the limits the server sets.");
+        }
+
+        if (options.Explain)
+        {
+            descriptor.Argument(Explain).Type<BooleanType>()
+                .Description("The response carries the SQL of the operation, and the plan of Athena where the server allows it.");
+        }
+
+        if (options.DryRun)
+        {
+            descriptor.Argument(DryRun).Type<BooleanType>()
+                .Description("The SQL is written and checked but not sent to Athena: the fields get no rows.");
         }
 
         if (options.Strict)

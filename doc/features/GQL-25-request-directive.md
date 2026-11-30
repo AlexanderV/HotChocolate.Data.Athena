@@ -77,6 +77,7 @@ builder.Services.AddSingleton<IAthenaRequestLimitsProvider, HeaderLimits>();
 - [SRC-26](SRC-26-client-argument-policy.md) — Політика аргументів клієнта
 - PERF-09, OBS-12 — відкриті пункти [чекліста](../checklist.md); [COST-18](COST-18-operation-settings.md) і [TEN-04](TEN-04-user-settings.md) — зроблено
 - [SRC-17](SRC-17-consistent-read.md) — Єдиний момент часу для запитів одного GraphQL-запиту
+- [GQL-14](GQL-14-explain-and-dry-run.md) — `explain` і `dryRun` директиви
 
 ---
 

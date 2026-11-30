@@ -16,6 +16,9 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     /// <summary>The workgroup to run in instead of <see cref="AthenaOptions.WorkGroup"/>.</summary>
     public string? WorkGroup { get; init; }
 
+    // The statement with the values in their places, for the plan of a statement with parameters (GQL-14).
+    internal string? Explainable { get; init; }
+
     /// <summary>
     /// The time the statement may take altogether instead of <see cref="AthenaOptions.TotalTimeout"/>;
     /// <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> lifts the limit.

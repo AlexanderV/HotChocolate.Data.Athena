@@ -498,6 +498,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
     /// </remarks>
     public async IAsyncEnumerable<T> StreamAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        RefuseDryRun();
         var (statement, queryExecutionId, limit, reader) = await RecordingRefusals(() => BeginStreamAsync(cancellationToken));
 
         var audited = _scope is { IsAudited: true } && _options.AuditDetail != AthenaAuditDetail.Off;
@@ -627,6 +628,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
 
     private async Task<string> BeginJobAsync(CancellationToken cancellationToken)
     {
+        RefuseDryRun();
+
         if (_runner is not IAthenaJobRunner jobs)
         {
             throw new NotSupportedException(
@@ -1135,6 +1138,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
                 $"{_runner.GetType().Name} cannot read stored results: it does not implement {nameof(IAthenaStoredResultRunner)}.");
         }
 
+        RefuseDryRun();
+
         // The cursor names a query of Athena: an unsigned one would let a client read the result of any query.
         var signingKey = _options.CursorKeys
             ?? throw new InvalidOperationException(
@@ -1365,7 +1370,8 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
 
         var cap = _options.MaxTotalCount;
         var result = await RunAsync(cap is { } n ? _query with { CountCap = n } : _query, count: true, cancellationToken);
-        var count = long.Parse(result.Rows[0][0]!, CultureInfo.InvariantCulture);
+        // A dry run has no rows to count.
+        var count = result.Rows.Count == 0 && _scope is { DryRun: true } ? 0 : long.Parse(result.Rows[0][0]!, CultureInfo.InvariantCulture);
 
         if (cap is { } limit && count > limit)
         {
@@ -1459,6 +1465,10 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
         // A result of now() or rand() is right for its own run only.
         return statement with
         {
+            // The engine binds no parameters inside of EXPLAIN: the plan is asked for with the values in their places.
+            Explainable = statement.Parameters.Count > 0 && _scope is { ExplainRequested: true }
+                ? PrestoSqlAntlrProcessor.ValidateAndOptimize(rawSql)
+                : null,
             WorkGroup = _query.WorkGroup ?? _options.WorkGroup,
             OutputLocation = prefixed ? AthenaOutputLocation.Expand(_options.PrincipalOutputLocation!, principal!) : _options.OutputLocation,
             Timeout = _scope is null ? total : _scope.NarrowTimeout(total),
@@ -1524,7 +1534,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
 
         if (count)
         {
-            var total = results.Sum(r => long.Parse(r.Rows[0][0]!, CultureInfo.InvariantCulture));
+            var total = results.Where(r => r.Rows.Count > 0 || _scope is not { DryRun: true }).Sum(r => long.Parse(r.Rows[0][0]!, CultureInfo.InvariantCulture));
             return new AthenaResultSet(results[0].Columns, [[total.ToString(CultureInfo.InvariantCulture)]]) { ColumnInfo = results[0].ColumnInfo };
         }
 
@@ -1616,12 +1626,103 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
     private Task<AthenaResultSet> RunAsync(AthenaStatement statement, CancellationToken cancellationToken)
         => GuardAsync(statement, guarded => _runner.ExecuteAsync(guarded, cancellationToken), cancellationToken);
 
-    // Leaves an audit entry for the statement: the one that ran, the one that failed and the one the gateway refused.
+    // Every statement of the executable runs through here. A request that asked for its statements (GQL-14) gets them, with
+    // the plan where it may; a dry run stops here.
     private async Task<AthenaResultSet> GuardAsync(
         AthenaStatement statement,
         Func<AthenaStatement, Task<AthenaResultSet>> run,
         CancellationToken cancellationToken,
         bool rowsKnown = true)
+    {
+        if (_scope is not { ExplainAsked: true } scope)
+        {
+            return await AuditedAsync(statement, run, cancellationToken, rowsKnown);
+        }
+
+        scope.EnsureExplainAllowed();
+
+        var full = scope.ExplainAccess == AthenaExplainAccess.Plan;
+        var explanation = new Dictionary<string, object?>
+        {
+            ["field"] = _origin?.Path,
+            ["sql"] = full ? statement.Sql : Redacted(statement.Sql),
+            ["workGroup"] = statement.WorkGroup,
+            ["executed"] = false
+        };
+
+        if (full && statement.Parameters.Count > 0)
+        {
+            explanation["parameters"] = statement.Parameters;
+        }
+
+        scope.AddExplanation(explanation);
+
+        if (full && scope.ExplainRequested)
+        {
+            await ExplainAsync(statement, explanation, cancellationToken);
+        }
+
+        if (scope.DryRun)
+        {
+            return new AthenaResultSet([], []);
+        }
+
+        var result = await AuditedAsync(statement, run, cancellationToken, rowsKnown);
+
+        explanation["executed"] = true;
+        explanation["queryExecutionId"] = result.Statistics?.QueryExecutionId;
+
+        return result;
+    }
+
+    // The plan is a query of Athena of its own: it counts as one, and leaves an audit entry. It scans no data.
+    private async Task ExplainAsync(AthenaStatement statement, Dictionary<string, object?> explanation, CancellationToken cancellationToken)
+    {
+        var plan = statement with
+        {
+            Sql = $"EXPLAIN {statement.Explainable ?? statement.Sql}",
+            Parameters = [],
+            CacheDuration = TimeSpan.Zero,
+            ResultReuseMaxAge = TimeSpan.Zero,
+            IdempotencyKey = null
+        };
+
+        try
+        {
+            var result = await AuditedAsync(plan, guarded => _runner.ExecuteAsync(guarded, cancellationToken), cancellationToken, rowsKnown: true);
+
+            explanation["plan"] = string.Join(
+                '\n',
+                result.Rows
+                    .Select(row => row[0])
+                    // A first row that repeats the name of the column is a header.
+                    .Where((line, i) => i > 0 || line != result.Columns.FirstOrDefault()));
+        }
+        catch (GraphQLException ex)
+        {
+            explanation["planError"] = ex.Errors[0].Exception?.Message ?? ex.Errors[0].Message;
+        }
+    }
+
+    private void RefuseDryRun()
+    {
+        if (_scope is { DryRun: true })
+        {
+            _scope.EnsureExplainAllowed();
+
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage("A dry run is not available for results that are read later: streams, jobs and pages of stored results.")
+                .SetCode(AthenaErrorCodes.ArgumentNotAllowed)
+                .Build());
+        }
+    }
+
+    // Leaves an audit entry for the statement: the one that ran, the one that failed and the one the gateway refused.
+    private async Task<AthenaResultSet> AuditedAsync(
+        AthenaStatement statement,
+        Func<AthenaStatement, Task<AthenaResultSet>> run,
+        CancellationToken cancellationToken,
+        bool rowsKnown)
     {
         if (_scope is not { IsAudited: true } || _options.AuditDetail == AthenaAuditDetail.Off)
         {

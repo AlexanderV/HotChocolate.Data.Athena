@@ -114,7 +114,7 @@
 - Заголовки й `extensions` (Ґ, Д) клієнтові не пропонуються, але сервер може сам заповнити ті самі запитові налаштування з будь-якого джерела — наприклад, із заголовка, якщо перед ним стоїть шлюз федерації. Це частина правила 2, а не ще один клієнтський спосіб.
 - Усі запитові значення клієнта лише звужують серверні: береться менше з двох.
 
-Пункти чекліста: GQL-25 (зроблено: директива), SRC-26 (зроблено: аргументи поля і їхні межі), PERF-09, GQL-26, OBS-12, GQL-14, PERF-14.
+Пункти чекліста: GQL-25 і GQL-14 (зроблено: директива, SQL і холостий прогін), SRC-26 (зроблено: аргументи поля і їхні межі), PERF-09, GQL-26, OBS-12, PERF-14.
 
 ### 3. Що лишається лише за сервером
 
@@ -371,13 +371,14 @@
 | [GQL-06](features/GQL-06-distinct.md) `DISTINCT` | `distinct: true` — де сервер увімкнув | `.Distinct()` примусово | |
 | [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` | прапорці `[UseAthenaArguments]` на поле; дозвіл, типові значення й межі в `AthenaArgumentPolicy` ([SRC-26](features/SRC-26-client-argument-policy.md)) | `maxAge` (PERF-09), `sampleMethod` (SRC-28), `fullScan` (GQL-26) |
 | [GQL-08](features/GQL-08-backward-cursor-paging.md) пагінація назад | `last`, `before` | `[UsePaging(AllowBackwardPagination = false)]` прибирає аргументи | |
-| [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | `explain` (GQL-14) |
+| [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | |
 | [GQL-16](features/GQL-16-server-sort-order.md) сортування з боку сервера | `order` діє, коли сервер не задав примусового порядку, і впорядковує рівні за ним рядки; колонку примусового порядку клієнт не змінить | `DefaultOrder` / `ForcedOrder` в `AthenaSettings` (глобально, сутність, поле, конфігурація); `.OrderBy` / `.ThenBy`, `.OrderByDefault` / `.ThenByDefault` у резолвері; сторінки за `skip` без порядку — за ключем | порядок `NULL` у порядку сервера (GQL-15) |
 | [GQL-09](features/GQL-09-entity-key.md) ключ сутності | курсори й рядки зв'язку впорядковані за ключем; клієнт ключа не вибирає | `[AthenaKey]` на властивості, інакше `Id`; лямбда в `ToConnectionAsync` має перевагу | запис за ключем (SRC-18), поле «за ключем» (HC-13) |
 | [GQL-10](features/GQL-10-interfaces-and-unions.md) інтерфейси та union | фрагменти за типом: `... on Click { url }` | `[AthenaDiscriminator]`, `[AthenaSubtype]`, `[InterfaceType]` / `[UnionType]`; які види рядків є, вирішує сервер | фільтр базового типу за колонками підтипів |
 | [GQL-11](features/GQL-11-defer.md) `@defer` | `... @defer { totalCount }`, агрегації, зв'язки | `AddAthenaDefer()` вмикає директиву (типово немає); `DeferTotalCount` — глобально, сутність, поле | `@stream` (API-12) |
 | [GQL-12](features/GQL-12-partition-contract-in-the-schema.md) партиції у схемі | не потрібно: клієнт читає контракт в інтроспекції | `[UseAthenaRequiredFiltering<T>]` на полі, `RequiredFiltering` агрегації й згенерованих полів; описи — з атрибутів партицій | |
 | [GQL-13](features/GQL-13-default-filter.md) типовий `where` | власна умова на ту саму колонку замінює типову | `.WhereByDefault(...)`, `AddAthenaDefaultFilter<T>`, `DefaultFilters` — глобально, сутність, поле | опис умови в схемі — вручну |
+| [GQL-14](features/GQL-14-explain-and-dry-run.md) SQL, план, холостий прогін | `query @athena(explain: true, dryRun: true)` | `AddAthenaDirective` додає аргументи (типово вимкнені); `AddAthenaExplain` — `None` / `Statements` / `Plan` для кожного запиту; `IAthenaRequestLimitsProvider` | |
 
 ### Hot Chocolate
 
@@ -453,7 +454,7 @@
 | PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |
 | GQL-26, HC-16 | `fullScan: true`; opt-in для дорогих полів | сервер вмикає на полі |
 | PERF-14 | клас пріоритету в директиві операції | сервер задає класи й хто який може обрати |
-| GQL-14, OBS-12 | клієнт просить SQL, план, статистику, вартість | сервер вирішує для кожного запиту (роль, середовище) |
+| OBS-12 | клієнт просить статистику й вартість | сервер вирішує для кожного запиту (роль, середовище) |
 | API-12 | `@stream` | сервер вмикає на полі |
 | GQL-17, GQL-20 | підписка на стан запиту й на зміни | сервер вмикає, обмежує кількість і строк |
 | API-27, COST-20, GQL-18, API-26 | клієнт читає як звичайні поля: історія запитів, named queries, партиції, приблизна кількість, метадані Iceberg, каталог, експорт | сервер вмикає поле й авторизує |

@@ -152,6 +152,12 @@ public static class AthenaRequestExecutorBuilderExtensions
         var options = new AthenaDirectiveOptions();
         configure?.Invoke(options);
 
+        // The statements of a request go into the response by the listener of the statistics (GQL-14).
+        if (options.Explain || options.DryRun)
+        {
+            builder.AddAthenaStatistics();
+        }
+
         return builder.AddDirectiveType(new AthenaDirectiveType(options));
     }
 
@@ -247,13 +253,58 @@ internal sealed class AthenaStatisticsListener : ExecutionDiagnosticEventListene
     public override IDisposable ExecuteRequest(RequestContext context)
     {
         var options = context.RequestServices.GetService<IOptions<AthenaOptions>>()?.Value;
-        return options?.IncludeStatisticsInExtensions == true ? new RequestScope(context) : EmptyScope;
+        return new RequestScope(context, options?.IncludeStatisticsInExtensions == true);
     }
 
-    private sealed class RequestScope(RequestContext context) : IDisposable
+    // `explain` and `dryRun` of the directive (GQL-14) hold for the queries of the factory too, which have no field to read
+    // them from: they are read when the operation starts.
+    public override IDisposable ExecuteOperation(RequestContext context)
     {
+        if (context.TryGetOperationDefinition(out var operation)
+            && operation.Directives.FirstOrDefault(d => d.Name.Value == AthenaDirectiveType.DirectiveName) is { } directive
+            && context.RequestServices.GetService<AthenaRequestScope>() is { } scope)
+        {
+            bool Is(string argument)
+            {
+                var node = directive.Arguments.FirstOrDefault(a => a.Name.Value == argument)?.Value;
+
+                if (node is HotChocolate.Language.VariableNode variable && context.VariableValues.Length > 0)
+                {
+                    node = context.VariableValues[0].TryGetValue<HotChocolate.Language.IValueNode>(variable.Name.Value, out var value) ? value : null;
+                }
+
+                return node is HotChocolate.Language.BooleanValueNode { Value: true };
+            }
+
+            var explain = Is(AthenaDirectiveType.Explain);
+            var dryRun = Is(AthenaDirectiveType.DryRun);
+
+            if (explain || dryRun)
+            {
+                scope.AskExplain(
+                    explain,
+                    dryRun,
+                    context.ContextData.TryGetValue("ClaimsPrincipal", out var user) ? user as System.Security.Claims.ClaimsPrincipal : null,
+                    operation.Name?.Value);
+                context.ContextData[AthenaRequestScope.ContextDataKey] = scope;
+            }
+        }
+
+        return EmptyScope;
+    }
+
+    private sealed class RequestScope(RequestContext context, bool statistics) : IDisposable
+    {
+        private const string Done = "HotChocolate.Data.Athena.Statistics";
+
         public void Dispose()
         {
+            // Registered twice (statistics and the directive), the first one does the work.
+            if (!context.ContextData.TryAdd(Done, null))
+            {
+                return;
+            }
+
             // A request whose queries all came from the factory has no field that left its scope here.
             if (!context.ContextData.ContainsKey(AthenaRequestScope.ContextDataKey)
                 && context.RequestServices.GetService<AthenaRequestScope>() is { } scope)
@@ -263,39 +314,55 @@ internal sealed class AthenaStatisticsListener : ExecutionDiagnosticEventListene
 
             if (context.Result is OperationResult result)
             {
-                Add(result, context.ContextData);
+                Add(result, context.ContextData, statistics);
             }
             else if (context.Result is ResponseStream stream)
             {
                 // A response in parts (`@defer`): the deferred parts run queries after this point, so the statistics of the
                 // request are complete with the last part only.
                 var data = context.ContextData;
-                var parts = new ResponseStream(() => WithStatistics(stream, data), stream.Kind);
+                var include = statistics;
+                var parts = new ResponseStream(() => WithStatistics(stream, data, include), stream.Kind);
 
                 parts.RegisterForCleanup(stream);
                 context.Result = parts;
             }
         }
 
-        private static async IAsyncEnumerable<OperationResult> WithStatistics(ResponseStream stream, IDictionary<string, object?> data)
+        private static async IAsyncEnumerable<OperationResult> WithStatistics(
+            ResponseStream stream,
+            IDictionary<string, object?> data,
+            bool statistics)
         {
             await foreach (var part in stream.ReadResultsAsync())
             {
                 if (part.HasNext != true)
                 {
-                    Add(part, data);
+                    Add(part, data, statistics);
                 }
 
                 yield return part;
             }
         }
 
-        private static void Add(OperationResult result, IDictionary<string, object?> data)
+        private static void Add(OperationResult result, IDictionary<string, object?> data, bool statistics)
         {
-            if (data.TryGetValue(AthenaRequestScope.ContextDataKey, out var value) && value is AthenaRequestScope { Queries: > 0 } scope)
+            if (!data.TryGetValue(AthenaRequestScope.ContextDataKey, out var value) || value is not AthenaRequestScope scope)
+            {
+                return;
+            }
+
+            var athena = statistics && scope.Queries > 0 ? scope.ToExtension() : null;
+
+            if (scope.Explanations is { } explanations)
+            {
+                (athena ??= [])["explain"] = explanations;
+            }
+
+            if (athena is not null)
             {
                 var extensions = result.Extensions ?? ImmutableOrderedDictionary<string, object?>.Empty;
-                result.Extensions = extensions.SetItem("athena", scope.ToExtension());
+                result.Extensions = extensions.SetItem("athena", athena);
             }
         }
     }

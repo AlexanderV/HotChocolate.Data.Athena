@@ -36,7 +36,7 @@ internal sealed class FakeRunner : IAthenaQueryRunner
         }
 
         // SEC-11: the list of built-in functions has to cover whatever the library writes into a statement.
-        if (AthenaSqlSources.Read(sql).Functions.FirstOrDefault(f => !AthenaSqlSources.BuiltInFunctions.Contains(f) && !s_testFunctions.Contains(f)) is { } unknown)
+        if (AthenaSqlSources.Read(sql.StartsWith("EXPLAIN ", StringComparison.Ordinal) ? sql[8..] : sql).Functions.FirstOrDefault(f => !AthenaSqlSources.BuiltInFunctions.Contains(f) && !s_testFunctions.Contains(f)) is { } unknown)
         {
             throw new InvalidOperationException(
                 $"The statement calls `{unknown}`, which is neither in AthenaSqlSources.BuiltInFunctions nor a function of the tests: {sql}");

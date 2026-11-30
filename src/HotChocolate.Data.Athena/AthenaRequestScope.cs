@@ -119,6 +119,11 @@ public sealed class AthenaRequestScope(
             }
 
             _limits = AthenaRequestLimits.Read(context);
+            AskExplain(
+                _limits.Explain,
+                _limits.DryRun,
+                context.ContextData.TryGetValue("ClaimsPrincipal", out var user) ? user as System.Security.Claims.ClaimsPrincipal : null,
+                context.Operation.Name);
             _operationHash = context.Operation.Hash;
             _operation = !string.IsNullOrEmpty(_operationHash) && _options.Operations.TryGetValue(_operationHash, out var operation) ? operation : null;
             _user = ReadUserSettings();
@@ -167,6 +172,74 @@ public sealed class AthenaRequestScope(
 
     /// <summary>The request refuses a <c>take</c> or <c>skip</c> above the limits instead of lowering it.</summary>
     internal bool Strict => _limits.Strict;
+
+    private readonly object _explainSync = new();
+    private readonly List<Dictionary<string, object?>> _explanations = [];
+    private AthenaExplainAccess? _explainAccess;
+    private bool _explain;
+    private bool _dryRun;
+
+    /// <summary>The client or the server asked for the statements of the request, or for a dry run (GQL-14).</summary>
+    internal bool ExplainAsked => _explain || _dryRun;
+
+    internal bool ExplainRequested => _explain;
+
+    internal bool DryRun => _dryRun;
+
+    internal AthenaExplainAccess ExplainAccess => _explainAccess ?? AthenaExplainAccess.None;
+
+    /// <summary>
+    /// Takes the wish for the statements of the request, and asks the server once who it comes from. The directive of the
+    /// operation is read when the operation starts, so that the queries of the factory know about it too.
+    /// </summary>
+    internal void AskExplain(bool explain, bool dryRun, System.Security.Claims.ClaimsPrincipal? user, string? operation)
+    {
+        if (!explain && !dryRun)
+        {
+            return;
+        }
+
+        lock (_explainSync)
+        {
+            _explain |= explain;
+            _dryRun |= dryRun;
+            _explainAccess ??= services?.GetService(typeof(AthenaExplainPolicy)) is AthenaExplainPolicy policy
+                ? policy.Access(new AthenaExplainRequest(services, user, Principal, operation))
+                : AthenaExplainAccess.None;
+        }
+    }
+
+    /// <exception cref="GraphQLException">The request asked for what it may not see.</exception>
+    internal void EnsureExplainAllowed()
+    {
+        if (ExplainAsked && ExplainAccess == AthenaExplainAccess.None)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage("The statements of this request are not available: `explain` and `dryRun` of `@athena` are not allowed for it.")
+                .SetCode(AthenaErrorCodes.ArgumentNotAllowed)
+                .Build());
+        }
+    }
+
+    internal void AddExplanation(Dictionary<string, object?> statement)
+    {
+        lock (_explainSync)
+        {
+            _explanations.Add(statement);
+        }
+    }
+
+    /// <summary>The statements of the request, <c>null</c> when none were collected.</summary>
+    internal List<Dictionary<string, object?>>? Explanations
+    {
+        get
+        {
+            lock (_explainSync)
+            {
+                return _explanations.Count == 0 ? null : [.. _explanations.Select(e => new Dictionary<string, object?>(e))];
+            }
+        }
+    }
 
     private DateTimeOffset? _snapshotAt;
 

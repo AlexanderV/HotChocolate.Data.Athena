@@ -27,6 +27,7 @@ SELECT "id" FROM "users" WHERE "email" = ? AND "born" >= ? AND "seen" >= ? LIMIT
 ## Пов'язані пункти
 
 - [API-03](API-03-execution-parameters.md) — Параметризоване виконання
+- [GQL-14](GQL-14-explain-and-dry-run.md) — SQL у відповіді з прихованими значеннями
 
 ---
 

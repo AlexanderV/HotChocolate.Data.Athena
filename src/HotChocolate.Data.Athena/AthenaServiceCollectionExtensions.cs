@@ -261,6 +261,18 @@ public static class AthenaServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Says who may see the statements of a request (GQL-14), asked once for a request that asked with
+    /// <c>@athena(explain: true)</c> or <c>@athena(dryRun: true)</c> (<c>AddAthenaDirective(o => { o.Explain = true; o.DryRun = true; })</c>)
+    /// or for which <see cref="IAthenaRequestLimitsProvider"/> asked. Without this call nobody may.
+    /// </summary>
+    public static IServiceCollection AddAthenaExplain(this IServiceCollection services, Func<AthenaExplainRequest, AthenaExplainAccess> access)
+    {
+        ArgumentNullException.ThrowIfNull(access);
+
+        return services.AddSingleton(new AthenaExplainPolicy(access));
+    }
+
+    /// <summary>
     /// Adds the predicate to the queries of fields that read <typeparamref name="T"/> whose <c>where</c> names none of the
     /// columns it reads (GQL-13): lists, pages, counts, aggregations and relations, not the queries of the factory. Unlike a row
     /// filter it protects nothing: a condition of the client on those columns takes its place. The function is called for
