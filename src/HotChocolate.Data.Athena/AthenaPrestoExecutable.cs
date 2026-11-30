@@ -125,6 +125,12 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
     public AthenaPrestoExecutable<T> Where(Expression<Func<T, bool>> predicate) => With(_query.Where(predicate));
 
     /// <summary>
+    /// Adds <paramref name="predicate"/> unless the <c>where</c> of the client names one of the columns it reads (GQL-13), see
+    /// <see cref="Sql.AthenaQueryDefinition.WhereByDefault{T}"/>.
+    /// </summary>
+    public AthenaPrestoExecutable<T> WhereByDefault(Expression<Func<T, bool>> predicate) => With(_query.WhereByDefault(predicate));
+
+    /// <summary>
     /// Adds <c>column IN (values)</c>. The client cannot weaken this predicate.
     /// </summary>
     public AthenaPrestoExecutable<T> WhereIn<TValue>(Expression<Func<T, TValue>> property, IEnumerable<TValue> values)
@@ -1013,7 +1019,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
 
         // A signed cursor is only valid for the sort order and the filter it was created for.
         var signingKey = _options.CursorKeys;
-        var binding = string.Join('|', orderBy.Select(o => o.Sql).Concat(_query.Predicates));
+        var binding = string.Join('|', orderBy.Select(o => o.Sql).Concat(_query.BoundPredicates));
 
         // A backward page is read from its end and turned around afterwards.
         IReadOnlyList<AthenaSortItem> pageOrder = backward ? [.. orderBy.Select(o => o.Reverse())] : orderBy;
@@ -1149,10 +1155,20 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
 
         // A cursor is valid for the statement it was issued for: the same columns, filter, row filters and order.
         var statement = Prepare(query.ToSql());
+        // The values of a default may have changed since the first page (GQL-13): the cursor does not depend on them.
+        var issuedFor = query.DefaultPredicates.Count == 0
+            ? statement
+            : Prepare((query with { Predicates = [.. query.BoundPredicates.Select(p => p.StartsWith("default:", StringComparison.Ordinal) ? "true" : p)], InLists = [] }).ToSql());
         // ... and for the principal it was issued to: with access by IAM two principals send the same text.
         var binding = string.Join(
             '\u001f',
-            [statement.Sql, .. statement.Parameters, statement.WorkGroup ?? string.Empty, .. Owner(statement.Principal)]);
+            [
+                issuedFor.Sql,
+                .. issuedFor.Parameters,
+                .. query.DefaultPredicates.Select(d => $"default:{d.Columns}"),
+                statement.WorkGroup ?? string.Empty,
+                .. Owner(statement.Principal)
+            ]);
 
         var position = after is null ? null : AthenaStoredResultCursor.Decode(after, signingKey, binding);
 

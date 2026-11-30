@@ -228,6 +228,19 @@ public sealed partial record AthenaQueryDefinition
     /// <summary>The client arguments of the field have been read, so the argument policy has been applied.</summary>
     internal bool ClientArgumentsRead { get; init; }
 
+    /// <summary>The columns of the entity that the filter of the client names, in any condition (GQL-13).</summary>
+    internal IReadOnlySet<string> ClientFilterColumns { get; init; } = new HashSet<string>();
+
+    /// <summary>
+    /// The predicates among <see cref="Predicates"/> that are defaults: their values may change from one request to the next
+    /// (the last day), so what a cursor is bound to names their columns instead of them.
+    /// </summary>
+    internal IReadOnlyList<(string Predicate, string Columns)> DefaultPredicates { get; init; } = [];
+
+    /// <summary>The predicates as a cursor is bound to them, see <see cref="DefaultPredicates"/>.</summary>
+    internal IEnumerable<string> BoundPredicates
+        => Predicates.Select(p => DefaultPredicates.FirstOrDefault(d => d.Predicate == p).Columns is { } columns ? $"default:{columns}" : p);
+
     /// <summary>
     /// The lists of the server-side <c>WhereIn</c> predicates. A statement that is too long for Athena is split
     /// into several ones by the values of the longest list.
@@ -411,6 +424,38 @@ public sealed partial record AthenaQueryDefinition
     /// <exception cref="NotSupportedException">A part of the predicate has no translation into SQL.</exception>
     public AthenaQueryDefinition Where<T>(System.Linq.Expressions.Expression<Func<T, bool>> predicate)
         => AthenaPredicateTranslator.Apply(this, predicate, AthenaEntityMap.For<T>());
+
+    /// <summary>
+    /// Adds <paramref name="predicate"/> unless the filter of the client names one of the columns it reads (GQL-13): the
+    /// default for what the client says nothing about, the last day of a table partitioned by days. Like any server predicate
+    /// it counts for the partition check.
+    /// </summary>
+    /// <exception cref="ArgumentException">The predicate reads no column of the entity.</exception>
+    /// <exception cref="NotSupportedException">A part of the predicate has no translation into SQL.</exception>
+    public AthenaQueryDefinition WhereByDefault<T>(System.Linq.Expressions.Expression<Func<T, bool>> predicate)
+    {
+        var columns = AthenaDefaultFilters.ColumnsOf(predicate, AthenaEntityMap.For<T>());
+
+        if (columns.Count == 0)
+        {
+            throw new ArgumentException(
+                $"`{predicate}` reads no column of {typeof(T).Name}: a default stands for the columns the client says nothing about.",
+                nameof(predicate));
+        }
+
+        if (ClientFilterColumns.Overlaps(columns))
+        {
+            return this;
+        }
+
+        var filtered = Where(predicate);
+        var named = string.Join(',', columns.Order(StringComparer.OrdinalIgnoreCase));
+
+        return filtered with
+        {
+            DefaultPredicates = [.. DefaultPredicates, .. filtered.Predicates.Skip(Predicates.Count).Select(p => (p, named))]
+        };
+    }
 
     // Two lists of one column narrow it to the values both have: at most as many as the shorter one.
     private static Dictionary<string, int> Fewest(IReadOnlyDictionary<string, int> counts, IEnumerable<(string Column, int Count)> added)

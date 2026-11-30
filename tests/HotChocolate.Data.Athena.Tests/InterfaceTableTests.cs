@@ -669,6 +669,17 @@ public class InterfaceTableTests
         Assert.Contains("\"Click\"", json);
     }
 
+    // GQL-13
+    [Fact]
+    public async Task A_default_of_the_base_type_applies_to_a_subtype()
+    {
+        var runner = Rows(["id"], ["1"]);
+
+        await RunAsync(runner, "{ clicks { id } }", s => s.AddAthenaDefaultFilter<Activity>(_ => a => a.Owner == "ann"));
+
+        Assert.Equal("SELECT \"id\" FROM \"activities\" WHERE \"kind\" = 'click' AND \"owner\" = 'ann' LIMIT 100", Assert.Single(runner.Statements));
+    }
+
     [Fact]
     public async Task A_generated_field_is_of_the_interface()
     {

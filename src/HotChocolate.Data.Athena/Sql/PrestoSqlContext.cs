@@ -30,6 +30,9 @@ public class PrestoSqlContext
     /// </summary>
     public Action<Metadata.AthenaColumn>? ColumnUsed { get; init; }
 
+    /// <summary>The columns of the entity that the filter names, for the defaults of the server (GQL-13).</summary>
+    internal HashSet<string> MentionedColumns { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Replaces a column of the entity the filter refers to with the form the conditions are written against,
     /// e.g. the masked value the current user sees.

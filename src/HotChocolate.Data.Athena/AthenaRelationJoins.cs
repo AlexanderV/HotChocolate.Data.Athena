@@ -250,7 +250,12 @@ internal static class AthenaRelationJoins
         var query = AthenaResolverContextExtensions.ApplyFinal(
             context,
             typeof(TChild),
-            AthenaResolverContextExtensions.CreateBase(context, relation.Table, childMap, typeof(TChild)));
+            // The defaults of the related entity, as the query of its own would have them (GQL-13).
+            AthenaDefaultFilters.Apply(
+                context,
+                typeof(TChild),
+                AthenaResolverContextExtensions.CreateBase(context, relation.Table, childMap, typeof(TChild)),
+                options));
 
         // The condition of the server on the related rows (SRC-29).
         query = relation.Restrict(query);

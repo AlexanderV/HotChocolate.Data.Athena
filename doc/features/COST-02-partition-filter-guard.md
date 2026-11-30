@@ -51,6 +51,7 @@ public class Event
 - [COST-12](COST-12-partition-metadata.md) — Метадані партицій як дані
 - [AGG-10](AGG-10-latest-row-per-key.md) — Останній рядок на ключ
 - [GQL-12](GQL-12-partition-contract-in-the-schema.md) — Вимоги партицій у схемі
+- [GQL-13](GQL-13-default-filter.md) — Типовий `where` від сервера
 
 ---
 

@@ -31,6 +31,9 @@ public class PrestoFilterVisitor
         private int _predicates;
         private int _depth;
 
+        /// <summary>Collects the columns of the entity the filter names.</summary>
+        public ISet<string>? Mentioned { get; init; }
+
         // The subquery of a condition on a related table, if the filter may have one.
         public Func<AthenaRelationFilterRequest, string>? Relations { get; } = relations;
 
@@ -111,7 +114,10 @@ public class PrestoFilterVisitor
             filter,
             map,
             new Restrictions(context.RestrictedColumns, context.EqualityColumns, context.RangeBounds, context.EqualityValueCounts),
-            new Budget(context.Limits ?? s_unlimited, context.NegationMatchesNull, context.FilterOperators, context.RelationFilter),
+            new Budget(context.Limits ?? s_unlimited, context.NegationMatchesNull, context.FilterOperators, context.RelationFilter)
+            {
+                Mentioned = context.MentionedColumns
+            },
             columnUsed: column =>
             {
                 context.ColumnUsed?.Invoke(column);
@@ -154,6 +160,12 @@ public class PrestoFilterVisitor
 
             var column = map.FindByMember(field.Field.Member)
                 ?? throw new GraphQLException($"The field `{field.Field.Name}` is not mapped to an Athena column.");
+
+            // What the client says something about, for the defaults of the server (GQL-13).
+            if (prefix is null)
+            {
+                budget.Mentioned?.Add(column.Name);
+            }
 
             // Nested fields belong to their root column, which was reported on the way down.
             // The caller may hand back another form of the column: the masked one.

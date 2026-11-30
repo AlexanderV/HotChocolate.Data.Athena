@@ -252,6 +252,22 @@ public static class AthenaServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Adds the predicate to the queries of fields that read <typeparamref name="T"/> whose <c>where</c> names none of the
+    /// columns it reads (GQL-13): lists, pages, counts, aggregations and relations, not the queries of the factory. Unlike a row
+    /// filter it protects nothing: a condition of the client on those columns takes its place. The function is called for
+    /// each query with the services of the request, so its values can follow the time or the user.
+    /// <see cref="AthenaOptions.DefaultFilters"/> turns the defaults off for an entity or a field.
+    /// </summary>
+    public static IServiceCollection AddAthenaDefaultFilter<T>(
+        this IServiceCollection services,
+        Func<IServiceProvider, System.Linq.Expressions.Expression<Func<T, bool>>> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+
+        return services.AddSingleton<IAthenaDefaultFilter>(new AthenaDefaultFilter<T>(predicate));
+    }
+
+    /// <summary>
     /// Adds predicates to every query against <typeparamref name="T"/>: field queries, aggregations,
     /// counts and factory queries. The query is not executed when <paramref name="configure"/> throws.
     /// </summary>

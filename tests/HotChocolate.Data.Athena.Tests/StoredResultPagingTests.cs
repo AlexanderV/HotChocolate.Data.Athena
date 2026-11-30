@@ -410,6 +410,33 @@ public class StoredResultPagingTests
         return (await executor.ExecuteAsync(query)).ToJson();
     }
 
+    // GQL-13: the pages of a stored result continue when the value of a default has changed since the first one.
+    [Fact]
+    public async Task The_cursor_of_a_stored_result_does_not_depend_on_the_value_of_a_default()
+    {
+        var calls = 0;
+        var executor = await TestGateway.BuildAsync(new ServiceCollection()
+            .AddSingleton<IAthenaQueryRunner>(_runner)
+            .AddAthenaDefaultFilter<Event>(_ =>
+            {
+                var from = $"e-{Interlocked.Increment(ref calls)}";
+                return e => e.Id != from;
+            })
+            .AddAthenaGateway(o => o.CursorSigningKey = s_key)
+            .AddGraphQLServer()
+            .AddQueryType<Query>()
+            .AddFiltering()
+            .AddSorting()
+            .ModifyCostOptions(o => o.EnforceCostLimits = false));
+
+        var first = (await executor.ExecuteAsync("{ events(first: 2) { pageInfo { endCursor } } }")).ToJson();
+        var second = (await executor.ExecuteAsync(Page(2, EndCursor(first)))).ToJson();
+
+        Assert.False(second.Contains("errors"), second);
+        Assert.Equal(["e-3", "e-4"], Ids(second));
+        Assert.Single(_runner.Started);
+    }
+
     // GQL-11
     [Fact]
     public async Task A_deferred_total_count_of_stored_results_is_counted_after_the_page()

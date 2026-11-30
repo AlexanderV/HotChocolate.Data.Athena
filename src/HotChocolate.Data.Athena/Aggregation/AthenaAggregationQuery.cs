@@ -45,6 +45,11 @@ public sealed class AthenaAggregationQuery<T> where T : class
         => With(_query.WhereEquals(AthenaEntityMap.For<T>().GetColumn(property), value));
 
     /// <summary>
+    /// Restricts the source rows unless the <c>where</c> of the client names one of the columns the predicate reads (GQL-13).
+    /// </summary>
+    public AthenaAggregationQuery<T> WhereByDefault(Expression<Func<T, bool>> predicate) => With(_query.WhereByDefault(predicate));
+
+    /// <summary>
     /// Restricts the source rows with <c>column IN (values)</c>. The client cannot weaken this predicate.
     /// </summary>
     public AthenaAggregationQuery<T> WhereIn<TValue>(Expression<Func<T, TValue>> property, IEnumerable<TValue> values)

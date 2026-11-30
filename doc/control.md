@@ -377,6 +377,7 @@
 | [GQL-10](features/GQL-10-interfaces-and-unions.md) інтерфейси та union | фрагменти за типом: `... on Click { url }` | `[AthenaDiscriminator]`, `[AthenaSubtype]`, `[InterfaceType]` / `[UnionType]`; які види рядків є, вирішує сервер | фільтр базового типу за колонками підтипів |
 | [GQL-11](features/GQL-11-defer.md) `@defer` | `... @defer { totalCount }`, агрегації, зв'язки | `AddAthenaDefer()` вмикає директиву (типово немає); `DeferTotalCount` — глобально, сутність, поле | `@stream` (API-12) |
 | [GQL-12](features/GQL-12-partition-contract-in-the-schema.md) партиції у схемі | не потрібно: клієнт читає контракт в інтроспекції | `[UseAthenaRequiredFiltering<T>]` на полі, `RequiredFiltering` агрегації й згенерованих полів; описи — з атрибутів партицій | |
+| [GQL-13](features/GQL-13-default-filter.md) типовий `where` | власна умова на ту саму колонку замінює типову | `.WhereByDefault(...)`, `AddAthenaDefaultFilter<T>`, `DefaultFilters` — глобально, сутність, поле | опис умови в схемі — вручну |
 
 ### Hot Chocolate
 
@@ -457,7 +458,7 @@
 | GQL-17, GQL-20 | підписка на стан запиту й на зміни | сервер вмикає, обмежує кількість і строк |
 | API-27, COST-20, GQL-18, API-26 | клієнт читає як звичайні поля: історія запитів, named queries, партиції, приблизна кількість, метадані Iceberg, каталог, експорт | сервер вмикає поле й авторизує |
 | SRC-18, SRC-19 | мутації | сервер вмикає окремо від читання |
-| GQL-13, HC-13, HC-15, SRC-22 | клієнт користується звичайними засобами GraphQL: `node(id:)`, сторінка за номером | сервер оголошує ключ, типовий `where`, таблицю-зв'язку |
+| HC-13, HC-15, SRC-22 | клієнт користується звичайними засобами GraphQL: `node(id:)`, сторінка за номером | сервер оголошує ключ, таблицю-зв'язку |
 
 ### Лише сервер
 

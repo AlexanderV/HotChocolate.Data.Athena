@@ -495,6 +495,13 @@ public sealed class AthenaOptions
     public bool DeferTotalCount { get; set; } = true;
 
     /// <summary>
+    /// Whether the registered default filters (<c>AddAthenaDefaultFilter</c>) are added to the queries of a field (GQL-13).
+    /// On by default; can differ per entity and per field (<see cref="AthenaSettings.DefaultFilters"/>). It does not concern
+    /// <c>.WhereByDefault(...)</c> of a resolver.
+    /// </summary>
+    public bool DefaultFilters { get; set; } = true;
+
+    /// <summary>
     /// The number of queries that run in Athena at the same time, further queries wait in the gateway.
     /// </summary>
     public int MaxConcurrentQueries { get; set; } = 10;

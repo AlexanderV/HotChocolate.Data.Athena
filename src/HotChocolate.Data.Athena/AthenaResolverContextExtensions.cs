@@ -147,7 +147,11 @@ public static class AthenaResolverContextExtensions
 
         var joined = AthenaRelationJoins.Plan(context, map, guard, typeof(T), options);
 
-        var filtered = ApplyWhere(context, map, CreateBase(context, seed(map), typeof(T)), guard, options);
+        var filtered = AthenaDefaultFilters.Apply(
+            context,
+            typeof(T),
+            ApplyWhere(context, map, CreateBase(context, seed(map), typeof(T)), guard, options),
+            options);
 
         var query = filtered with
         {
@@ -181,7 +185,11 @@ public static class AthenaResolverContextExtensions
             var map = AthenaEntityMap.For<T>();
             var guard = CreateGuard(context, typeof(T));
             var options = GetOptions(context, typeof(T));
-            var query = ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options);
+            var query = AthenaDefaultFilters.Apply(
+                context,
+                typeof(T),
+                ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options),
+                options);
 
             return new AthenaAggregationQuery<T>(
                 AthenaAggregationQuery<T>.Shape(context, query, guard, options),
@@ -260,7 +268,7 @@ public static class AthenaResolverContextExtensions
         var source = builder.Apply(CreateBase(context, table, sourceMap, typeof(TSource)));
 
         var options = GetOptions(context, typeof(TSource));
-        var query = ApplyWhere(context, sourceMap, source, guard, options) with
+        var query = AthenaDefaultFilters.Apply(context, typeof(TSource), ApplyWhere(context, sourceMap, source, guard, options), options) with
         {
             Columns = items.Select(i => i.Target.Kind == AthenaColumnKind.Json
                 ? $"{AthenaJsonProjection.Build(i.Target.Property.PropertyType, i.Sql, i.Sql, i.Target.IsFixedLength)} AS {i.Target.Alias}"
@@ -512,10 +520,11 @@ public static class AthenaResolverContextExtensions
         var sql = TranslateFilter(context, map, filter, guard, options, query.IsDerived ? null : query.Table);
 
         return sql.IsEmpty
-            ? query
+            ? query with { ClientFilterColumns = sql.MentionedColumns }
             : query.AddPredicate(sql.GetSql(), sql.RestrictedColumns, sql.EqualityColumns, sql.RangeBounds, sql.EqualityValueCounts)
                 with
                 {
+                    ClientFilterColumns = sql.MentionedColumns,
                     SubqueryScanBytes = query.SubqueryScanBytes + sql.SubqueryScanBytes,
                     RelatedTables = [.. query.RelatedTables, .. sql.SubqueryTables]
                 };
