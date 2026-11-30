@@ -111,9 +111,33 @@ public static class AthenaRowMapper
         where T : class
     {
         var map = AthenaEntityMap.For<T>();
-        var factory = AthenaEntityFactory.For(typeof(T));
+
+        // A row of a hierarchy over one table (GQL-10) is made as the type its discriminator says, a type of its own as it is.
+        var polymorphic = map.Hierarchy is { IsPolymorphic: true } ? map.Hierarchy : null;
+        var discriminator = polymorphic is null ? -1 : IndexOf(resultSet.Columns, map.Discriminator!.Name);
+
+        if (polymorphic is not null && discriminator < 0 && resultSet.Rows.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"The rows of `{typeof(T).Name}` are of several types, and the result has no column `{map.Discriminator!.Name}` that says which.");
+        }
+
+        var shapes = new Dictionary<Type, Shape>();
+        Shape ShapeOf(Type type)
+        {
+            if (!shapes.TryGetValue(type, out var shape))
+            {
+                var own = AthenaEntityMap.For(type);
+                var made = AthenaEntityFactory.For(type);
+                var found = resultSet.Columns.Select(own.FindByColumn).ToArray();
+
+                shapes.Add(type, shape = new Shape(made, found, found.Select(c => c is null ? -1 : made.SlotOf(c)).ToArray()));
+            }
+
+            return shape;
+        }
+
         var columns = resultSet.Columns.Select(map.FindByColumn).ToArray();
-        var slots = columns.Select(c => c is null ? -1 : factory.SlotOf(c)).ToArray();
         var list = new List<T>(resultSet.Rows.Count);
         var cells = new Cells(
             resultSet.ColumnInfo,
@@ -157,13 +181,16 @@ public static class AthenaRowMapper
 
         foreach (var row in resultSet.Rows)
         {
-            var target = new Target(factory);
+            var shape = ShapeOf(polymorphic is null
+                ? typeof(T)
+                : TypeOfRow(polymorphic, map.Discriminator!, discriminator < row.Count ? row[discriminator] : null, list.Count + 1, cells));
+            var target = new Target(shape.Factory);
 
             for (var i = 0; i < row.Count && i < columns.Length; i++)
             {
-                if (joinColumns[i] is null && columns[i] is { } column)
+                if (joinColumns[i] is null && shape.Columns[i] is { } column)
                 {
-                    target.Set(column.Property, slots[i], ReadCell(column, row[i], i, list.Count + 1, cells));
+                    target.Set(column.Property, shape.Slots[i], ReadCell(column, row[i], i, list.Count + 1, cells));
                 }
             }
 
@@ -196,6 +223,37 @@ public static class AthenaRowMapper
         }
 
         return list;
+    }
+
+    // How the entities of one type are made of the cells of a result: its column of each cell, and the parameter of its constructor.
+    private sealed record Shape(AthenaEntityFactory Factory, AthenaColumn?[] Columns, int[] Slots);
+
+    // The type of a row of a hierarchy over one table.
+    private static Type TypeOfRow(AthenaHierarchy hierarchy, AthenaColumn discriminator, string? raw, int row, Cells cells)
+    {
+        object? value = null;
+
+        if (raw is not null)
+        {
+            try
+            {
+                value = Convert(raw, discriminator, AthenaNonFiniteHandling.Keep, cells.LocalTimestamps);
+            }
+            catch (Exception ex) when (IsConversionError(ex))
+            {
+                if (hierarchy.Fallback is null)
+                {
+                    throw InvalidValue(discriminator.Name, discriminator.Property.PropertyType, ex, row);
+                }
+            }
+        }
+
+        return hierarchy.Of(value)?.Type
+            ?? throw InvalidValue(
+                discriminator.Name,
+                discriminator.Property.PropertyType,
+                new FormatException($"No type of `{hierarchy.Root.Name}` takes the value."),
+                row);
     }
 
     // An entity that is made while its row is read: by a constructor without parameters, and then each property is set, or by a

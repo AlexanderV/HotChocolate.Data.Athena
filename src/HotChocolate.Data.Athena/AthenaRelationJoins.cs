@@ -40,18 +40,27 @@ internal static class AthenaRelationJoins
             return ([], 0);
         }
 
-        var selections = AthenaResolverContextExtensions.GetEntityFields(context.GetSelectedField(), entityType, depth: 0)
+        var selections = AthenaResolverContextExtensions.GetEntityFields(context.Schema, context.GetSelectedField(), entityType, depth: 0)
             .Where(f => f.Field is ObjectField { Member: PropertyInfo property }
-                && property.GetCustomAttribute<AthenaRelationAttribute>() is { Join: true })
-            .GroupBy(f => (PropertyInfo)((ObjectField)f.Field).Member!)
+                && property.GetCustomAttribute<AthenaRelationAttribute>() is { Join: true }
+                // A relation of a subtype (GQL-10) is not joined: the rows of the other types have no such property.
+                && property.DeclaringType!.IsAssignableFrom(entityType)
+                // The related rows of several types are told apart by a query of their own.
+                && AthenaHierarchy.For(property.PropertyType) is not { IsPolymorphic: true })
+            // A relation of the base type is selected under each subtype: it is one property.
+            .GroupBy(f => AthenaJoinedRelations.Plain((PropertyInfo)((ObjectField)f.Field).Member!))
             .ToDictionary(g => g.Key, g => (IReadOnlyList<ISelectedField>)[.. g]);
 
         var sorted = SortKeys(context)
-            .Where(key => key.Declaration.Join)
-            .GroupBy(key => key.Relation)
+            .Where(key => key.Declaration.Join && AthenaHierarchy.For(key.ChildType) is not { IsPolymorphic: true })
+            .GroupBy(key => AthenaJoinedRelations.Plain(key.Relation))
             .ToDictionary(g => g.Key, g => (IReadOnlyList<AthenaColumn>)[.. g.Select(key => key.Column).Distinct()]);
 
-        var entityObject = context.Schema.Types.OfType<ObjectType>().FirstOrDefault(t => t.RuntimeType == entityType);
+        // The entity itself, or any of the subtypes it is seen as.
+        var entityObject = context.Schema.Types.OfType<ObjectType>().FirstOrDefault(t => t.RuntimeType == entityType)
+            ?? (AthenaHierarchy.For(entityType) is null
+                ? null
+                : context.Schema.Types.OfType<ObjectType>().FirstOrDefault(t => entityType.IsAssignableFrom(t.RuntimeType)));
         var joins = new List<AthenaJoin>();
         long scanned = 0;
 
@@ -60,7 +69,7 @@ internal static class AthenaRelationJoins
             var relation = property.GetCustomAttribute<AthenaRelationAttribute>()!;
 
             // Arguments shape the query of the relation; a join reads the related table whole.
-            if (entityObject?.Fields.FirstOrDefault(f => f.Member == property)?.Arguments.Count is > 0)
+            if (entityObject?.Fields.FirstOrDefault(f => f.Member is PropertyInfo member && AthenaJoinedRelations.Plain(member) == property)?.Arguments.Count is > 0)
             {
                 continue;
             }
@@ -197,7 +206,7 @@ internal static class AthenaRelationJoins
 
                 var cut = AthenaNestedSelection.Read(
                     childMap,
-                    AthenaResolverContextExtensions.GetEntityFields(selected, typeof(TChild), depth: 0));
+                    AthenaResolverContextExtensions.GetEntityFields(context.Schema, selected, typeof(TChild), depth: 0));
 
                 foreach (var column in selectedColumns)
                 {

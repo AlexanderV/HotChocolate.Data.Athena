@@ -12,13 +12,21 @@ internal static class AthenaJoinedRelations
 {
     private static readonly ConditionalWeakTable<object, HashSet<PropertyInfo>> s_joined = new();
 
+    /// <summary>
+    /// The property as the class that declares it has it: seen through a derived class it is another object of reflection.
+    /// </summary>
+    public static PropertyInfo Plain(PropertyInfo property)
+        => property.ReflectedType == property.DeclaringType
+            ? property
+            : property.DeclaringType!.GetProperty(property.Name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly) ?? property;
+
     public static void Mark(object row, PropertyInfo relation)
     {
         var set = s_joined.GetOrCreateValue(row);
 
         lock (set)
         {
-            set.Add(relation);
+            set.Add(Plain(relation));
         }
     }
 
@@ -29,7 +37,7 @@ internal static class AthenaJoinedRelations
     {
         lock (set)
         {
-            return set.Contains(relation);
+            return set.Contains(Plain(relation));
         }
     }
 }

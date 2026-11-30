@@ -30,6 +30,7 @@ builder.Services.AddAthenaRowFilter<Event>((filter, services) =>
 
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 - [SEC-09](SEC-09-server-predicate-expressions.md) — Серверні предикати з довільними операторами: `filter.Where(e => …)`
+- [GQL-10](GQL-10-interfaces-and-unions.md) — Фільтри базового типу в ієрархії над однією таблицею
 
 ---
 

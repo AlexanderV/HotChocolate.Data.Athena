@@ -51,7 +51,13 @@ internal sealed class AthenaQueryFactory(
         var guard = new AthenaColumnGuard(authorizer, typeof(T), maskers);
 
         // The same rule as for a field whose resolver needs the entity: what the user may not read is left out.
-        var columns = map.Columns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)).ToArray();
+        var columns = map.RowColumns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)).ToArray();
+
+        // The type of a row of a hierarchy is told by the discriminator, whatever the user may select (GQL-10).
+        if (map.Hierarchy is { IsPolymorphic: true } && columns.All(c => c.Name != map.Discriminator!.Name))
+        {
+            columns = [.. columns, map.Discriminator!];
+        }
 
         // Outside of a resolver there is no field: the settings of the entity apply.
         var settings = AthenaSettings.Resolve(
@@ -60,6 +66,16 @@ internal sealed class AthenaQueryFactory(
             fieldKey: null,
             fieldMember: null,
             user: AthenaUserLayer.For(services, typeof(T), fieldKey: null, operationHash: null));
+
+        try
+        {
+            guard.DemandDiscriminator(map);
+        }
+        catch (GraphQLException refused)
+        {
+            scope?.RecordRefusal(refused, settings.AuditDetail, origin: null, table);
+            throw;
+        }
 
         if (columns.Length == 0)
         {

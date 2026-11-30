@@ -101,7 +101,7 @@ public sealed partial class AthenaTableChecker(
             && string.Equals(tableType, "ICEBERG", StringComparison.OrdinalIgnoreCase);
 
         // A computed column is an expression, not a column of the table.
-        foreach (var column in map.Columns.Where(c => c.Expression is null))
+        foreach (var column in map.RowColumns.Where(c => c.Expression is null))
         {
             var property = $"{entity}.{column.Property.Name}";
 

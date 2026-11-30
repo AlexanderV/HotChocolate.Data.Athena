@@ -73,13 +73,15 @@ public static class AthenaResolverContextExtensions
     {
         var map = AthenaEntityMap.For<T>();
         var guard = CreateGuard(context, typeof(T));
+        guard.DemandDiscriminator(map);
+
         var columns = GetSelectedColumns(context, map, typeof(T), guard, out var undeclaredField);
         var selectsAll = columns is null;
 
         if (columns is null)
         {
             // A resolver needs the entity, not a particular column: what the user may not read is left out.
-            columns = map.Columns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)).ToArray();
+            columns = map.RowColumns.Where(c => guard.IsAllowed(c, AthenaColumnUsage.Select)).ToArray();
         }
         else
         {
@@ -87,6 +89,14 @@ public static class AthenaResolverContextExtensions
             {
                 guard.Demand(column, AthenaColumnUsage.Select);
             }
+        }
+
+        // The type of each row is told by the discriminator, which the server reads whether the client asks for it or not.
+        var discriminator = map.Hierarchy is { IsPolymorphic: true } ? map.Discriminator : null;
+
+        if (discriminator is not null && columns.All(c => c.Name != discriminator.Name))
+        {
+            columns = [.. columns, discriminator];
         }
 
         if (columns.Count == 0)
@@ -108,7 +118,7 @@ public static class AthenaResolverContextExtensions
 
         var options = GetOptions(context, typeof(T));
 
-        var read = selectsAll ? [] : GetEntityFields(context.GetSelectedField(), typeof(T), depth: 0).ToArray();
+        var read = selectsAll ? [] : GetEntityFields(context.Schema, context.GetSelectedField(), typeof(T), depth: 0).ToArray();
 
         // Of a row (or an array of rows) only the fields the client selects are read (TYPE-03).
         var nested = selectsAll ? [] : AthenaNestedSelection.Read(map, read);
@@ -373,15 +383,18 @@ public static class AthenaResolverContextExtensions
         var columns = new List<AthenaColumn>();
         undeclaredField = null;
 
-        foreach (var selectedField in GetEntityFields(root, entityType, depth: 0))
+        foreach (var selectedField in GetEntityFields(context.Schema, root, entityType, depth: 0))
         {
+            // The type whose field it is: the entity, or a subtype of it (GQL-10).
+            var owner = (selectedField.Field as ObjectField)?.DeclaringType is ObjectType declaring ? declaring.RuntimeType : null;
+
             if (selectedField.Field is ObjectField field && map.FindByMember(field.Member) is { } column)
             {
                 columns.Add(column);
             }
             else if (selectedField.Field is ObjectField { Member: { } member }
                 && member.GetCustomAttribute<AthenaRelationAttribute>() is { } relation
-                && relation.ParentKeys.Select(name => map.Columns.FirstOrDefault(c => c.Property.Name == name)).ToArray() is { } parentKeys
+                && relation.ParentKeys.Select(name => map.FindByProperty(name, owner)).ToArray() is { } parentKeys
                 && parentKeys.All(key => key is not null))
             {
                 // The related rows are loaded by the key of this row, and from its partition when the relation says so.
@@ -391,7 +404,7 @@ public static class AthenaResolverContextExtensions
                 }
 
                 if (relation.ParentPartition is { } partition
-                    && map.Columns.FirstOrDefault(c => c.Property.Name == partition) is { } parentPartition)
+                    && map.FindByProperty(partition, owner) is { } parentPartition)
                 {
                     columns.Add(Unmasked(parentPartition, guard, selectedField.Field.Name));
                 }
@@ -404,7 +417,7 @@ public static class AthenaResolverContextExtensions
                 // The resolver has declared what it reads.
                 foreach (var property in requires.Properties)
                 {
-                    columns.Add(map.Columns.FirstOrDefault(c => c.Property.Name == property)
+                    columns.Add(map.FindByProperty(property, owner)
                         ?? throw new InvalidOperationException(
                             $"[AthenaRequires] of `{resolver.DeclaringType?.Name}.{resolver.Name}` names `{property}`, "
                             + $"which is not a mapped property of {entityType.Name}."));
@@ -418,7 +431,8 @@ public static class AthenaResolverContextExtensions
             }
         }
 
-        return columns.Distinct().ToArray();
+        // A field of the base type is selected under every subtype: the column is read once.
+        return columns.DistinctBy(c => c.Name).ToArray();
     }
 
     // The key of a relation is read to find the related rows: with a masked key they would not be found,
@@ -432,9 +446,32 @@ public static class AthenaResolverContextExtensions
                 .Build());
 
     // The entity is selected directly or below the wrappers of a paging type: items, nodes, edges { node }.
-    internal static IEnumerable<ISelectedField> GetEntityFields(ISelectedField parent, Type entityType, int depth)
+    internal static IEnumerable<ISelectedField> GetEntityFields(
+        ISchemaDefinition schema,
+        ISelectedField parent,
+        Type entityType,
+        int depth)
     {
-        if (parent.Type.NamedType() is not ObjectType type)
+        var named = parent.Type.NamedType();
+
+        // An interface or a union (GQL-10): the fields the client selects of each type the entity can be.
+        if (named is InterfaceType or UnionType)
+        {
+            foreach (var possible in schema.GetPossibleTypes((ITypeDefinition)named).OfType<ObjectType>())
+            {
+                if (entityType.IsAssignableFrom(possible.RuntimeType))
+                {
+                    foreach (var child in parent.GetFields(possible, false))
+                    {
+                        yield return child;
+                    }
+                }
+            }
+
+            yield break;
+        }
+
+        if (named is not ObjectType type)
         {
             yield break;
         }
@@ -449,7 +486,7 @@ public static class AthenaResolverContextExtensions
             }
             else if (depth < 2)
             {
-                foreach (var field in GetEntityFields(child, entityType, depth + 1))
+                foreach (var field in GetEntityFields(schema, child, entityType, depth + 1))
                 {
                     yield return field;
                 }

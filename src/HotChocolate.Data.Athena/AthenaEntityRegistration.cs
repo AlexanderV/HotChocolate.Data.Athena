@@ -227,12 +227,14 @@ internal static class AthenaEntityFieldBuilder
 
         // The page and the connection bring their own skip and take.
         var other = options.Arguments & ~AthenaArguments.Paging;
+        var node = SchemaTypeOf(typeof(T));
 
         if (fields.HasFlag(AthenaEntityFields.List))
         {
             var field = descriptor.Field(registration.Name)
                 .Description(options.Description)
-                .Type<NonNullType<ListType<NonNullType<ObjectType<T>>>>>();
+                .Type(typeof(NonNullType<>).MakeGenericType(
+                    typeof(ListType<>).MakeGenericType(typeof(NonNullType<>).MakeGenericType(node))));
 
             AthenaArgumentFields.Add(field, options.Arguments);
             Decorate<T>(field, options);
@@ -245,7 +247,7 @@ internal static class AthenaEntityFieldBuilder
         {
             var field = descriptor.Field(registration.PageName)
                 .Description(options.Description)
-                .UseOffsetPaging<ObjectType<T>>(options: new PagingOptions { IncludeTotalCount = options.TotalCount });
+                .UseOffsetPaging(node, options: new PagingOptions { IncludeTotalCount = options.TotalCount });
 
             AthenaArgumentFields.Add(field, other);
             Decorate<T>(field, options);
@@ -257,7 +259,7 @@ internal static class AthenaEntityFieldBuilder
         {
             var field = descriptor.Field(registration.ConnectionName)
                 .Description(options.Description)
-                .UsePaging<ObjectType<T>>(options: new PagingOptions
+                .UsePaging(node, options: new PagingOptions
                 {
                     IncludeTotalCount = options.TotalCount,
                     AllowBackwardPagination = options.BackwardPaging
@@ -285,6 +287,12 @@ internal static class AthenaEntityFieldBuilder
         AthenaIcebergFields.Configure(descriptor, registration);
     }
 
+    // A type whose rows are of subtypes (GQL-10) is an interface or a union in the schema, as Hot Chocolate was told.
+    private static Type SchemaTypeOf(Type entity)
+        => (AthenaHierarchy.For(entity) is { IsPolymorphic: true }
+            ? entity.IsDefined(typeof(UnionTypeAttribute), inherit: false) ? typeof(UnionType<>) : typeof(InterfaceType<>)
+            : typeof(ObjectType<>)).MakeGenericType(entity);
+
     // where and order; the order of the middleware is paging, filtering, sorting like on the attributes.
     private static void Decorate<T>(IObjectFieldDescriptor field, AthenaEntityOptions options)
         where T : class
@@ -309,7 +317,7 @@ internal static class AthenaEntityFieldBuilder
 
         var field = descriptor.Field(registration.Options.SingularName!)
             .Description(registration.Options.Description)
-            .Type<ObjectType<T>>()
+            .Type(SchemaTypeOf(typeof(T)))
             .Argument(argument, a => a.Type(KeyType(key.Property.PropertyType)).Description("The key of the row."));
 
         field.Resolve(async context =>

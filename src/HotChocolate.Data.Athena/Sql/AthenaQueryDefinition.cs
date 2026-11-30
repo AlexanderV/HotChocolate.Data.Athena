@@ -256,23 +256,57 @@ public sealed partial record AthenaQueryDefinition
     /// or a query of the server in parentheses (<see cref="AthenaSqlSource"/>).
     /// </summary>
     internal static AthenaQueryDefinition FromSource(string source, AthenaEntityMap map)
-        => new()
+        => OfType(
+            new()
+            {
+                Table = source,
+                Columns = map.RowColumns.Select(c => c.SelectSql).ToArray(),
+                PartitionColumns = map.RowColumns.Where(c => c.IsPartition).Select(c => c.Name).ToArray(),
+                RequiredPartitionColumns = map.RowColumns.Where(c => c.IsRequiredPartition).Select(c => c.Name).ToArray(),
+                EqualityPartitionColumns = map.RowColumns.Where(c => c.IsEqualityPartition).Select(c => c.Name).ToArray(),
+                BucketPartitionColumns = map.RowColumns.Where(c => c.IsBucketPartition).Select(c => c.Name).ToArray(),
+                // The rows of an entity that unnests an array are the rows of the table repeated for every element.
+                Unnest = map.Unnest,
+                BoundedPartitionColumns = map.RowColumns
+                    .Where(c => c.IsBoundedPartition)
+                    .ToDictionary(c => c.Name, c => c.MaxPartitionRange, StringComparer.OrdinalIgnoreCase),
+                PartitionScans = map.RowColumns
+                    .Where(c => c.IsPartition)
+                    .ToDictionary(c => c.Name, c => new AthenaPartitionScan(c.PartitionScanEstimate, c.PartitionTransform), StringComparer.OrdinalIgnoreCase)
+            },
+            map);
+
+    // The rows of a type of a hierarchy over one table are those whose discriminator says so (GQL-10).
+    private static AthenaQueryDefinition OfType(AthenaQueryDefinition query, AthenaEntityMap map)
+    {
+        if (map.Hierarchy is not { } hierarchy || map.Discriminator is not { } column)
         {
-            Table = source,
-            Columns = map.Columns.Select(c => c.SelectSql).ToArray(),
-            PartitionColumns = map.Columns.Where(c => c.IsPartition).Select(c => c.Name).ToArray(),
-            RequiredPartitionColumns = map.Columns.Where(c => c.IsRequiredPartition).Select(c => c.Name).ToArray(),
-            EqualityPartitionColumns = map.Columns.Where(c => c.IsEqualityPartition).Select(c => c.Name).ToArray(),
-            BucketPartitionColumns = map.Columns.Where(c => c.IsBucketPartition).Select(c => c.Name).ToArray(),
-            // The rows of an entity that unnests an array are the rows of the table repeated for every element.
-            Unnest = map.Unnest,
-            BoundedPartitionColumns = map.Columns
-                .Where(c => c.IsBoundedPartition)
-                .ToDictionary(c => c.Name, c => c.MaxPartitionRange, StringComparer.OrdinalIgnoreCase),
-            PartitionScans = map.Columns
-                .Where(c => c.IsPartition)
-                .ToDictionary(c => c.Name, c => new AthenaPartitionScan(c.PartitionScanEstimate, c.PartitionTransform), StringComparer.OrdinalIgnoreCase)
-        };
+            return query;
+        }
+
+        object?[] Stored(IEnumerable<object> values) => [.. values.Select(column.ToStored)];
+
+        string Among(object?[] values) => values.Length == 1 ? column.EqualsSql(values[0]!) : column.InSql(values);
+
+        // One subtype takes the rows of no other: what is left out are the values of the types that are not queried.
+        if (hierarchy.Fallback is not null)
+        {
+            return hierarchy.Excluded.Count == 0
+                ? query
+                : query.AddPredicate($"({column.Sql} IS NULL OR NOT ({Among(Stored(hierarchy.Excluded))}))");
+        }
+
+        var values = Stored(hierarchy.Subtypes.SelectMany(s => s.Values));
+
+        // All the types together are the whole table as far as its partitions go: only a narrower type restricts them.
+        return hierarchy.Type == hierarchy.Root
+            ? query.AddPredicate(Among(values))
+            : query.AddPredicate(
+                Among(values),
+                [column.Name],
+                [column.Name],
+                equalityValueCounts: new Dictionary<string, int> { [column.Name] = values.Length });
+    }
 
     /// <summary>
     /// Adds a predicate. <paramref name="restrictedColumns"/> are the columns it narrows for the whole query,

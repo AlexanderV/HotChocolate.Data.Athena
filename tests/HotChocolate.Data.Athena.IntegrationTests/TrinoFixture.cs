@@ -58,6 +58,7 @@ public sealed class TrinoFixture : IAsyncLifetime
         await CreateCustomersAsync();
         await CreateShipmentsAsync();
         await CreateDirtyRowsAsync();
+        await CreateActivityLogAsync();
         await CreateVisitsAsync();
         await CreateGadgetsAsync();
         await CreateEnvelopesAsync();
@@ -206,6 +207,21 @@ public sealed class TrinoFixture : IAsyncLifetime
             """
             INSERT INTO memory.default.dup_customers VALUES
             ('acme', 'Acme Corp'), ('acme', 'Acme Corp'), ('globex', 'Globex')
+            """);
+    }
+
+    // GQL-10: rows of several types in one table.
+    private async Task CreateActivityLogAsync()
+    {
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.activity_log (id integer, kind varchar, actor varchar, url varchar, amount decimal(10, 2), tags array(varchar))");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.activity_log VALUES
+            (1, 'click', 'ann', '/home', NULL, ARRAY['a', 'b']),
+            (2, 'purchase', 'bob', NULL, DECIMAL '9.50', NULL),
+            (3, 'refund', 'ann', NULL, DECIMAL '2.00', NULL),
+            (4, 'heartbeat', 'bob', NULL, NULL, NULL),
+            (5, NULL, 'ann', NULL, NULL, NULL)
             """);
     }
 

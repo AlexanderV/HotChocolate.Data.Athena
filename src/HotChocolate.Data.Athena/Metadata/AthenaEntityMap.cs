@@ -17,6 +17,9 @@ public sealed class AthenaEntityMap
 
     private AthenaEntityMap(Type type)
     {
+        Type = type;
+        Hierarchy = AthenaHierarchy.For(type);
+
         var nullability = new NullabilityInfoContext();
 
         // A property that only a constructor sets is a column too (TYPE-08).
@@ -82,9 +85,77 @@ public sealed class AthenaEntityMap
 
         _byProperty = Columns.ToDictionary(c => c.Property.Name);
         _byColumn = Columns.ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
+
+        if (Hierarchy is not null)
+        {
+            if (Unnest is not null)
+            {
+                throw new InvalidOperationException($"`{type.Name}` is part of a hierarchy of types and unnests an array, which is not supported.");
+            }
+
+            Discriminator = _byProperty.GetValueOrDefault(Hierarchy.Discriminator.Name) is { Kind: AthenaColumnKind.Scalar } column
+                ? column
+                : throw new InvalidOperationException(
+                    $"`{Hierarchy.Root.Name}.{Hierarchy.Discriminator.Name}` is the discriminator of a hierarchy: it has to be a column that holds a plain value.");
+        }
     }
 
+    /// <summary>The type the map is of.</summary>
+    internal Type Type { get; }
+
+    /// <summary>The hierarchy of types over one table the type belongs to (GQL-10), <c>null</c> for a type of its own.</summary>
+    internal AthenaHierarchy? Hierarchy { get; }
+
+    /// <summary>The column that says which type a row is, <c>null</c> outside of a hierarchy.</summary>
+    internal AthenaColumn? Discriminator { get; }
+
+    /// <summary>The columns of the properties of the type, those it inherits too.</summary>
     public IReadOnlyList<AthenaColumn> Columns { get; }
+
+    /// <summary>
+    /// The columns a row can have: those of the type, and for a type whose rows can be of subtypes (GQL-10) the columns of the
+    /// subtypes too, each once.
+    /// </summary>
+    internal IReadOnlyList<AthenaColumn> RowColumns => _rowColumns ??= BuildRowColumns();
+
+    private IReadOnlyList<AthenaColumn>? _rowColumns;
+
+    // Two subtypes may share a column; it is read once, so both have to read it the same way.
+    private IReadOnlyList<AthenaColumn> BuildRowColumns()
+    {
+        if (Hierarchy is not { IsPolymorphic: true })
+        {
+            return Columns;
+        }
+
+        var columns = new List<AthenaColumn>(Columns);
+        var byName = Columns.ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var subtype in Hierarchy.Subtypes.Where(s => s.Type != Type))
+        {
+            foreach (var column in For(subtype.Type).Columns)
+            {
+                if (!byName.TryGetValue(column.Name, out var known))
+                {
+                    byName.Add(column.Name, column);
+                    columns.Add(column);
+                }
+                else if (known.SelectSql != column.SelectSql
+                    || known.Kind != column.Kind
+                    || known.IsPartition != column.IsPartition
+                    || known.Converter?.GetType() != column.Converter?.GetType()
+                    || (column.Kind == AthenaColumnKind.Json && known.Property.PropertyType != column.Property.PropertyType))
+                {
+                    throw new InvalidOperationException(
+                        $"The types of the hierarchy of `{Hierarchy.Root.Name}` read the column `{column.Name}` in different ways "
+                        + $"(`{known.Property.ReflectedType?.Name}.{known.Property.Name}`, `{column.Property.ReflectedType?.Name}.{column.Property.Name}`): "
+                        + "a row has one value of a column, give the properties the same mapping or name the columns apart.");
+                }
+            }
+        }
+
+        return columns;
+    }
 
     /// <summary>
     /// The column that identifies a row: the property with <see cref="AthenaKeyAttribute"/>, else <c>Id</c>;
@@ -142,7 +213,7 @@ public sealed class AthenaEntityMap
         }
     }
 
-    public bool HasPartitions => Columns.Any(c => c.IsPartition);
+    public bool HasPartitions => RowColumns.Any(c => c.IsPartition);
 
     private readonly Dictionary<string, AthenaColumn> _stored = [];
 
@@ -266,10 +337,13 @@ public sealed class AthenaEntityMap
     {
         var sql = AthenaArgumentAttribute.Place().Replace(column.Template!, match => literals[match.Groups[1].Value]);
 
+        // A column of a subtype reads the columns of that type.
+        var stored = Hierarchy is not null && column.Property.ReflectedType is { } owner && owner != Type ? For(owner)._stored : _stored;
+
         return column with
         {
             Expression = sql,
-            Reads = column.Reads.Count == 0 ? column.Reads : AthenaExpressionReads.Find(sql, _stored.GetValueOrDefault)
+            Reads = column.Reads.Count == 0 ? column.Reads : AthenaExpressionReads.Find(sql, stored.GetValueOrDefault)
         };
     }
 
@@ -338,7 +412,21 @@ public sealed class AthenaEntityMap
     public static AthenaEntityMap For(Type type) => s_maps.GetOrAdd(type, static t => new AthenaEntityMap(t));
 
     public AthenaColumn? FindByMember(MemberInfo? member)
-        => member is not null && _byProperty.TryGetValue(member.Name, out var column) ? column : null;
+        => member is null ? null : FindByProperty(member.Name, member.ReflectedType);
+
+    /// <summary>
+    /// The column of the property <paramref name="property"/> of <paramref name="owner"/>. For a property of a subtype of the
+    /// type (GQL-10) it is the column of the rows that goes by the name of its column.
+    /// </summary>
+    internal AthenaColumn? FindByProperty(string property, Type? owner)
+    {
+        if (Hierarchy is not null && owner is not null && owner != Type && Type.IsAssignableFrom(owner))
+        {
+            return For(owner)._byProperty.GetValueOrDefault(property) is { } own ? FindByColumn(own.Name) : null;
+        }
+
+        return _byProperty.GetValueOrDefault(property);
+    }
 
     /// <summary>
     /// Returns the column of the property that <paramref name="property"/> selects: <c>x => x.Zone</c>.
@@ -354,7 +442,11 @@ public sealed class AthenaEntityMap
     }
 
     public AthenaColumn? FindByColumn(string name)
-        => _byColumn.TryGetValue(name, out var column) ? column : null;
+        => _byColumn.TryGetValue(name, out var column)
+            ? column
+            : Hierarchy is { IsPolymorphic: true }
+                ? RowColumns.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                : null;
 }
 
 public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPartition, AthenaColumnKind Kind)

@@ -1288,7 +1288,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
 
     private AthenaColumn[] GetDistinctKey()
     {
-        var selected = AthenaEntityMap.For<T>().Columns
+        var selected = AthenaEntityMap.For<T>().RowColumns
             .Select(c => _query.MaskedColumns.GetValueOrDefault(c.Name) ?? c)
             // The item of an array that is cut, or of a row of which some fields are read, differs from the plain one (TYPE-03).
             .Where(c => _query.Columns.Contains(c.SelectSql)
@@ -1300,6 +1300,14 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
             throw InvalidDistinct(
                 $"Pages of distinct rows are ordered by all selected fields, and `{complex.Property.Name}` "
                 + "is an array, an object or a binary value that cannot be part of a cursor.");
+        }
+
+        // A cursor holds the value of each of them, and a row of one subtype has none of a column of another (GQL-10).
+        if (selected.FirstOrDefault(c => !c.Property.DeclaringType!.IsAssignableFrom(typeof(T))) is { } narrow)
+        {
+            throw InvalidDistinct(
+                $"Pages of distinct rows are ordered by all selected fields, and `{narrow.Property.Name}` "
+                + "is a field of a subtype only, which cannot be part of a cursor.");
         }
 
         return selected;
@@ -1550,7 +1558,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
 
         var map = AthenaEntityMap.For<T>();
         IEnumerable<AthenaColumn> keys = query.IsDistinct
-            ? map.Columns
+            ? map.RowColumns
                 .Where(c => c.Kind == AthenaColumnKind.Scalar)
                 .Where(c => query.Columns.Contains((query.MaskedColumns.GetValueOrDefault(c.Name) ?? c).SelectSql))
             // The rows of an unnested entity share a key: the element tells them apart.

@@ -30,7 +30,7 @@ internal static class AthenaExpressionArguments
             return columns;
         }
 
-        var selections = AthenaResolverContextExtensions.GetEntityFields(root, entityType, depth: 0).ToArray();
+        var selections = AthenaResolverContextExtensions.GetEntityFields(context.Schema, root, entityType, depth: 0).ToArray();
 
         return [.. columns.Select(column => column.Arguments is null ? column : Fill(context, map, column, selections))];
     }
@@ -38,7 +38,7 @@ internal static class AthenaExpressionArguments
     private static AthenaColumn Fill(IResolverContext context, AthenaEntityMap map, AthenaColumn column, ISelectedField[] selections)
     {
         var chosen = selections
-            .Where(f => f.Field is ObjectField { Member: { } member } && member.Name == column.Property.Name)
+            .Where(f => f.Field is ObjectField { Member: { } member } && map.FindByMember(member)?.Name == column.Name)
             .Select(f => Literals(context, column, f))
             .ToArray();
 

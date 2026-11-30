@@ -1,3 +1,4 @@
+using HotChocolate.Data.Athena.Metadata;
 using System.Globalization;
 using System.Reflection;
 using HotChocolate.Resolvers;
@@ -307,9 +308,13 @@ public sealed class AthenaSettings
         var layers = new List<AthenaSettings>(4);
 
         // A setting in the configuration can be changed without a build, so it comes after the attribute.
-        Add(entityType.GetCustomAttribute<AthenaSettingsAttribute>()?.Settings);
-        Add(Find(global.Entities, entityType.Name));
-        Add(entityType.FullName is { } fullName ? Find(global.Entities, fullName) : null);
+        // In a hierarchy over one table (GQL-10) the settings of the base types hold for a subtype, which can change them.
+        foreach (var type in AthenaHierarchy.For(entityType) is { } hierarchy ? hierarchy.Chain(entityType).Reverse() : [entityType])
+        {
+            Add(type.GetCustomAttribute<AthenaSettingsAttribute>(inherit: false)?.Settings);
+            Add(Find(global.Entities, type.Name));
+            Add(type.FullName is { } fullName ? Find(global.Entities, fullName) : null);
+        }
 
         if (fieldKey is not null)
         {

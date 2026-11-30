@@ -214,6 +214,7 @@
 | [GQL-08](GQL-08-backward-cursor-paging.md) | Курсорна пагінація назад | клієнт |
 | [GQL-25](GQL-25-request-directive.md) | Директива операції `@athena` | клієнт у межах сервера |
 | [GQL-09](GQL-09-entity-key.md) | Ключ сутності `[AthenaKey]` | розробник |
+| [GQL-10](GQL-10-interfaces-and-unions.md) | Інтерфейси та union над таблицею з дискримінатором | клієнт у межах сервера |
 | [GQL-16](GQL-16-server-sort-order.md) | Сортування з боку сервера: типове й примусове | сервер |
 
 ### Hot Chocolate

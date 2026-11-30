@@ -32,6 +32,7 @@ SELECT "id", "species" FROM "zoo_db"."analytics_logs" LIMIT 100
 - [SRC-02](SRC-02-declarative-relations.md) — Декларативні зв'язки
 - [SRC-05](SRC-05-resolver-field-columns.md) — Колонки для полів-резолверів
 - [TYPE-03](TYPE-03-row-subfield-projection.md) — Проєкція підполів `row`
+- [GQL-10](GQL-10-interfaces-and-unions.md) — Інтерфейси та union над таблицею з дискримінатором
 
 ---
 

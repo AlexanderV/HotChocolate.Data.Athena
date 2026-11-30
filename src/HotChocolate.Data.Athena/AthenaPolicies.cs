@@ -69,7 +69,19 @@ internal sealed class AthenaRowFilterInterceptor<T>(Action<AthenaRowFilter<T>, I
     {
         if (entityType != typeof(T))
         {
-            return query;
+            if (AthenaHierarchy.For(entityType) is not { } hierarchy || !hierarchy.RelatedTypes.Contains(typeof(T)))
+            {
+                return query;
+            }
+
+            // The base type of the queried one: its rows are among the rows of the base (GQL-10).
+            if (!typeof(T).IsAssignableFrom(entityType))
+            {
+                // A narrower type: its filter cannot be put on a part of the rows, and leaving it out would read them past it.
+                throw new InvalidOperationException(
+                    $"A row filter is registered for `{typeof(T).Name}`, whose rows a query of `{entityType.Name}` reads too: "
+                    + $"register it on `{hierarchy.Root.Name}`, with a condition on the discriminator where it is for one type.");
+            }
         }
 
         var filter = new AthenaRowFilter<T>(query);
@@ -106,12 +118,31 @@ internal sealed class AthenaColumnGuard(
 {
     private readonly IAthenaColumnMasker[] _maskers = maskers?.ToArray() ?? [];
     private readonly Dictionary<string, AthenaColumn> _masked = new(StringComparer.Ordinal);
+    private readonly AthenaHierarchy? _hierarchy = AthenaHierarchy.For(entityType);
 
     /// <summary>A computed column is used the way the columns it reads are: it needs their permissions too.</summary>
     public bool IsAllowed(AthenaColumn column, AthenaColumnUsage usage)
         => authorizer is null
-            || (authorizer.IsAllowed(entityType, column.Property, usage)
-                && column.ProtectedReads.All(read => authorizer.IsAllowed(entityType, read.Column.Property, usage)));
+            || (Declarations(column).All(d => authorizer.IsAllowed(d.Type, d.Property, usage))
+                && column.ProtectedReads.All(read => Declarations(read.Column).All(d => authorizer.IsAllowed(d.Type, d.Property, usage))));
+
+    // The types that have a say about a column, each with its property of it. In a hierarchy over one table (GQL-10) they are the
+    // queried type, its base types and its subtypes: a column is as protected as the most protected of the rows that have it.
+    private IEnumerable<(Type Type, PropertyInfo Property)> Declarations(AthenaColumn column)
+    {
+        if (_hierarchy is null)
+        {
+            return [(entityType, column.Property)];
+        }
+
+        var declared = _hierarchy.RelatedTypes
+            .Select(type => (Type: type, Column: AthenaEntityMap.For(type).Columns.FirstOrDefault(c => c.Name.Equals(column.Name, StringComparison.OrdinalIgnoreCase))))
+            .Where(d => d.Column is not null)
+            .Select(d => (d.Type, d.Column!.Property))
+            .ToArray();
+
+        return declared.Length > 0 ? declared : [(entityType, column.Property)];
+    }
 
     /// <summary>The columns the current user sees masked, by the name of the column.</summary>
     public IReadOnlyDictionary<string, AthenaColumn> Masked => _masked;
@@ -132,7 +163,9 @@ internal sealed class AthenaColumnGuard(
         var read = ReadMasked(column);
 
         // The first masker that has a mask for the column decides.
-        var mask = _maskers.Select(m => m.GetMask(entityType, column.Property)).FirstOrDefault(m => m is not null);
+        var mask = _maskers
+            .SelectMany(m => Declarations(column).Select(d => m.GetMask(d.Type, d.Property)))
+            .FirstOrDefault(m => m is not null);
 
         if (mask is null && ReferenceEquals(read, column))
         {
@@ -166,12 +199,28 @@ internal sealed class AthenaColumnGuard(
     /// <summary>Checks all columns of the entity, so that <see cref="Masked"/> is complete.</summary>
     public AthenaColumnGuard MaskAll(AthenaEntityMap map)
     {
-        foreach (var column in map.Columns)
+        foreach (var column in map.RowColumns)
         {
             Mask(column);
         }
 
         return this;
+    }
+
+    /// <summary>
+    /// The rows of a type with subtypes (GQL-10) are told apart by the discriminator, which a user who sees it masked must not
+    /// learn from the type of a row.
+    /// </summary>
+    /// <exception cref="GraphQLException">The discriminator is masked.</exception>
+    public void DemandDiscriminator(AthenaEntityMap map)
+    {
+        if (map.Hierarchy is { IsPolymorphic: true } && Mask(map.Discriminator!).IsMasked)
+        {
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"The rows of `{map.Type.Name}` cannot be read: `{map.Discriminator!.Property.Name}`, which tells their types apart, is masked.")
+                .SetCode(AthenaErrorCodes.ColumnForbidden)
+                .Build());
+        }
     }
 
     /// <exception cref="GraphQLException">The column must not be used.</exception>
