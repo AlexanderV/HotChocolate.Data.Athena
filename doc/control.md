@@ -114,7 +114,7 @@
 - Заголовки й `extensions` (Ґ, Д) клієнтові не пропонуються, але сервер може сам заповнити ті самі запитові налаштування з будь-якого джерела — наприклад, із заголовка, якщо перед ним стоїть шлюз федерації. Це частина правила 2, а не ще один клієнтський спосіб.
 - Усі запитові значення клієнта лише звужують серверні: береться менше з двох.
 
-Пункти чекліста: GQL-25 і GQL-14 (зроблено: директива, SQL і холостий прогін), SRC-26 (зроблено: аргументи поля і їхні межі), PERF-09, GQL-26, OBS-12, PERF-14.
+Пункти чекліста: GQL-25 і GQL-14 (зроблено: директива, SQL і холостий прогін), SRC-26 (зроблено: аргументи поля і їхні межі), GQL-26 (зроблено: `fullScan`), PERF-09, OBS-12, PERF-14.
 
 ### 3. Що лишається лише за сервером
 
@@ -227,7 +227,7 @@
 | --- | --- | --- | --- |
 | [COST-01](features/COST-01-row-limit.md) ліміт рядків | `skip`, `take` | `DefaultLimit`, `MaxLimit` глобально, на сутність і поле ([API-20](features/API-20-settings-layers.md)); `.Take()` на поле; аргументи вмикає `[UseAthenaArguments]` | `skip` і `take` вмикаються окремо ([SRC-26](features/SRC-26-client-argument-policy.md)) |
 | [COST-03](features/COST-03-offset-limit.md) межа для `skip` | `skip` | `MaxOffset` глобально (типово 10 000, `null` — без межі); `.WithMaxOffset()` на поле й на агрегацію; шари сутності й поля | — |
-| [COST-02](features/COST-02-partition-filter-guard.md) фільтр по партиціях | фільтр у `where` | глобальний вимикач, `[AthenaPartition]`, `.AllowFullScan()` на поле і зв'язок | клієнт не може явно погодитися на повне сканування там, де сервер не проти (GQL-26) |
+| [COST-02](features/COST-02-partition-filter-guard.md) фільтр по партиціях | фільтр у `where` | глобальний вимикач, `[AthenaPartition]`, `.AllowFullScan()` на поле і зв'язок | |
 | [COST-06](features/COST-06-partition-column-policy.md) політика партицій на колонку | фільтр у `where`: клієнт виконує вимогу сам | `[AthenaPartition(Required = true)]`, `[AthenaPartition(Equality = true)]`; `RequireAllPartitionFilters` глобально, на сутність і поле; `.AllowFullScan()` знімає | — |
 | [COST-07](features/COST-07-partition-range-width.md) ширина діапазону партиції | межі діапазону у `where`: клієнт виконує вимогу сам | `[AthenaPartition(BoundedRange = true)]`, `[AthenaPartition(MaxRange = …)]`; `RequireBoundedPartitionRanges` глобально, на сутність і поле | межа кількості партицій |
 | [COST-08](features/COST-08-partition-date-formats.md) дата в партиції | фільтр і сортування за полем дати, як за звичайним | `[AthenaPartition(Format = …)]`, `[AthenaPartition(Year = …, Month = …, Day = …)]`, `TextParts` | година й партиції за місяцем |
@@ -331,7 +331,7 @@
 | [SRC-04](features/SRC-04-relation-projection-filter-sort.md) фільтр і сортування дочірніх | selection set, `where`, `order` поля зв'язку | `[UseFiltering]`, `[UseSorting]` на властивості | |
 | [SRC-05](features/SRC-05-resolver-field-columns.md) колонки поля-резолвера | вибірка полів | `[AthenaRequires]` на полі; оголошені колонки проходять перевірку доступу SEC-04 | |
 | [SRC-06](features/SRC-06-time-travel-and-sampling.md) time travel і вибірка | `asOf`, `asOfVersion`, `sample` — де сервер увімкнув | `.AsOf()`, `.AsOfVersion()`, `.Sample()` — значення сервера заміняє те саме налаштування клієнта; time travel і вибірка поєднуються ([BUG-22](features/BUG-22-time-travel-with-sampling.md)); `Allow…`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample`, `DefaultSample` ([SRC-26](features/SRC-26-client-argument-policy.md)) | метод вибірки (SRC-28) |
-| [SRC-26](features/SRC-26-client-argument-policy.md) політика аргументів клієнта | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` — у межах політики | `AthenaArgumentPolicy`: `Allow…`, `DefaultDistinct`, `DefaultSample`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample` — глобально, для сутності й поля | `sampleMethod` (SRC-28), `maxAge` (PERF-09), `fullScan` (GQL-26) |
+| [SRC-26](features/SRC-26-client-argument-policy.md) політика аргументів клієнта | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` — у межах політики | `AthenaArgumentPolicy`: `Allow…`, `DefaultDistinct`, `DefaultSample`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample` — глобально, для сутності й поля | `sampleMethod` (SRC-28), `maxAge` (PERF-09) |
 | [SRC-07](features/SRC-07-computed-and-pseudo-columns.md) обчислювані колонки | вибір, фільтр і сортування за колонкою | вираз задає `[AthenaExpression]` | фільтр і сортування за колонкою з аргументами ([SRC-14](features/SRC-14-expression-arguments.md)) |
 | [SRC-08](features/SRC-08-filter-by-related-rows.md) фільтр батьків за пов'язаною таблицею | `where: { logs: { some / none / all / any } }`, `keeper: { … }` | `[AthenaRelation(Filterable = false)]`; `MaxRelationFilters` (глобально, для сутності й поля, `0` вимикає); `WhereRelated` і `WhereRelatedOne` у C# | умова за агрегатом дочірніх рядків (FLT-22), порядок за пов'язаною таблицею (SRC-13) |
 | [SRC-09](features/SRC-09-join-for-to-one-relations.md) `JOIN` для зв'язків «до одного» | немає: відповідь від вибору не залежить | `[AthenaRelation(Join = true)]`, `UniqueKey`; `JoinRelations` глобально, для сутності й поля | з'єднання вкладених і «до багатьох» зв'язків |
@@ -369,10 +369,11 @@
 | [GQL-04](features/GQL-04-offset-paging.md) offset-пагінація | `skip`, `take`, вибір `totalCount` | `[UseOffsetPaging]`: `IncludeTotalCount` прибирає поле | стеля для `totalCount` (COST-14); розмір сторінки Hot Chocolate з `MaxLimit` звіряє [HC-01](features/HC-01-settings-consistency-check.md) |
 | [GQL-05](features/GQL-05-cursor-paging.md) курсорна пагінація | `first`, `after`, вибір `totalCount` | ключ задає `[AthenaKey]` ([GQL-09](features/GQL-09-entity-key.md)) або лямбда в резолвері | |
 | [GQL-06](features/GQL-06-distinct.md) `DISTINCT` | `distinct: true` — де сервер увімкнув | `.Distinct()` примусово | |
-| [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` | прапорці `[UseAthenaArguments]` на поле; дозвіл, типові значення й межі в `AthenaArgumentPolicy` ([SRC-26](features/SRC-26-client-argument-policy.md)) | `maxAge` (PERF-09), `sampleMethod` (SRC-28), `fullScan` (GQL-26) |
+| [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` | прапорці `[UseAthenaArguments]` на поле; дозвіл, типові значення й межі в `AthenaArgumentPolicy` ([SRC-26](features/SRC-26-client-argument-policy.md)) | `maxAge` (PERF-09), `sampleMethod` (SRC-28) |
 | [GQL-08](features/GQL-08-backward-cursor-paging.md) пагінація назад | `last`, `before` | `[UsePaging(AllowBackwardPagination = false)]` прибирає аргументи | |
 | [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | |
 | [GQL-16](features/GQL-16-server-sort-order.md) сортування з боку сервера | `order` діє, коли сервер не задав примусового порядку, і впорядковує рівні за ним рядки; колонку примусового порядку клієнт не змінить | `DefaultOrder` / `ForcedOrder` в `AthenaSettings` (глобально, сутність, поле, конфігурація); `.OrderBy` / `.ThenBy`, `.OrderByDefault` / `.ThenByDefault` у резолвері; сторінки за `skip` без порядку — за ключем | |
+| [GQL-26](features/GQL-26-full-scan-consent.md) згода на повне сканування | `fullScan: true` на полі, агрегації, зв'язку | прапорець `AthenaArguments.FullScan` чи `FullScan` агрегації дає аргумент; `AllowFullScan` у `AthenaArgumentPolicy` забирає — глобально, сутність, поле | opt-in схеми (HC-16) |
 | [GQL-09](features/GQL-09-entity-key.md) ключ сутності | курсори й рядки зв'язку впорядковані за ключем; клієнт ключа не вибирає | `[AthenaKey]` на властивості, інакше `Id`; лямбда в `ToConnectionAsync` має перевагу | запис за ключем (SRC-18), поле «за ключем» (HC-13) |
 | [GQL-10](features/GQL-10-interfaces-and-unions.md) інтерфейси та union | фрагменти за типом: `... on Click { url }` | `[AthenaDiscriminator]`, `[AthenaSubtype]`, `[InterfaceType]` / `[UnionType]`; які види рядків є, вирішує сервер | фільтр базового типу за колонками підтипів |
 | [GQL-11](features/GQL-11-defer.md) `@defer` | `... @defer { totalCount }`, агрегації, зв'язки | `AddAthenaDefer()` вмикає директиву (типово немає); `DeferTotalCount` — глобально, сутність, поле | `@stream` (API-12) |
@@ -453,7 +454,7 @@
 | HC-06 | `first` / `after` на полі зв'язку, поверх SRC-03 | межі — SRC-26, налаштування зв'язку — [SRC-29](features/SRC-29-relation-settings.md) |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |
-| GQL-26, HC-16 | `fullScan: true`; opt-in для дорогих полів | сервер вмикає на полі |
+| HC-16 | opt-in для дорогих полів | сервер вмикає на полі |
 | PERF-14 | клас пріоритету в директиві операції | сервер задає класи й хто який може обрати |
 | OBS-12 | клієнт просить статистику й вартість | сервер вирішує для кожного запиту (роль, середовище) |
 | API-12 | `@stream` | сервер вмикає на полі |

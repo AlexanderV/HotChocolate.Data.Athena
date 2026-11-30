@@ -31,7 +31,14 @@ public enum AthenaArguments
     TimeTravel = AsOf | AsOfVersion,
 
     /// <summary><c>sample: Float</c>, the percentage of rows to read.</summary>
-    Sample = 32
+    Sample = 32,
+
+    /// <summary>
+    /// <c>fullScan: Boolean</c> (GQL-26): <c>true</c> is the consent of the client to read the table without a filter on its
+    /// partitions. Having the argument on a field is the permission of the server;
+    /// <see cref="AthenaArgumentPolicy.AllowFullScan"/> takes it away.
+    /// </summary>
+    FullScan = 64
 }
 
 /// <summary>
@@ -85,5 +92,15 @@ internal static class AthenaArgumentFields
         {
             descriptor.Argument("sample", a => a.Type<FloatType>().Description("Reads about this percentage of the rows."));
         }
+
+        if (arguments.HasFlag(AthenaArguments.FullScan))
+        {
+            descriptor.Argument(FullScan, a => a.Type<BooleanType>().Description(FullScanDescription));
+        }
     }
+
+    public const string FullScan = "fullScan";
+
+    public const string FullScanDescription =
+        "Consents to read the table without a filter on its partitions, which scans all of it.";
 }

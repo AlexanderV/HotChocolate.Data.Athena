@@ -41,6 +41,11 @@ public IExecutable<Order> GetOrders(IResolverContext context) => context.AthenaQ
 - [FLT-10](FLT-10-array-arguments.md) — Елементи масиву у відповіді
 - [TYPE-03](TYPE-03-row-subfield-projection.md) — Проєкція підполів `row`: рядки вікна масиву зрізаються так само
 
+## Пов'язані пункти
+
+- [SRC-26](SRC-26-client-argument-policy.md) — Політика аргументів клієнта
+- [GQL-26](GQL-26-full-scan-consent.md) — Аргумент `fullScan`
+
 ---
 
 [Усі можливості](README.md) · [Чекліст](../checklist.md)

@@ -70,6 +70,12 @@ public sealed class AthenaAggregationSettings
     /// </summary>
     public bool RequiredFiltering { get; set; }
 
+    /// <summary>
+    /// The field has <c>fullScan: Boolean</c> (GQL-26), the consent of the client to aggregate the table without a filter on its
+    /// partitions; <see cref="AthenaArgumentPolicy.AllowFullScan"/> takes it away. Off by default.
+    /// </summary>
+    public bool FullScan { get; set; }
+
     /// <summary>The functions the client may compute, filter the groups by and sort by.</summary>
     public AthenaAggregateFunctions Functions { get; set; } = AthenaAggregateFunctions.All;
 

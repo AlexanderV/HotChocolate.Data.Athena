@@ -74,6 +74,9 @@ public sealed partial record AthenaQueryDefinition
     /// <summary>Skips the partition check.</summary>
     public bool AllowFullScan { get; init; }
 
+    /// <summary>The client could consent to a full scan with <c>fullScan: true</c> and did not: the partition check says so.</summary>
+    internal bool FullScanOffered { get; init; }
+
     /// <summary>
     /// The bytes the subqueries of the filter by relations are expected to scan (SRC-08), added to the estimate of
     /// the query; <c>0</c> when nothing is known of them.

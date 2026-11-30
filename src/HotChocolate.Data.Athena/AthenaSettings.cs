@@ -482,6 +482,13 @@ public sealed class AthenaSettingsAttribute : Attribute
         set => Settings.Arguments.AllowSample = value;
     }
 
+    /// <inheritdoc cref="AthenaArgumentPolicy.AllowFullScan"/>
+    public bool AllowFullScan
+    {
+        get => Settings.Arguments.AllowFullScan ?? default;
+        set => Settings.Arguments.AllowFullScan = value;
+    }
+
     /// <inheritdoc cref="AthenaArgumentPolicy.DefaultDistinct"/>
     public bool DefaultDistinct
     {

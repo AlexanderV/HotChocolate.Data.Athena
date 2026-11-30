@@ -284,6 +284,7 @@ internal static class AthenaEntityFieldBuilder
             field.UseAthenaAggregation<T>(settings =>
             {
                 settings.RequiredFiltering = options.RequiredFiltering;
+                settings.FullScan = options.Arguments.HasFlag(AthenaArguments.FullScan);
                 options.Aggregation?.Invoke(settings);
             });
             field.Resolve(async context => await context.AthenaAggregation<T>(table).ExecuteAsync(context.RequestAborted));

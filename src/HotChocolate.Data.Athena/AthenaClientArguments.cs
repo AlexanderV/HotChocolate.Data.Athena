@@ -1,4 +1,5 @@
 using System.Globalization;
+using HotChocolate.Data.Athena.Sql;
 using HotChocolate.Resolvers;
 using HotChocolate.Types;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,9 +21,14 @@ internal static class AthenaClientArguments
         var field = context.Selection.Field;
         var has = (string name) => field.Arguments.ContainsField(name);
 
-        if (new[] { "skip", "take", "distinct", "asOf", "asOfVersion", "sample" }.Any(has))
+        if (new[] { "skip", "take", "distinct", "asOf", "asOfVersion", "sample", AthenaArgumentFields.FullScan }.Any(has))
         {
             query = query.ClientArgumentsRead();
+        }
+
+        if (has(AthenaArgumentFields.FullScan))
+        {
+            query = query.Revise(definition => FullScan(context, definition, policy));
         }
 
         if (has("skip") && context.ArgumentValue<int?>("skip") is { } skip)
@@ -104,6 +110,27 @@ internal static class AthenaClientArguments
         }
 
         return query;
+    }
+
+    /// <summary>
+    /// Takes the consent of the client to a full scan (GQL-26), or notes that it could have given it.
+    /// </summary>
+    /// <exception cref="GraphQLException">The server does not let the client consent here.</exception>
+    public static AthenaQueryDefinition FullScan(IResolverContext context, AthenaQueryDefinition query, AthenaArgumentPolicy policy)
+    {
+        if (!context.Selection.Field.Arguments.ContainsField(AthenaArgumentFields.FullScan))
+        {
+            return query;
+        }
+
+        if (context.ArgumentValue<bool?>(AthenaArgumentFields.FullScan) is not true)
+        {
+            return query with { FullScanOffered = policy.AllowFullScan != false };
+        }
+
+        Demand(policy.AllowFullScan, AthenaArgumentFields.FullScan);
+
+        return query with { AllowFullScan = true };
     }
 
     private static void Demand(bool? allowed, string argument)

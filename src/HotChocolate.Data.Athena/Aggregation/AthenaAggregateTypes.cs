@@ -54,6 +54,13 @@ public sealed class UseAthenaAggregationAttribute<T> : ObjectFieldDescriptorAttr
         set => _settings.Groupings = value;
     }
 
+    /// <inheritdoc cref="AthenaAggregationSettings.FullScan"/>
+    public bool FullScan
+    {
+        get => _settings.FullScan;
+        set => _settings.FullScan = value;
+    }
+
     /// <inheritdoc cref="AthenaAggregationSettings.RequiredFiltering"/>
     public bool RequiredFiltering
     {
@@ -225,6 +232,13 @@ internal static class AthenaAggregationField
         descriptor
             .Argument("skip", a => a.Type<IntType>())
             .Argument("take", a => a.Type<IntType>());
+
+        if (settings.FullScan)
+        {
+            descriptor.Argument(
+                AthenaArgumentFields.FullScan,
+                a => a.Type<BooleanType>().Description(AthenaArgumentFields.FullScanDescription));
+        }
 
         if (settings.RequiredFiltering)
         {

@@ -185,11 +185,14 @@ public static class AthenaResolverContextExtensions
             var map = AthenaEntityMap.For<T>();
             var guard = CreateGuard(context, typeof(T));
             var options = GetOptions(context, typeof(T));
-            var query = AthenaDefaultFilters.Apply(
+            var query = AthenaClientArguments.FullScan(
                 context,
-                typeof(T),
-                ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options),
-                options);
+                AthenaDefaultFilters.Apply(
+                    context,
+                    typeof(T),
+                    ApplyWhere(context, map, CreateBase(context, table, map, typeof(T)), guard, options),
+                    options),
+                options.Arguments);
 
             return new AthenaAggregationQuery<T>(
                 AthenaAggregationQuery<T>.Shape(context, query, guard, options),

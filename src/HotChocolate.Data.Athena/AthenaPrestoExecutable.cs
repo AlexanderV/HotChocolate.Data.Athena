@@ -354,6 +354,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
 
         var hint = open.Count == 0 ? string.Empty : $" A filter does not count: {string.Join("; ", open)}.";
 
+        // The field has `fullScan` and the client did not use it (GQL-26).
+        var consent = query.FullScanOffered ? " Or pass `fullScan: true` to read the whole table." : string.Empty;
+
         // Every partition column, or those that are marked as required.
         var missing = (options.RequireAllPartitionFilters ? partitions : query.RequiredPartitionColumns)
             .Where(column => !restricted.Contains(column))
@@ -362,7 +365,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
         if (missing.Length > 0)
         {
             throw PartitionFilterRequired(
-                $"The query has to filter by {(missing.Length == 1 ? "the partition column" : "the partition columns")} {string.Join(", ", missing)}.{hint}");
+                $"The query has to filter by {(missing.Length == 1 ? "the partition column" : "the partition columns")} {string.Join(", ", missing)}.{hint}{consent}");
         }
 
         var ranges = query.EqualityPartitionColumns.Where(column => !query.EqualityColumns.Contains(column)).ToArray();
@@ -370,12 +373,12 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
         if (ranges.Length > 0)
         {
             throw PartitionFilterRequired(
-                $"The partition column {string.Join(", ", ranges)} has to be compared with `eq` or `in`, a range is not enough.");
+                $"The partition column {string.Join(", ", ranges)} has to be compared with `eq` or `in`, a range is not enough.{consent}");
         }
 
         if (partitions.Count > 0 && !partitions.Any(restricted.Contains))
         {
-            throw PartitionFilterRequired($"The query has to filter by a partition column: {string.Join(", ", partitions)}.{hint}");
+            throw PartitionFilterRequired($"The query has to filter by a partition column: {string.Join(", ", partitions)}.{hint}{consent}");
         }
     }
 

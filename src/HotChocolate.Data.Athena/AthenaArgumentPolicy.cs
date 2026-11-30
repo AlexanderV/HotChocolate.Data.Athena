@@ -40,6 +40,12 @@ public sealed class AthenaArgumentPolicy
     /// <summary>Whether the client may send <c>sample</c>.</summary>
     public bool? AllowSample { get; set; }
 
+    /// <summary>
+    /// Whether the client may send <c>fullScan: true</c> (GQL-26). It concerns the client only: <c>.AllowFullScan()</c> of the
+    /// server does not ask the policy.
+    /// </summary>
+    public bool? AllowFullScan { get; set; }
+
     /// <summary>Removes duplicate rows when the client does not send <c>distinct</c>; <c>distinct: false</c> turns it off.</summary>
     public bool? DefaultDistinct { get; set; }
 
@@ -63,7 +69,7 @@ public sealed class AthenaArgumentPolicy
 
     internal bool IsSet
         => AllowSkip is not null || AllowTake is not null || AllowDistinct is not null || AllowAsOf is not null
-            || AllowAsOfVersion is not null || AllowSample is not null || DefaultDistinct is not null
+            || AllowAsOfVersion is not null || AllowSample is not null || AllowFullScan is not null || DefaultDistinct is not null
             || DefaultSample is not null || MinAsOf is not null || MaxAsOfAge is not null || MinSample is not null
             || MaxSample is not null;
 
@@ -86,6 +92,7 @@ public sealed class AthenaArgumentPolicy
         AllowAsOf = layer.AllowAsOf ?? AllowAsOf;
         AllowAsOfVersion = layer.AllowAsOfVersion ?? AllowAsOfVersion;
         AllowSample = layer.AllowSample ?? AllowSample;
+        AllowFullScan = layer.AllowFullScan ?? AllowFullScan;
         DefaultDistinct = layer.DefaultDistinct ?? DefaultDistinct;
         DefaultSample = layer.DefaultSample ?? DefaultSample;
         MinAsOf = layer.MinAsOf ?? MinAsOf;
