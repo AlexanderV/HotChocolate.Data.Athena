@@ -132,7 +132,6 @@ public class ConsistentReadTests
             .AddAthenaGateway(o =>
             {
                 o.ConsistentRead = true;
-                o.RelationBatchWindow = TimeSpan.FromMilliseconds(100);
                 configure?.Invoke(o);
             })
             .AddGraphQLServer()

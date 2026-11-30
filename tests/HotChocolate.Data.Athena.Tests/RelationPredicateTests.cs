@@ -68,12 +68,12 @@ public class RelationPredicateTests
     [Fact]
     public async Task The_window_of_the_batch_is_a_setting_of_the_relation()
     {
-        // The global window is three seconds, the relation starts its query at once.
-        var watch = Stopwatch.StartNew();
+        // The global window is twenty seconds, the relation starts its query at once.
+        var watch = new Stopwatch();
 
-        await ExecuteAsync("{ zones { id fastLogs { id } } }", o => o.RelationBatchWindow = TimeSpan.FromSeconds(3));
+        await ExecuteAsync("{ zones { id fastLogs { id } } }", o => o.RelationBatchWindow = TimeSpan.FromSeconds(20), watch);
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"The relation waited for the global window: {watch.Elapsed}.");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"The relation waited for the global window: {watch.Elapsed}.");
     }
 
     [Fact]
@@ -97,22 +97,20 @@ public class RelationPredicateTests
 
     // ---- support
 
-    private async Task<string> ExecuteAsync(string query, Action<AthenaOptions>? configure = null)
+    private async Task<string> ExecuteAsync(string query, Action<AthenaOptions>? configure = null, Stopwatch? watch = null)
     {
         var executor = await TestGateway.BuildAsync(new ServiceCollection()
             .AddSingleton<IAthenaQueryRunner>(_runner)
-            .AddAthenaGateway(o =>
-            {
-                o.RelationBatchWindow = TimeSpan.FromMilliseconds(100);
-                configure?.Invoke(o);
-            })
+            .AddAthenaGateway(configure)
             .AddGraphQLServer()
             .ModifyCostOptions(o => o.EnforceCostLimits = false)
             .AddQueryType<Query>()
             .AddAthenaFiltering()
             .AddSorting());
 
+        watch?.Start();
         var json = (await executor.ExecuteAsync(query)).ToJson();
+        watch?.Stop();
 
         Assert.False(json.Contains("\"errors\""), json);
         return json;

@@ -143,15 +143,17 @@ public class ApiRateLimitTests
     [Fact]
     public async Task Without_a_limit_nothing_waits()
     {
+        var counted = new List<string>();
+        s_current.Value = counted;
+        using var listener = Listen(counted);
         var (runner, _) = Runner(_ => { });
-        var watch = Stopwatch.StartNew();
 
         for (var i = 0; i < 10; i++)
         {
             await runner.ExecuteAsync($"SELECT {i}");
         }
 
-        Assert.True(watch.ElapsedMilliseconds < 2000);
+        Assert.Empty(counted);
     }
 
     [Fact]
@@ -160,11 +162,10 @@ public class ApiRateLimitTests
         var counted = new List<string>();
         s_current.Value = counted;
         using var listener = Listen(counted);
-        var (runner, _) = Runner(o =>
+        var (runner, _) = RunnerWithStoppedClock(o =>
         {
-            o.ApiRateLimits.Start = new AthenaApiRate { CallsPerSecond = 1, Burst = 1 };
-            // The wait for the start comes first and uses up a second: the results have to be slower than that.
-            o.ApiRateLimits.Results = new AthenaApiRate { CallsPerSecond = 0.4, Burst = 1 };
+            o.ApiRateLimits.Start = new AthenaApiRate { CallsPerSecond = 100, Burst = 1 };
+            o.ApiRateLimits.Results = new AthenaApiRate { CallsPerSecond = 100, Burst = 1 };
         });
 
         await runner.ExecuteAsync("SELECT 1");
@@ -179,7 +180,7 @@ public class ApiRateLimitTests
         var counted = new List<string>();
         s_current.Value = counted;
         using var listener = Listen(counted);
-        var (runner, athena) = Runner(o => o.ApiRateLimits.Start = new AthenaApiRate { CallsPerSecond = 1, Burst = 1 });
+        var (runner, athena) = RunnerWithStoppedClock(o => o.ApiRateLimits.Start = new AthenaApiRate { CallsPerSecond = 100, Burst = 1 });
         var starts = 0;
         athena.StartQueryExecutionAsync(Arg.Any<StartQueryExecutionRequest>(), Arg.Any<CancellationToken>())
             .Returns(_ => ++starts == 1
@@ -198,7 +199,7 @@ public class ApiRateLimitTests
         var counted = new List<string>();
         s_current.Value = counted;
         using var listener = Listen(counted);
-        var (runner, athena) = Runner(o => o.ApiRateLimits.Other = new AthenaApiRate { CallsPerSecond = 1, Burst = 1 });
+        var (runner, athena) = RunnerWithStoppedClock(o => o.ApiRateLimits.Other = new AthenaApiRate { CallsPerSecond = 100, Burst = 1 });
         athena.ListQueryExecutionsAsync(Arg.Any<ListQueryExecutionsRequest>(), Arg.Any<CancellationToken>())
             .Returns(new ListQueryExecutionsResponse { QueryExecutionIds = [] });
 
@@ -243,6 +244,35 @@ public class ApiRateLimitTests
         listener.Start();
 
         return listener;
+    }
+
+    // The buckets of the runner get nothing back as time passes: whether a call has to wait then depends on the calls before
+    // it alone, not on how long the machine took between them.
+    private static (AthenaQueryRunner Runner, IAmazonAthena Athena) RunnerWithStoppedClock(Action<AthenaOptions> configure)
+    {
+        AthenaApiRateLimits? limits = null;
+        var (runner, athena) = Runner(o =>
+        {
+            configure(o);
+            limits = o.ApiRateLimits;
+        });
+
+        var buckets = (AthenaApiRateLimiter?[])typeof(AthenaQueryRunner)
+            .GetField("_limiters", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .GetValue(runner)!;
+
+        foreach (var (kind, rate) in new[]
+        {
+            (AthenaApiCall.Start, limits!.Start),
+            (AthenaApiCall.Status, limits.Status),
+            (AthenaApiCall.Results, limits.Results),
+            (AthenaApiCall.Other, limits.Other)
+        })
+        {
+            buckets[(int)kind] = rate is null ? null : new AthenaApiRateLimiter(rate, () => 0);
+        }
+
+        return (runner, athena);
     }
 
     private static (AthenaQueryRunner Runner, IAmazonAthena Athena) Runner(Action<AthenaOptions> configure)

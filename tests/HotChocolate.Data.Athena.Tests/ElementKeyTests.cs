@@ -194,7 +194,7 @@ public class ElementKeyTests
     [Fact]
     public async Task An_array_that_is_not_an_array_of_plain_values_is_refused_by_the_settings()
     {
-        var ex = Assert.ThrowsAny<Exception>(() => TestGateway.CreateExecutorAsync<BadQuery>(_runner).GetAwaiter().GetResult());
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => TestGateway.CreateExecutorAsync<BadQuery>(_runner));
 
         Assert.Contains("GroupByFields", ex.ToString());
     }

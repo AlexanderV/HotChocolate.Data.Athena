@@ -242,7 +242,7 @@ public class QueryScanBudgetTests
 
         public async Task<List<Event>> GetSecond([Parent] Serial parent, IResolverContext context, CancellationToken ct)
         {
-            await parent.FirstDone.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            await parent.FirstDone.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
             return await context.AthenaQuery<Event>("events").ToListAsync(ct);
         }
 

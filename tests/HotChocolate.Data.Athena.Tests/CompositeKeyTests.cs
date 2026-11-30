@@ -173,11 +173,7 @@ public class CompositeKeyTests
     {
         var executor = await TestGateway.BuildAsync(new ServiceCollection()
             .AddSingleton<IAthenaQueryRunner>(_runner)
-            .AddAthenaGateway(o =>
-            {
-                o.RelationBatchWindow = TimeSpan.FromMilliseconds(150);
-                configure?.Invoke(o);
-            })
+            .AddAthenaGateway(configure)
             .AddGraphQLServer()
             .ModifyCostOptions(o => o.EnforceCostLimits = false)
             .AddQueryType<Query>()

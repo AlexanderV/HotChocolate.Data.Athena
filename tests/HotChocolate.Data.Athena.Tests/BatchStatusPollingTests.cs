@@ -33,6 +33,8 @@ public class BatchStatusPollingTests
     [Fact]
     public async Task Queries_that_wait_together_share_one_call()
     {
+        // The five have to be waiting before the window of the first closes, also on a slow machine.
+        _options.StatusPollBatchWindow = TimeSpan.FromSeconds(1);
         SetBatch(ids => ids.Select(id => Execution(id, QueryExecutionState.SUCCEEDED)).ToList());
 
         var runner = CreateRunner();

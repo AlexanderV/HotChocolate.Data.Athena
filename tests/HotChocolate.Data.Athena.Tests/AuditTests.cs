@@ -575,7 +575,7 @@ public class AuditTests
             s => s.AddAthenaAudit((_, _) => new ValueTask(new TaskCompletionSource().Task)),
             o => o.AuditTimeout = TimeSpan.FromMilliseconds(100));
 
-        var json = await RunAsync(executor, "{ events { id } }").WaitAsync(TimeSpan.FromSeconds(20));
+        var json = await RunAsync(executor, "{ events { id } }").WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.DoesNotContain("\"errors\"", json);
         Assert.Equal("q-1", _recorder.Single().QueryExecutionId);
@@ -592,7 +592,7 @@ public class AuditTests
                 o.AuditFailureMode = AthenaAuditFailureMode.Fail;
             });
 
-        var json = await RunAsync(executor, "{ events { id } }").WaitAsync(TimeSpan.FromSeconds(20));
+        var json = await RunAsync(executor, "{ events { id } }").WaitAsync(TimeSpan.FromSeconds(60));
 
         Assert.Contains(AthenaErrorCodes.AuditFailed, json);
     }

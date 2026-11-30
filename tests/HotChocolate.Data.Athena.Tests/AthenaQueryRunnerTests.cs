@@ -81,7 +81,15 @@ public class AthenaQueryRunnerTests
     {
         SetStates(QueryExecutionState.RUNNING);
         _options.PollInterval = _options.MaxPollInterval = TimeSpan.FromSeconds(30);
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        using var cts = new CancellationTokenSource();
+
+        // The request is cancelled once the query runs: a timer could do it before the query has started.
+        _athena.StartQueryExecutionAsync(Arg.Any<StartQueryExecutionRequest>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                cts.Cancel();
+                return new StartQueryExecutionResponse { QueryExecutionId = "q-1" };
+            });
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => CreateRunner().ExecuteAsync("SELECT 1", cts.Token));
 

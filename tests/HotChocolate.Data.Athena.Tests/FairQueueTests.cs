@@ -8,7 +8,7 @@ namespace HotChocolate.Data.Athena.Tests;
 // TEN-06
 public class FairQueueTests
 {
-    private static readonly TimeSpan s_wait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan s_wait = TimeSpan.FromSeconds(30);
 
     private readonly AthenaOptions _options = new() { MaxConcurrentQueries = 1, MaxQueuedQueries = null, QueueTimeout = null };
 

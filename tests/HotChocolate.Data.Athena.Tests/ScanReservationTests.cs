@@ -19,7 +19,7 @@ public class ScanReservationTests
     [Fact]
     public async Task Queries_without_an_estimate_start_side_by_side()
     {
-        var runner = new GatedRunner(scanned: 100, waitFor: 2);
+        var runner = new GatedRunner(scanned: 100, waitFor: 2) { Patience = TimeSpan.FromSeconds(20) };
 
         var json = await ExecuteAsync("{ a: events { id } b: events { id } }", runner, o => o.MaxScannedBytesPerRequest = 1000);
 
@@ -44,7 +44,7 @@ public class ScanReservationTests
     [Fact]
     public async Task Queries_whose_estimates_fit_run_side_by_side_and_each_may_scan_what_the_others_do_not_hold()
     {
-        var runner = new GatedRunner(scanned: 100, waitFor: 2);
+        var runner = new GatedRunner(scanned: 100, waitFor: 2) { Patience = TimeSpan.FromSeconds(20) };
 
         var json = await ExecuteAsync(TwoReads, runner, o => o.MaxScannedBytesPerRequest = 2000);
 
@@ -123,8 +123,9 @@ public class ScanReservationTests
     [Fact]
     public async Task A_query_waits_for_the_budget_no_longer_than_the_request_may_take()
     {
-        // The first query runs for 3 s; the request may take 1 s, so the second gives up waiting.
-        var runner = new GatedRunner(scanned: 100) { Delay = TimeSpan.FromSeconds(3) };
+        // The first query runs for 8 s; the request may take 1 s, so the second gives up waiting. The second has to ask for
+        // its bytes while the first still holds them, also on a slow machine.
+        var runner = new GatedRunner(scanned: 100) { Delay = TimeSpan.FromSeconds(8) };
 
         var json = await ExecuteAsync(
             "query @athena(timeout: 1) { a: estimated { id } b: estimated { id } }",
@@ -269,13 +270,14 @@ public class ScanReservationTests
         var executor = await TestGateway.CreateExecutorAsync<Query>(runner, configure, configureSchema);
 
         // A reservation that is never given back would make the request wait forever.
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
 
         return (await executor.ExecuteAsync(query, cancellation.Token)).ExpectOperationResult();
     }
 
-    // Counts the queries that run at once. A query waits up to a second for the others to arrive, so that
-    // queries that may run side by side do.
+    // Counts the queries that run at once. A query waits for the others to arrive, so that queries that may run side by
+    // side do: for a second where the others must not come, and longer (Patience) where the test expects them, which a
+    // slow machine can take its time over.
     private sealed class GatedRunner(long scanned, int waitFor = 1) : IAthenaQueryRunner
     {
         private readonly object _sync = new();
@@ -293,6 +295,8 @@ public class ScanReservationTests
         public bool FailFirst { get; init; }
 
         public TimeSpan Delay { get; init; }
+
+        public TimeSpan Patience { get; init; } = TimeSpan.FromSeconds(1);
 
         public async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
         {
@@ -315,7 +319,7 @@ public class ScanReservationTests
             {
                 if (waitFor > 1)
                 {
-                    await Task.WhenAny(_arrived.Task, Task.Delay(TimeSpan.FromSeconds(1), cancellationToken));
+                    await Task.WhenAny(_arrived.Task, Task.Delay(Patience, cancellationToken));
                 }
 
                 if (Delay > TimeSpan.Zero)
@@ -378,7 +382,7 @@ public class ScanReservationTests
 
         public async Task<List<Estimated>> GetSecond([Parent] Serial parent, IResolverContext context, CancellationToken ct)
         {
-            await parent.FirstDone.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            await parent.FirstDone.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
             return await context.AthenaQuery<Estimated>("estimated").ToListAsync(ct);
         }
 

@@ -48,16 +48,18 @@ internal sealed class FakeRunner : IAthenaQueryRunner
 
 internal static class TestGateway
 {
+    // The batch of a relation is dispatched once it has stopped growing for this long. The tests build a schema each and run
+    // side by side: sibling resolvers can arrive far apart on a busy machine, and a batch split in two fails a test.
+    private static readonly TimeSpan s_relationBatchWindow = TimeSpan.FromMilliseconds(500);
+
     /// <summary>Builds the executor and shows the schema errors when that fails.</summary>
     public static async Task<IRequestExecutor> BuildAsync(IRequestExecutorBuilder builder)
     {
-        // The test classes run in parallel and build a schema per test: on a busy machine sibling resolvers
-        // arrive further apart than the default window, and the batch of a relation is split in two.
         builder.Services.PostConfigure<AthenaOptions>(o =>
         {
             if (o.RelationBatchWindow == new AthenaOptions().RelationBatchWindow)
             {
-                o.RelationBatchWindow = TimeSpan.FromMilliseconds(150);
+                o.RelationBatchWindow = s_relationBatchWindow;
             }
         });
 

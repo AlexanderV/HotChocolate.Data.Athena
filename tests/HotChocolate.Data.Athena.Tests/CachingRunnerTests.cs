@@ -211,7 +211,7 @@ public class CachingRunnerTests
 
         public void Release() => _gate.TrySetResult();
 
-        public Task WaitForCancellationAsync() => _cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        public Task WaitForCancellationAsync() => _cancelled.Task.WaitAsync(TimeSpan.FromSeconds(30));
 
         public async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
         {

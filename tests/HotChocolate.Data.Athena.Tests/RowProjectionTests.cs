@@ -243,7 +243,7 @@ public class RowProjectionTests
         }
 
         var executor = await TestGateway.BuildAsync(services
-            .AddAthenaGateway(o => o.RelationBatchWindow = TimeSpan.FromMilliseconds(100))
+            .AddAthenaGateway()
             .AddGraphQLServer()
             .ModifyCostOptions(o => o.EnforceCostLimits = false)
             .AddQueryType<Query>()

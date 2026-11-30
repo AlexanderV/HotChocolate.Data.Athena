@@ -233,9 +233,9 @@ public class CollectingAggregateTests
     }
 
     [Fact]
-    public void The_maximum_size_has_to_be_positive()
+    public async Task The_maximum_size_has_to_be_positive()
     {
-        var ex = Assert.ThrowsAny<Exception>(() => TestGateway.CreateExecutorAsync<BadQuery>(_runner).GetAwaiter().GetResult());
+        var ex = await Assert.ThrowsAnyAsync<Exception>(() => TestGateway.CreateExecutorAsync<BadQuery>(_runner));
 
         Assert.Contains("MaxCollected", ex.ToString());
     }

@@ -97,6 +97,8 @@ public class AthenaQueryRunnerResilienceTests
         _options.MaxConcurrentQueries = 2;
         var running = 0;
         var maxRunning = 0;
+        // The queries end when the test says so, not after a while the others may not start within.
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         _athena.StartQueryExecutionAsync(Arg.Any<StartQueryExecutionRequest>(), Arg.Any<CancellationToken>())
             .Returns(_ =>
@@ -108,13 +110,18 @@ public class AthenaQueryRunnerResilienceTests
         _athena.GetQueryExecutionAsync(Arg.Any<GetQueryExecutionRequest>(), Arg.Any<CancellationToken>())
             .Returns(async _ =>
             {
-                await Task.Delay(20);
+                await finish.Task;
                 Interlocked.Decrement(ref running);
                 return Status(QueryExecutionState.SUCCEEDED);
             });
 
         var runner = CreateRunner();
-        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => runner.ExecuteAsync("SELECT 1")));
+        var queries = Enumerable.Range(0, 8).Select(_ => runner.ExecuteAsync("SELECT 1")).ToArray();
+
+        // Every query that may start has started, the others wait for a place.
+        await WaitUntilAsync(() => Volatile.Read(ref running) >= 2);
+        finish.SetResult();
+        await Task.WhenAll(queries);
 
         Assert.Equal(2, maxRunning);
     }
@@ -171,7 +178,8 @@ public class AthenaQueryRunnerResilienceTests
     public async Task The_total_timeout_covers_restarts()
     {
         _options.MaxRetries = 1000;
-        _options.TotalTimeout = TimeSpan.FromMilliseconds(150);
+        // Long enough for the first query to start on a slow machine.
+        _options.TotalTimeout = TimeSpan.FromSeconds(2);
         SetStarts(Started("q-1"));
         SetStates(Status(QueryExecutionState.FAILED, retryable: true));
 
@@ -187,7 +195,8 @@ public class AthenaQueryRunnerResilienceTests
     [Fact]
     public async Task The_total_timeout_stops_the_running_query()
     {
-        _options.TotalTimeout = TimeSpan.FromMilliseconds(80);
+        // The query has to be running when the time is up: a slow machine takes a while to start it.
+        _options.TotalTimeout = TimeSpan.FromSeconds(2);
         SetStarts(Started("q-1"));
         SetStates(Status(QueryExecutionState.RUNNING));
 
@@ -307,12 +316,13 @@ public class AthenaQueryRunnerResilienceTests
 
             await WaitUntilAsync(() => _starts.Count > 0);
 
-            using var start = new ManualResetEventSlim();
+            // Awaited, not waited for: 64 blocked threads would starve the thread pool of the other tests.
+            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var entered = 0;
             var burst = Enumerable.Range(0, 64)
                 .Select(_ => Task.Run(async () =>
                 {
-                    start.Wait();
+                    await start.Task;
 
                     try
                     {
@@ -334,7 +344,7 @@ public class AthenaQueryRunnerResilienceTests
                 }))
                 .ToArray();
 
-            start.Set();
+            start.SetResult();
 
             // On a busy machine the thread pool starts the callers slowly; one that only starts after the
             // cancellation would be counted as if it had waited in the queue.

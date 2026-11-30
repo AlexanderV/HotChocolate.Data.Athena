@@ -153,17 +153,17 @@ public class FilterOperatorSwitchTests
     // ---- the options and the check
 
     [Fact]
-    public void A_name_the_schema_does_not_have_is_a_finding_of_the_check()
+    public async Task A_name_the_schema_does_not_have_is_a_finding_of_the_check()
     {
-        var findings = CheckAsync(o => o.FilterOperators["mathces"] = false).GetAwaiter().GetResult();
+        var findings = await CheckAsync(o => o.FilterOperators["mathces"] = false);
 
         Assert.Contains(findings, f => f.Contains("mathces") && f.Contains("FilterOperators"));
     }
 
     [Fact]
-    public void A_name_the_schema_has_is_no_finding()
+    public async Task A_name_the_schema_has_is_no_finding()
     {
-        var findings = CheckAsync(o => o.FilterOperators["matches"] = false).GetAwaiter().GetResult();
+        var findings = await CheckAsync(o => o.FilterOperators["matches"] = false);
 
         Assert.DoesNotContain(findings, f => f.Contains("FilterOperators"));
     }
