@@ -101,9 +101,10 @@ public class CachingRunnerTests
     [Fact]
     public async Task Results_are_cached_for_the_configured_time()
     {
-        // Long enough for the two calls to follow each other on a busy machine.
-        _options.CacheDuration = TimeSpan.FromMilliseconds(600);
-        var runner = CreateRunner();
+        // A clock of the test: how long the calls take on a busy machine does not matter.
+        _options.CacheDuration = TimeSpan.FromMinutes(1);
+        var clock = new Clock();
+        var runner = new CachingAthenaQueryRunner(_inner, Options.Create(_options), clock);
         _inner.Release();
 
         var first = await runner.ExecuteAsync("SELECT 1");
@@ -113,7 +114,7 @@ public class CachingRunnerTests
         Assert.False(first.FromCache);
         Assert.True(second.FromCache);
 
-        await Task.Delay(800);
+        clock.Now += TimeSpan.FromSeconds(61);
         await runner.ExecuteAsync("SELECT 1");
 
         Assert.Equal(2, _inner.Calls);
@@ -188,6 +189,13 @@ public class CachingRunnerTests
     }
 
     private CachingAthenaQueryRunner CreateRunner() => new(_inner, Options.Create(_options));
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2024, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 
     private sealed class SlowRunner : IAthenaQueryRunner
     {

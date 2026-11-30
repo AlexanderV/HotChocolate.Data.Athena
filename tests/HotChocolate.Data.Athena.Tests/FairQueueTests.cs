@@ -138,7 +138,9 @@ public class FairQueueTests
 
         Assert.Contains("No query slot became free within", exception.Message);
 
-        // Its place in the queue is free again, and the next query gets the place.
+        // Its place in the queue is free again, and the next query gets the place. Without the time limit: on a busy machine
+        // the 50 ms could pass before the first query below gives its place back.
+        _options.QueueTimeout = null;
         var next = scheduler.EnterAsync("c", CancellationToken.None);
         first.Leave();
         await next.WaitAsync(s_wait);
