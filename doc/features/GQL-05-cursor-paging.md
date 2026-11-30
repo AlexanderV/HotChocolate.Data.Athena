@@ -56,6 +56,7 @@ ORDER BY "kind" DESC, "id" ASC LIMIT 3
 - [SEC-13](SEC-13-cursor-encryption.md) — Шифрування вмісту курсора
 - [SEC-18](SEC-18-cursor-key-rotation.md) — Ротація ключа підпису курсорів
 - [GQL-11](GQL-11-defer.md) — `@defer` для `totalCount`
+- [GQL-15](GQL-15-null-placement.md) — Порядок `NULL` у сторінках
 
 ---
 

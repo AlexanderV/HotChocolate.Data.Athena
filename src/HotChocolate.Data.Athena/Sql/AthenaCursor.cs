@@ -88,13 +88,15 @@ public static class AthenaCursor
             var value = item.Column.ToStored(values[i]);
             var isNan = item.MayBeNan && value is double.NaN or float.NaN;
 
-            // Athena sorts NULL last in both directions: nothing follows a NULL but other NULLs,
-            // every non-NULL value precedes it.
+            // Whether NULL comes after the values in the direction the page is read: it stands last in the order (the default of
+            // Athena) and the page reads forward, or first and the page reads backward.
+            var nullsAfter = item.NullsFirst == backward;
             var alternatives = new List<string>();
 
             if (value is null)
             {
-                if (backward && item.IsNullable)
+                // The values that follow a NULL, when they come after it.
+                if (!nullsAfter && item.IsNullable)
                 {
                     alternatives.Add($"{key} IS NOT NULL");
                 }
@@ -121,7 +123,7 @@ public static class AthenaCursor
                     }
                 }
 
-                if (!backward && item.IsNullable)
+                if (nullsAfter && item.IsNullable)
                 {
                     alternatives.Add($"{key} IS NULL");
                 }

@@ -592,13 +592,15 @@ public static class AthenaResolverContextExtensions
             var column = map.FindByMember(field.Field.Member)
                 ?? throw new GraphQLException($"The field `{field.Field.Name}` is not mapped to an Athena column.");
 
-            if (field.Value?.ValueNode is not EnumValueNode direction)
+            if (field.Value is null)
             {
                 throw new GraphQLException($"Sorting by the nested object `{field.Field.Name}` is not supported for Athena.");
             }
 
+            var (descending, nullsFirst) = AthenaSortOperations.Read(field.Value, field.Field.Name);
+
             guard?.Demand(column, AthenaColumnUsage.Sort);
-            items.Add(new AthenaSortItem(guard?.Mask(column) ?? column, direction.Value == "DESC"));
+            items.Add(new AthenaSortItem(guard?.Mask(column) ?? column, descending) { NullsFirst = nullsFirst });
         }
 
         return items;

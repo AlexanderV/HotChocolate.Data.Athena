@@ -4,6 +4,8 @@ using HotChocolate.Data.Athena;
 using HotChocolate.Configuration;
 using HotChocolate.Data.Filters;
 using HotChocolate.Data.Filters.Expressions;
+using HotChocolate.Data.Sorting;
+using HotChocolate.Data.Sorting.Expressions;
 using HotChocolate.Types;
 using HotChocolate.Execution;
 using HotChocolate.Execution.Configuration;
@@ -74,6 +76,39 @@ public static class AthenaRequestExecutorBuilderExtensions
             // Hot Chocolate wants a handler for every operation; these are translated by PrestoFilterVisitor.
             convention.AddProviderExtension(
                 new QueryableFilterProviderExtension(provider => provider.AddFieldHandler(new AthenaFilterFieldHandler())));
+
+            configure?.Invoke(convention);
+        });
+
+    /// <summary>
+    /// <c>AddSorting()</c> of Hot Chocolate with the values <c>ASC_NULLS_FIRST</c>, <c>ASC_NULLS_LAST</c>,
+    /// <c>DESC_NULLS_FIRST</c> and <c>DESC_NULLS_LAST</c> beside <c>ASC</c> and <c>DESC</c> (GQL-15): the client says where the
+    /// rows without a value stand, and cursor pages follow that.
+    /// </summary>
+    /// <param name="builder">The schema builder.</param>
+    /// <param name="configure">Changes the convention further.</param>
+    public static IRequestExecutorBuilder AddAthenaSorting(
+        this IRequestExecutorBuilder builder,
+        Action<ISortConventionDescriptor>? configure = null)
+        => builder.AddSorting(convention =>
+        {
+            convention.AddDefaults();
+
+            foreach (var (id, name) in AthenaSortOperations.All)
+            {
+                convention.Operation(id).Name(name);
+            }
+
+            convention.ConfigureEnum<DefaultSortEnumType>(type =>
+            {
+                foreach (var (id, _) in AthenaSortOperations.All)
+                {
+                    type.Operation(id);
+                }
+            });
+
+            convention.AddProviderExtension(
+                new QueryableSortProviderExtension(provider => provider.AddOperationHandler(new AthenaSortOperationHandler())));
 
             configure?.Invoke(convention);
         });

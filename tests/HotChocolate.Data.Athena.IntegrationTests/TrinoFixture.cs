@@ -59,6 +59,7 @@ public sealed class TrinoFixture : IAsyncLifetime
         await CreateShipmentsAsync();
         await CreateDirtyRowsAsync();
         await CreateActivityLogAsync();
+        await CreateUnrankedAsync();
         await CreateVisitsAsync();
         await CreateGadgetsAsync();
         await CreateEnvelopesAsync();
@@ -222,6 +223,17 @@ public sealed class TrinoFixture : IAsyncLifetime
             (3, 'refund', 'ann', NULL, DECIMAL '2.00', NULL),
             (4, 'heartbeat', 'bob', NULL, NULL, NULL),
             (5, NULL, 'ann', NULL, NULL, NULL)
+            """);
+    }
+
+    // GQL-15: rows without a value, NaN and repeated values.
+    private async Task CreateUnrankedAsync()
+    {
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.unranked (id integer, name varchar, score double)");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.unranked VALUES
+            (1, 'b', 2.0), (2, NULL, nan()), (3, 'a', NULL), (4, 'b', 1.0), (5, NULL, NULL), (6, 'c', nan()), (7, 'a', 2.0)
             """);
     }
 
@@ -483,7 +495,7 @@ public sealed class TrinoFixture : IAsyncLifetime
             .AddGraphQLServer()
             .AddQueryType<Query>()
             .AddAthenaFiltering()
-            .AddSorting();
+            .AddAthenaSorting();
 
         configureSchema?.Invoke(builder);
 

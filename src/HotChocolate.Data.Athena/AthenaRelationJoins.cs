@@ -136,7 +136,18 @@ internal static class AthenaRelationJoins
                 throw new GraphQLException($"Sorting by `{field.Field.Name}.{item.Name.Value}` is not supported: only the columns of the related row are sorted by.");
             }
 
-            yield return new AthenaJoinedSort(relation, declaration, childType, column, direction.Value == "DESC");
+            var enumType = childSort.Fields.First(f => f.Name == item.Name.Value).Type.NamedType() as SortEnumType;
+            var operation = enumType?.ParseSortLiteral(direction).Operation;
+
+            yield return new AthenaJoinedSort(
+                relation,
+                declaration,
+                childType,
+                column,
+                operation is DefaultSortOperations.Descending or AthenaSortOperations.DescendingNullsFirst or AthenaSortOperations.DescendingNullsLast)
+            {
+                NullsFirst = operation is AthenaSortOperations.AscendingNullsFirst or AthenaSortOperations.DescendingNullsFirst
+            };
         }
     }
 
@@ -157,9 +168,11 @@ internal static class AthenaRelationJoins
         AthenaResolverContextExtensions.CreateGuard(context, key.ChildType).Demand(key.Column, AthenaColumnUsage.Sort);
 
         // The select item of the join holds the value as the user sees it, a masked one included.
-        return new AthenaSortItem(key.Column with { Expression = column.Alias, Encoding = null, IsMasked = false }, key.Descending)
+        // A row without a related one has NULL here, whatever the column of the related table allows.
+        return new AthenaSortItem(key.Column with { Expression = column.Alias, Encoding = null, IsMasked = false, IsNullable = true }, key.Descending)
         {
-            IsJoined = true
+            IsJoined = true,
+            NullsFirst = key.NullsFirst
         };
     }
 
@@ -307,4 +320,8 @@ internal sealed record AthenaJoinedSort(
     AthenaRelationAttribute Declaration,
     Type ChildType,
     AthenaColumn Column,
-    bool Descending);
+    bool Descending)
+{
+    /// <summary>The rows without a value, those without a related row too, come first (GQL-15).</summary>
+    public bool NullsFirst { get; init; }
+}

@@ -67,6 +67,7 @@ ORDER BY ("athena_j1_name") DESC, "id" ASC LIMIT 100
 - [SEC-04](SEC-04-column-authorization.md) — Авторизація колонок у фільтрах, сортуванні й групуванні
 - [SEC-10](SEC-10-column-masking.md) — Маскування колонок
 - [GQL-16](GQL-16-server-sort-order.md) — Порядок сортування від сервера
+- [GQL-15](GQL-15-null-placement.md) — Порядок `NULL`: батьки без пов'язаного рядка
 
 ---
 

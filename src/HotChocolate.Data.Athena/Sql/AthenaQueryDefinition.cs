@@ -493,9 +493,9 @@ public sealed partial record AthenaQueryDefinition
     /// A sort item of the server: a masked column is sorted by its mask, like one the client sorts by.
     /// </summary>
     /// <exception cref="InvalidOperationException">The column cannot be sorted.</exception>
-    public AthenaSortItem ServerSortItem(AthenaColumn column, bool descending)
+    public AthenaSortItem ServerSortItem(AthenaColumn column, bool descending, bool nullsFirst = false)
         => column.Kind == AthenaColumnKind.Scalar
-            ? new AthenaSortItem(MaskedColumns.GetValueOrDefault(column.Name) ?? column, descending)
+            ? new AthenaSortItem(MaskedColumns.GetValueOrDefault(column.Name) ?? column, descending) { NullsFirst = nullsFirst }
             : throw new InvalidOperationException(
                 $"`{column.Property.Name}` in the order of the server is an array, an object or a binary value, which cannot be sorted.");
 
@@ -508,7 +508,7 @@ public sealed partial record AthenaQueryDefinition
             ForcedOrderBy = forcedOrder is null ? ForcedOrderBy : ParseOrder(forcedOrder, entityType)
         };
 
-    // "Created DESC, Id": properties of the entity, each with an optional direction.
+    // "Created DESC NULLS FIRST, Id": properties of the entity, each with an optional direction and place of NULL.
     private AthenaSortItem[] ParseOrder(string order, Type entityType)
     {
         if (string.IsNullOrWhiteSpace(order))
@@ -525,18 +525,25 @@ public sealed partial record AthenaQueryDefinition
                 throw new InvalidOperationException($"The order of the server `{order}` has an empty item.");
             }
 
-            if (parts.Length > 2
-                || (parts.Length == 2 && !parts[1].Equals("ASC", StringComparison.OrdinalIgnoreCase) && !parts[1].Equals("DESC", StringComparison.OrdinalIgnoreCase)))
+            var words = parts.Skip(1).Select(word => word.ToUpperInvariant()).ToList();
+            var descending = words is ["DESC", ..];
+
+            if (words is ["ASC" or "DESC", ..])
+            {
+                words.RemoveAt(0);
+            }
+
+            if (words is not ([] or ["NULLS", "FIRST" or "LAST"]))
             {
                 throw new InvalidOperationException(
-                    $"`{text.Trim()}` in the order of the server is not `Property`, `Property ASC` or `Property DESC`.");
+                    $"`{text.Trim()}` in the order of the server is not `Property`, then `ASC` or `DESC`, then `NULLS FIRST` or `NULLS LAST`.");
             }
 
             var column = AthenaEntityMap.For(entityType).Columns.FirstOrDefault(c => c.Property.Name.Equals(parts[0], StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidOperationException(
                     $"`{parts[0]}` in the order of the server is not a column of `{entityType.Name}`.");
 
-            return ServerSortItem(column, parts.Length == 2 && parts[1].Equals("DESC", StringComparison.OrdinalIgnoreCase));
+            return ServerSortItem(column, descending, nullsFirst: words is [_, "FIRST"]);
         }).ToArray();
     }
 

@@ -364,7 +364,7 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [GQL-01](features/GQL-01-projection.md) проєкція | selection set | `[AthenaIgnore]`, `[GraphQLIgnore]`; колонки поля-резолвера — `[AthenaRequires]` ([SRC-05](features/SRC-05-resolver-field-columns.md)) | |
-| [GQL-02](features/GQL-02-sorting.md) сортування | `order` | `[UseSorting]`, тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) | порядок `NULL` (GQL-15) |
+| [GQL-02](features/GQL-02-sorting.md) сортування | `order` | `[UseSorting]`, тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) | |
 | [GQL-03](features/GQL-03-graphql-language-features.md) мова GraphQL | змінні, аліаси, фрагменти, директиви | не потрібно | |
 | [GQL-04](features/GQL-04-offset-paging.md) offset-пагінація | `skip`, `take`, вибір `totalCount` | `[UseOffsetPaging]`: `IncludeTotalCount` прибирає поле | стеля для `totalCount` (COST-14); розмір сторінки Hot Chocolate з `MaxLimit` звіряє [HC-01](features/HC-01-settings-consistency-check.md) |
 | [GQL-05](features/GQL-05-cursor-paging.md) курсорна пагінація | `first`, `after`, вибір `totalCount` | ключ задає `[AthenaKey]` ([GQL-09](features/GQL-09-entity-key.md)) або лямбда в резолвері | |
@@ -372,13 +372,14 @@
 | [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` | прапорці `[UseAthenaArguments]` на поле; дозвіл, типові значення й межі в `AthenaArgumentPolicy` ([SRC-26](features/SRC-26-client-argument-policy.md)) | `maxAge` (PERF-09), `sampleMethod` (SRC-28), `fullScan` (GQL-26) |
 | [GQL-08](features/GQL-08-backward-cursor-paging.md) пагінація назад | `last`, `before` | `[UsePaging(AllowBackwardPagination = false)]` прибирає аргументи | |
 | [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | |
-| [GQL-16](features/GQL-16-server-sort-order.md) сортування з боку сервера | `order` діє, коли сервер не задав примусового порядку, і впорядковує рівні за ним рядки; колонку примусового порядку клієнт не змінить | `DefaultOrder` / `ForcedOrder` в `AthenaSettings` (глобально, сутність, поле, конфігурація); `.OrderBy` / `.ThenBy`, `.OrderByDefault` / `.ThenByDefault` у резолвері; сторінки за `skip` без порядку — за ключем | порядок `NULL` у порядку сервера (GQL-15) |
+| [GQL-16](features/GQL-16-server-sort-order.md) сортування з боку сервера | `order` діє, коли сервер не задав примусового порядку, і впорядковує рівні за ним рядки; колонку примусового порядку клієнт не змінить | `DefaultOrder` / `ForcedOrder` в `AthenaSettings` (глобально, сутність, поле, конфігурація); `.OrderBy` / `.ThenBy`, `.OrderByDefault` / `.ThenByDefault` у резолвері; сторінки за `skip` без порядку — за ключем | |
 | [GQL-09](features/GQL-09-entity-key.md) ключ сутності | курсори й рядки зв'язку впорядковані за ключем; клієнт ключа не вибирає | `[AthenaKey]` на властивості, інакше `Id`; лямбда в `ToConnectionAsync` має перевагу | запис за ключем (SRC-18), поле «за ключем» (HC-13) |
 | [GQL-10](features/GQL-10-interfaces-and-unions.md) інтерфейси та union | фрагменти за типом: `... on Click { url }` | `[AthenaDiscriminator]`, `[AthenaSubtype]`, `[InterfaceType]` / `[UnionType]`; які види рядків є, вирішує сервер | фільтр базового типу за колонками підтипів |
 | [GQL-11](features/GQL-11-defer.md) `@defer` | `... @defer { totalCount }`, агрегації, зв'язки | `AddAthenaDefer()` вмикає директиву (типово немає); `DeferTotalCount` — глобально, сутність, поле | `@stream` (API-12) |
 | [GQL-12](features/GQL-12-partition-contract-in-the-schema.md) партиції у схемі | не потрібно: клієнт читає контракт в інтроспекції | `[UseAthenaRequiredFiltering<T>]` на полі, `RequiredFiltering` агрегації й згенерованих полів; описи — з атрибутів партицій | |
 | [GQL-13](features/GQL-13-default-filter.md) типовий `where` | власна умова на ту саму колонку замінює типову | `.WhereByDefault(...)`, `AddAthenaDefaultFilter<T>`, `DefaultFilters` — глобально, сутність, поле | опис умови в схемі — вручну |
 | [GQL-14](features/GQL-14-explain-and-dry-run.md) SQL, план, холостий прогін | `query @athena(explain: true, dryRun: true)` | `AddAthenaDirective` додає аргументи (типово вимкнені); `AddAthenaExplain` — `None` / `Statements` / `Plan` для кожного запиту; `IAthenaRequestLimitsProvider` | |
+| [GQL-15](features/GQL-15-null-placement.md) порядок `NULL` | `ASC_NULLS_FIRST` … `DESC_NULLS_LAST` в `order` | `AddAthenaSorting()` чи `AddSorting()`; `NULLS FIRST` у `DefaultOrder` / `ForcedOrder`, `nullsFirst` у `.OrderBy…` | |
 
 ### Hot Chocolate
 
@@ -443,7 +444,7 @@
 
 | Пункти | З GraphQL | На сервері |
 | --- | --- | --- |
-| GQL-15, FLT-20, MIX-01, MIX-08 | значення й поля в `order`: порядок `NULL`, без урахування регістру, вкладені поля | тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) |
+| FLT-20, MIX-01, MIX-08 | значення й поля в `order`: без урахування регістру, вкладені поля | тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) |
 | FLT-11, FLT-13 – FLT-19, FLT-22 | нові оператори у `where` | конвенція фільтра; вимкнення — [FLT-23](features/FLT-23-disable-filter-operators.md); складність — SEC-05 |
 | SRC-24, SRC-27 | аргументи на полі сутності: ключ `map`, шлях JSON, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |

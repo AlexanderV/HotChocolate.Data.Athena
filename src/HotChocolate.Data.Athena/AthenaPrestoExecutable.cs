@@ -86,26 +86,26 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
     /// Sorts the rows by <paramref name="property"/> before whatever the client asks in <c>order</c>, which then only
     /// sorts the rows that are equal here. Replaces the forced order of the settings (<see cref="AthenaOptions.ForcedOrder"/>).
     /// </summary>
-    public AthenaPrestoExecutable<T> OrderBy<TValue>(Expression<Func<T, TValue>> property, bool descending = false)
-        => With(_query with { ForcedOrderBy = [ServerSortItem(property, descending)] });
+    public AthenaPrestoExecutable<T> OrderBy<TValue>(Expression<Func<T, TValue>> property, bool descending = false, bool nullsFirst = false)
+        => With(_query with { ForcedOrderBy = [ServerSortItem(property, descending, nullsFirst)] });
 
     /// <summary>Adds <paramref name="property"/> to the end of the order the client cannot change, see <see cref="OrderBy"/>.</summary>
-    public AthenaPrestoExecutable<T> ThenBy<TValue>(Expression<Func<T, TValue>> property, bool descending = false)
-        => With(_query with { ForcedOrderBy = [.. _query.ForcedOrderBy, ServerSortItem(property, descending)] });
+    public AthenaPrestoExecutable<T> ThenBy<TValue>(Expression<Func<T, TValue>> property, bool descending = false, bool nullsFirst = false)
+        => With(_query with { ForcedOrderBy = [.. _query.ForcedOrderBy, ServerSortItem(property, descending, nullsFirst)] });
 
     /// <summary>
     /// Sorts the rows by <paramref name="property"/> when the client does not send <c>order</c>. Replaces the default
     /// order of the settings (<see cref="AthenaOptions.DefaultOrder"/>).
     /// </summary>
-    public AthenaPrestoExecutable<T> OrderByDefault<TValue>(Expression<Func<T, TValue>> property, bool descending = false)
-        => With(_query with { DefaultOrderBy = [ServerSortItem(property, descending)] });
+    public AthenaPrestoExecutable<T> OrderByDefault<TValue>(Expression<Func<T, TValue>> property, bool descending = false, bool nullsFirst = false)
+        => With(_query with { DefaultOrderBy = [ServerSortItem(property, descending, nullsFirst)] });
 
     /// <summary>Adds <paramref name="property"/> to the end of the default order, see <see cref="OrderByDefault"/>.</summary>
-    public AthenaPrestoExecutable<T> ThenByDefault<TValue>(Expression<Func<T, TValue>> property, bool descending = false)
-        => With(_query with { DefaultOrderBy = [.. _query.DefaultOrderBy, ServerSortItem(property, descending)] });
+    public AthenaPrestoExecutable<T> ThenByDefault<TValue>(Expression<Func<T, TValue>> property, bool descending = false, bool nullsFirst = false)
+        => With(_query with { DefaultOrderBy = [.. _query.DefaultOrderBy, ServerSortItem(property, descending, nullsFirst)] });
 
-    private AthenaSortItem ServerSortItem<TValue>(Expression<Func<T, TValue>> property, bool descending)
-        => _query.ServerSortItem(AthenaEntityMap.For<T>().GetColumn(property), descending);
+    private AthenaSortItem ServerSortItem<TValue>(Expression<Func<T, TValue>> property, bool descending, bool nullsFirst)
+        => _query.ServerSortItem(AthenaEntityMap.For<T>().GetColumn(property), descending, nullsFirst);
 
     /// <summary>
     /// Adds <c>column = value</c> (or <c>IS NULL</c>). The client cannot weaken this predicate.
