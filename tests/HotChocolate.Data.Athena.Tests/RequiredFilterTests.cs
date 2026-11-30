@@ -124,8 +124,6 @@ public class RequiredFilterTests
     public async Task The_schema_marks_the_required_columns_and_the_argument()
     {
         var sdl = (await CreateAsync()).Schema.ToString().Replace("\r", "");
-        System.IO.File.WriteAllText(@"C:\Users\Public\gql12.graphql", sdl);
-        System.IO.File.WriteAllText(@"C:\Users\Public\gql12.json", await RunAsync("{ events(where: { day: { eq: \"2024-01-01\" }, region: { eq: \"eu\" } }) { id } }"));
 
         Assert.Contains("events(where: EventRequiredFilterInput!", sdl.Replace("\n    ", ""));
 
