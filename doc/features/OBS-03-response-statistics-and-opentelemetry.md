@@ -55,6 +55,7 @@ builder.Services.AddOpenTelemetry()
 ## Пов'язані пункти
 
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
+- [GQL-11](GQL-11-defer.md) — Статистика у відповіді частинами стоїть в останній
 
 ---
 

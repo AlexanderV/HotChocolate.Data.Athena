@@ -124,6 +124,9 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.TotalCountWithPage"/>
     public bool? TotalCountWithPage { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.DeferTotalCount"/>
+    public bool? DeferTotalCount { get; set; }
+
     /// <summary>The most rows <c>totalCount</c> counts, see <see cref="AthenaOptions.MaxTotalCount"/>. <see cref="Unlimited"/> lifts it.</summary>
     public int? MaxTotalCount { get; set; }
 
@@ -219,6 +222,7 @@ public sealed class AthenaSettings
         options.Attribution = Attribution ?? options.Attribution;
         options.MaxTotalCount = Limit(MaxTotalCount, options.MaxTotalCount);
         options.TotalCountWithPage = TotalCountWithPage ?? options.TotalCountWithPage;
+        options.DeferTotalCount = DeferTotalCount ?? options.DeferTotalCount;
         options.ResultReader = ResultReader ?? options.ResultReader;
         options.MaxQueryLength = MaxQueryLength ?? options.MaxQueryLength;
         options.MaxScannedBytesPerQuery = MaxScannedBytesPerQuery switch
@@ -643,6 +647,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.TotalCountWithPage ?? default;
         set => Settings.TotalCountWithPage = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.DeferTotalCount"/>
+    public bool DeferTotalCount
+    {
+        get => Settings.DeferTotalCount ?? true;
+        set => Settings.DeferTotalCount = value;
     }
 
     /// <inheritdoc cref="AthenaSettings.MaxTotalCount"/>

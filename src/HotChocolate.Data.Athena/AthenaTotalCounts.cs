@@ -50,16 +50,25 @@ internal sealed class AthenaTotalCountTypes : TypeInterceptor
             return;
         }
 
-        type.Fields.Add(new ObjectFieldConfiguration(
+        var capped = new ObjectFieldConfiguration(
             FieldName,
             "True when the rows are more than totalCount: the count stopped at its limit.",
             TypeReference.Create(new NonNullTypeNode(new NamedTypeNode("Boolean"))),
-            resolver: null,
-            pureResolver: context => AthenaTotalCounts.IsCapped(context.Parent<object>())));
+            // A count that was put off (GQL-11) says whether it was capped once it is there.
+            resolver: async context => AthenaDeferredCounts.Of(context.Parent<object>()) is { } count
+                ? (await count.GetAsync(context.RequestAborted)).Capped
+                : AthenaTotalCounts.IsCapped(context.Parent<object>()),
+            pureResolver: null)
+        {
+            // Without it Hot Chocolate 16 never calls an asynchronous resolver in a deferred fragment.
+            IsParallelExecutable = true
+        };
+
+        type.Fields.Add(capped);
     }
 
     // The page types of Hot Chocolate: the runtime type of the schema type is the page itself or its base class.
-    private static bool IsPage(Type runtimeType)
+    internal static bool IsPage(Type runtimeType)
     {
         for (var type = runtimeType; type is not null; type = type.BaseType)
         {

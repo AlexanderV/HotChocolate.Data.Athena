@@ -49,6 +49,7 @@ SELECT count(*) FROM "events"                                    -- лише я�
 - [GQL-05](GQL-05-cursor-paging.md) — Курсорна пагінація (Relay connections)
 - [HC-01](HC-01-settings-consistency-check.md) — Узгодження `MaxPageSize` і `MaxLimit`
 - [GQL-16](GQL-16-server-sort-order.md) — Сортування з боку сервера
+- [GQL-11](GQL-11-defer.md) — `@defer` для `totalCount`
 
 ---
 

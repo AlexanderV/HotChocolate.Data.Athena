@@ -40,6 +40,7 @@ SELECT "id", "customer", count(*) OVER () AS "athena_total" FROM "orders" WHERE 
 
 - [COST-14](COST-14-capped-total-count.md) — `totalCount` з верхньою межею
 - [GQL-04](GQL-04-offset-paging.md) — Offset-пагінація з `totalCount`
+- [GQL-11](GQL-11-defer.md) — Відкладений через `@defer` підрахунок виконується окремо від сторінки
 
 ---
 

@@ -55,6 +55,7 @@ ORDER BY "kind" DESC, "id" ASC LIMIT 3
 - [AGG-01](AGG-01-aggregations.md) — Агрегації
 - [SEC-13](SEC-13-cursor-encryption.md) — Шифрування вмісту курсора
 - [SEC-18](SEC-18-cursor-key-rotation.md) — Ротація ключа підпису курсорів
+- [GQL-11](GQL-11-defer.md) — `@defer` для `totalCount`
 
 ---
 

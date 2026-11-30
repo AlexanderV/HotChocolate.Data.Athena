@@ -156,6 +156,15 @@ public static class AthenaRequestExecutorBuilderExtensions
     }
 
     /// <summary>
+    /// Turns <c>@defer</c> on (GQL-11): the client puts the expensive parts of a response - <c>totalCount</c>, aggregations,
+    /// relations - into a deferred fragment, and the rest comes first. A <c>totalCount</c> that is deferred is counted after
+    /// the page is returned; <see cref="AthenaOptions.DeferTotalCount"/> turns that off for an entity or a field. Without
+    /// this call (or <c>EnableDefer</c> of Hot Chocolate) the schema has no <c>@defer</c>.
+    /// </summary>
+    public static IRequestExecutorBuilder AddAthenaDefer(this IRequestExecutorBuilder builder)
+        => builder.AddAthenaTypes().TryAddTypeInterceptor<AthenaDeferredCountTypes>().ModifyOptions(o => o.EnableDefer = true);
+
+    /// <summary>
     /// Compares the settings of Hot Chocolate with those of the gateway when the executor of the schema is created:
     /// the <c>ExecutionTimeout</c> of a request against <see cref="AthenaOptions.QueryTimeout"/> and
     /// <see cref="AthenaOptions.TotalTimeout"/>, and the <c>MaxPageSize</c> of a field against
@@ -245,9 +254,38 @@ internal sealed class AthenaStatisticsListener : ExecutionDiagnosticEventListene
     {
         public void Dispose()
         {
-            if (context.Result is OperationResult result
-                && context.ContextData.TryGetValue(AthenaRequestScope.ContextDataKey, out var value)
-                && value is AthenaRequestScope { Queries: > 0 } scope)
+            if (context.Result is OperationResult result)
+            {
+                Add(result, context.ContextData);
+            }
+            else if (context.Result is ResponseStream stream)
+            {
+                // A response in parts (`@defer`): the deferred parts run queries after this point, so the statistics of the
+                // request are complete with the last part only.
+                var data = context.ContextData;
+                var parts = new ResponseStream(() => WithStatistics(stream, data), stream.Kind);
+
+                parts.RegisterForCleanup(stream);
+                context.Result = parts;
+            }
+        }
+
+        private static async IAsyncEnumerable<OperationResult> WithStatistics(ResponseStream stream, IDictionary<string, object?> data)
+        {
+            await foreach (var part in stream.ReadResultsAsync())
+            {
+                if (part.HasNext != true)
+                {
+                    Add(part, data);
+                }
+
+                yield return part;
+            }
+        }
+
+        private static void Add(OperationResult result, IDictionary<string, object?> data)
+        {
+            if (data.TryGetValue(AthenaRequestScope.ContextDataKey, out var value) && value is AthenaRequestScope { Queries: > 0 } scope)
             {
                 var extensions = result.Extensions ?? ImmutableOrderedDictionary<string, object?>.Empty;
                 result.Extensions = extensions.SetItem("athena", scope.ToExtension());

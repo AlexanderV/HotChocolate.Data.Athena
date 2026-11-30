@@ -714,13 +714,23 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
             take = DefaultPageSize(context);
         }
 
-        return ToCollectionSegmentAsync(
-            read ? null : context.ArgumentValue<int?>("skip"),
-            take,
-            includeItems: selection.IsSelected("items") || selection.IsSelected("pageInfo"),
-            includeTotalCount: selection.IsSelected("totalCount"),
-            cancellationToken);
+        var skip = read ? null : context.ArgumentValue<int?>("skip");
+        var includeItems = selection.IsSelected("items") || selection.IsSelected("pageInfo");
+        var includeTotalCount = selection.IsSelected("totalCount");
+        var deferred = IsCountDeferred(context);
+
+        return RecordingRefusals(() => ReadSegmentAsync(skip, take, includeItems, includeTotalCount, deferred, cancellationToken));
     }
+
+    // The client asked for the count with `@defer` and the server lets it wait (GQL-11).
+    private bool IsCountDeferred(IResolverContext context) => _options.DeferTotalCount && AthenaDeferredCounts.IsDeferred(context);
+
+    // The page as it is, or one that counts its rows when `totalCount` is read.
+    private TPage Counted<TPage>(TPage page, bool capped, bool deferred)
+        where TPage : class
+        => deferred
+            ? AthenaDeferredCounts.Later(page, token => ReadTotalAsync(include: true, token))
+            : AthenaTotalCounts.Mark(page, capped);
 
     public Task<CollectionSegment<T>> ToCollectionSegmentAsync(
         int? skip,
@@ -728,15 +738,19 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
         bool includeItems = true,
         bool includeTotalCount = false,
         CancellationToken cancellationToken = default)
-        => RecordingRefusals(() => ReadSegmentAsync(skip, take, includeItems, includeTotalCount, cancellationToken));
+        => RecordingRefusals(() => ReadSegmentAsync(skip, take, includeItems, includeTotalCount, deferred: false, cancellationToken));
 
     private async Task<CollectionSegment<T>> ReadSegmentAsync(
         int? skip,
         int? take,
         bool includeItems,
         bool includeTotalCount,
+        bool deferred,
         CancellationToken cancellationToken)
     {
+        // A count that waits is neither read now nor together with the page.
+        includeTotalCount &= !deferred;
+
         var offset = Skip(skip)._query.Skip ?? 0;
 
         if (includeItems)
@@ -747,7 +761,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
 
         var size = PageSize(Take(take)._query.Take, "take");
 
-        if (includeItems && includeTotalCount && CountsWithPage())
+        if (includeItems && includeTotalCount && !deferred && CountsWithPage())
         {
             return await ReadSegmentWithCountAsync(offset, size, cancellationToken);
         }
@@ -768,9 +782,10 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
             items.RemoveAt(size);
         }
 
-        return AthenaTotalCounts.Mark(
+        return Counted(
             new CollectionSegment<T>(items, new CollectionSegmentInfo(hasNextPage, offset > 0), countTask.Result.Count),
-            countTask.Result.Capped);
+            countTask.Result.Capped,
+            deferred);
     }
 
     // The page and its count in one statement fit a query whose rows are the rows of the table one by one.
@@ -851,7 +866,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
         bool includeItems = true,
         bool includeTotalCount = false,
         CancellationToken cancellationToken = default)
-        => ReadConnectionAsync(EntityKey, first, after, last, before, includeItems, includeTotalCount, cancellationToken);
+        => ReadConnectionAsync(EntityKey, first, after, last, before, includeItems, includeTotalCount, deferred: false, cancellationToken);
 
     // The DefaultPageSize of the field being resolved; `null` for a field without pages. The client did not ask for
     // it, so it is lowered to MaxLimit and never refused.
@@ -899,6 +914,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
             arguments.ContainsField("before") ? context.ArgumentValue<string?>("before") : null,
             includeItems: selection.IsSelected("edges") || selection.IsSelected("nodes") || selection.IsSelected("pageInfo"),
             includeTotalCount: selection.IsSelected("totalCount"),
+            deferred: IsCountDeferred(context),
             cancellationToken);
     }
 
@@ -928,6 +944,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
             before,
             includeItems,
             includeTotalCount,
+            deferred: false,
             cancellationToken);
 
     private Task<Connection<T>> ReadConnectionAsync(
@@ -938,8 +955,9 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
         string? before,
         bool includeItems,
         bool includeTotalCount,
+        bool deferred,
         CancellationToken cancellationToken)
-        => RecordingRefusals(() => ReadPageAsync(key, first, after, last, before, includeItems, includeTotalCount, cancellationToken));
+        => RecordingRefusals(() => ReadPageAsync(key, first, after, last, before, includeItems, includeTotalCount, deferred, cancellationToken));
 
     // The key is asked for only when the pages need it: distinct rows are identified by all their columns.
     private async Task<Connection<T>> ReadPageAsync(
@@ -950,6 +968,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
         string? before,
         bool includeItems,
         bool includeTotalCount,
+        bool deferred,
         CancellationToken cancellationToken)
     {
         if (_query.IsAggregate)
@@ -1024,7 +1043,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
         }
 
         var itemsTask = includeItems ? ExecuteAsync(page, cancellationToken) : Task.FromResult(new List<T>());
-        var countTask = ReadTotalAsync(includeTotalCount, cancellationToken);
+        var countTask = ReadTotalAsync(includeTotalCount && !deferred, cancellationToken);
 
         await Task.WhenAll(itemsTask, countTask);
 
@@ -1050,7 +1069,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
             edges.FirstOrDefault()?.Cursor,
             edges.LastOrDefault()?.Cursor);
 
-        return AthenaTotalCounts.Mark(new Connection<T>(edges, pageInfo, countTask.Result.Count), countTask.Result.Capped);
+        return Counted(new Connection<T>(edges, pageInfo, countTask.Result.Count), countTask.Result.Capped, deferred);
     }
 
     /// <summary>
@@ -1078,12 +1097,13 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
                 .Build());
         }
 
-        return ReadStoredResultAsync(
-            context.ArgumentValue<int?>("first"),
-            context.ArgumentValue<string?>("after"),
-            includeItems: selection.IsSelected("edges") || selection.IsSelected("nodes") || selection.IsSelected("pageInfo"),
-            includeTotalCount: selection.IsSelected("totalCount"),
-            cancellationToken);
+        var first = context.ArgumentValue<int?>("first");
+        var after = context.ArgumentValue<string?>("after");
+        var includeItems = selection.IsSelected("edges") || selection.IsSelected("nodes") || selection.IsSelected("pageInfo");
+        var includeTotalCount = selection.IsSelected("totalCount");
+        var deferred = IsCountDeferred(context);
+
+        return RecordingRefusals(() => ReadStoredResultAsync(first, after, includeItems, includeTotalCount, deferred, cancellationToken));
     }
 
     /// <inheritdoc cref="ToStoredResultConnectionAsync(IResolverContext, CancellationToken)"/>
@@ -1093,13 +1113,14 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
         bool includeItems = true,
         bool includeTotalCount = false,
         CancellationToken cancellationToken = default)
-        => RecordingRefusals(() => ReadStoredResultAsync(first, after, includeItems, includeTotalCount, cancellationToken));
+        => RecordingRefusals(() => ReadStoredResultAsync(first, after, includeItems, includeTotalCount, deferred: false, cancellationToken));
 
     private async Task<Connection<T>> ReadStoredResultAsync(
         int? first,
         string? after,
         bool includeItems,
         bool includeTotalCount,
+        bool deferred,
         CancellationToken cancellationToken)
     {
         if (_runner is not IAthenaStoredResultRunner reader)
@@ -1145,7 +1166,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
                 .Build());
         }
 
-        var countTask = ReadTotalAsync(includeTotalCount, cancellationToken);
+        var countTask = ReadTotalAsync(includeTotalCount && !deferred, cancellationToken);
         var rows = new List<IReadOnlyList<string?>>();
         var cursors = new List<AthenaStoredResultCursor>();
         IReadOnlyList<string> columns = [];
@@ -1249,12 +1270,13 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
 
         var total = await countTask;
 
-        return AthenaTotalCounts.Mark(
+        return Counted(
             new Connection<T>(
                 edges,
                 new ConnectionPageInfo(hasNextPage, hasPreviousPage: after is not null, edges.FirstOrDefault()?.Cursor, edges.LastOrDefault()?.Cursor),
                 total.Count),
-            total.Capped);
+            total.Capped,
+            deferred);
     }
 
     private static AthenaStoredResultCursor Next(AthenaStoredResultCursor position, string token, int rows)

@@ -487,6 +487,14 @@ public sealed class AthenaOptions
     public bool TotalCountWithPage { get; set; }
 
     /// <summary>
+    /// Whether a <c>totalCount</c> that the client asks for with <c>@defer</c> is counted after the page is returned (GQL-11),
+    /// in a schema with <c>AddAthenaDefer()</c>. <c>false</c> counts with the page as without <c>@defer</c>: the response still
+    /// comes in parts, but the first one waits for the count. On by default; can differ per entity and per field
+    /// (<see cref="AthenaSettings.DeferTotalCount"/>).
+    /// </summary>
+    public bool DeferTotalCount { get; set; } = true;
+
+    /// <summary>
     /// The number of queries that run in Athena at the same time, further queries wait in the gateway.
     /// </summary>
     public int MaxConcurrentQueries { get; set; } = 10;

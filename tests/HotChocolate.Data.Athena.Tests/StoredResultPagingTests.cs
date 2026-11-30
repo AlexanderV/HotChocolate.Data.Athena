@@ -410,6 +410,33 @@ public class StoredResultPagingTests
         return (await executor.ExecuteAsync(query)).ToJson();
     }
 
+    // GQL-11
+    [Fact]
+    public async Task A_deferred_total_count_of_stored_results_is_counted_after_the_page()
+    {
+        var executor = await TestGateway.BuildAsync(new ServiceCollection()
+            .AddSingleton<IAthenaQueryRunner>(_runner)
+            .AddAthenaGateway(o => o.CursorSigningKey = s_key)
+            .AddGraphQLServer()
+            .AddQueryType<Query>()
+            .AddFiltering()
+            .AddSorting()
+            .ModifyCostOptions(o => o.EnforceCostLimits = false)
+            .AddAthenaDefer());
+
+        await using var result = await executor.ExecuteAsync("{ events(first: 2) { nodes { id } ... @defer { totalCount } } }");
+        var json = new System.Text.StringBuilder();
+
+        await foreach (var part in Assert.IsAssignableFrom<IResponseStream>(result).ReadResultsAsync())
+        {
+            json.AppendLine(part.ToJson());
+        }
+
+        Assert.Contains("\"totalCount\": 7", json.ToString());
+        Assert.Single(_runner.Started);
+        Assert.Equal("SELECT count(*) FROM \"events\"", Assert.Single(_runner.Statements));
+    }
+
     /// <summary>Keeps the rows of the queries it has run, like Athena does.</summary>
     private sealed class StoredRunner(int rows) : IAthenaQueryRunner, IAthenaStoredResultRunner
     {
