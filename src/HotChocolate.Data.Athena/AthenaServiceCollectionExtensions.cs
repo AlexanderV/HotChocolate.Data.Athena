@@ -2,6 +2,7 @@ using Amazon.Athena;
 using Amazon.S3;
 using HotChocolate.Data.Athena;
 using HotChocolate.Data.Athena.Sql;
+using HotChocolate.Resolvers;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -12,6 +13,10 @@ namespace Microsoft.Extensions.DependencyInjection;
 
 public static class AthenaServiceCollectionExtensions
 {
+    // A service that runs queries is made with the scope of the GraphQL request, not with that of the field it is made for.
+    private static T Joined<T>(IServiceProvider services)
+        => ActivatorUtilities.CreateInstance<T>(services, services.GetRequiredService<AthenaScopeLink>().Scope);
+
     /// <summary>
     /// Registers the Athena gateway. Unless an <see cref="IAmazonAthena"/> is registered,
     /// a client with the default AWS credentials and region resolution is used.
@@ -49,10 +54,14 @@ public static class AthenaServiceCollectionExtensions
         services.TryAddSingleton<IAthenaQuotaStore>(sp => new MemoryAthenaQuotaStore(sp.GetService<TimeProvider>()));
         services.TryAddSingleton<AthenaScanQuotaTracker>();
         services.TryAddScoped<AthenaRequestScope>();
-        services.TryAddScoped<IAthenaJobs, AthenaJobs>();
-        services.TryAddScoped<IAthenaHistory, AthenaHistory>();
-        services.TryAddScoped<IAthenaPartitions, AthenaPartitions>();
-        services.TryAddScoped<IAthenaQueryFactory, AthenaQueryFactory>();
+
+        // A field of the query type has a service scope of its own: what runs queries there counts them for the request.
+        services.TryAddScoped<AthenaScopeLink>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IServiceScopeInitializer, AthenaScopeInitializer>());
+        services.TryAddScoped<IAthenaJobs>(sp => Joined<AthenaJobs>(sp));
+        services.TryAddScoped<IAthenaHistory>(sp => Joined<AthenaHistory>(sp));
+        services.TryAddScoped<IAthenaPartitions>(sp => Joined<AthenaPartitions>(sp));
+        services.TryAddScoped<IAthenaQueryFactory>(sp => Joined<AthenaQueryFactory>(sp));
 
         return services;
     }

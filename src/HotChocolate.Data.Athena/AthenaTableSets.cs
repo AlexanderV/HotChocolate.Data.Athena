@@ -265,7 +265,7 @@ internal static class AthenaTableSetRegistration
         set = builder.Build(name);
 
         services.AddSingleton(set);
-        services.TryAddScoped<IAthenaTables, AthenaTables>();
+        services.TryAddScoped<IAthenaTables>(sp => ActivatorUtilities.CreateInstance<AthenaTables>(sp, sp.GetRequiredService<AthenaScopeLink>().Scope));
 
         return services;
     }

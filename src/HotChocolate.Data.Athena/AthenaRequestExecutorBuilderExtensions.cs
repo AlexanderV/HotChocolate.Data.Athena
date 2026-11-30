@@ -254,6 +254,13 @@ internal sealed class AthenaStatisticsListener : ExecutionDiagnosticEventListene
     {
         public void Dispose()
         {
+            // A request whose queries all came from the factory has no field that left its scope here.
+            if (!context.ContextData.ContainsKey(AthenaRequestScope.ContextDataKey)
+                && context.RequestServices.GetService<AthenaRequestScope>() is { } scope)
+            {
+                context.ContextData[AthenaRequestScope.ContextDataKey] = scope;
+            }
+
             if (context.Result is OperationResult result)
             {
                 Add(result, context.ContextData);
