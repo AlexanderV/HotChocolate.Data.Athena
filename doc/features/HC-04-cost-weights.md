@@ -133,3 +133,4 @@ builder.Services.AddSingleton<IAthenaTableSizes, Inventory>();
 - [COST-23](COST-23-default-cost-limits.md): типові межі вартості шлюзу
 - [GQL-03](GQL-03-graphql-language-features.md): `MaxFieldCost` і запит, у якому весь `where` — змінна
 - Відкритий пункт [чекліста](../checklist.md): HC-16 (опт-ін Hot Chocolate на запит із важкою вагою)
+- [HC-05](HC-05-greendonut-data.md) — поле з `QueryContext<T>` повертає `Connection<T>`: його вагу задають за назвою

@@ -169,7 +169,7 @@ public static class AthenaResolverContextExtensions
         query = query.WithServerOrder(options.DefaultOrder, options.ForcedOrder, typeof(T));
 
         // The second stage of the interceptors: the last word of the server over what the client chose.
-        return AthenaClientArguments.Apply(context, CreateExecutable<T>(context, query, options))
+        return AthenaClientArguments.Apply(context, CreateExecutable<T>(context, query, options, guard))
             .Revise(final => ApplyFinal(context, typeof(T), final));
     }
 
@@ -342,7 +342,8 @@ public static class AthenaResolverContextExtensions
     private static AthenaPrestoExecutable<T> CreateExecutable<T>(
         IResolverContext context,
         AthenaQueryDefinition query,
-        AthenaOptions options)
+        AthenaOptions options,
+        AthenaColumnGuard? guard = null)
         where T : class
     {
         // Query fields get a service scope of their own, the statistics belong to the whole request.
@@ -365,7 +366,8 @@ public static class AthenaResolverContextExtensions
             // The audit and the idempotency key (the path of the field) need to know where the query came from.
             scope is { IsAudited: true } or { IdempotencyKey: not null } or { ExplainAsked: true } || options.Attribution != AthenaAttribution.None || options.IncludeStatisticsInExtensions
                 ? AthenaAuditOrigin.From(context)
-                : null);
+                : null,
+            guard);
     }
 
     /// <summary>

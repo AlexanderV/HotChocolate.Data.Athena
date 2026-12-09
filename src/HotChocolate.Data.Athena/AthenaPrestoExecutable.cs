@@ -16,13 +16,16 @@ namespace HotChocolate.Data.Athena;
 /// A deferred Athena query. The SQL is generated, validated with the Presto grammar
 /// and sent to Athena when the execution engine asks for the result.
 /// </summary>
-public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
+public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : class
 {
     private readonly IAthenaQueryRunner _runner;
     private readonly AthenaOptions _options;
     private readonly AthenaQueryDefinition _query;
     private readonly AthenaRequestScope? _scope;
     private readonly AthenaAuditOrigin? _origin;
+
+    // What the user may use of the columns, for what the client says (HC-05); a query made by hand has none.
+    private readonly AthenaColumnGuard? _guard;
 
     public AthenaPrestoExecutable(
         IAthenaQueryRunner runner,
@@ -38,13 +41,15 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
         AthenaOptions options,
         AthenaQueryDefinition query,
         AthenaRequestScope? scope,
-        AthenaAuditOrigin? origin)
+        AthenaAuditOrigin? origin,
+        AthenaColumnGuard? guard = null)
     {
         _runner = runner;
         _options = options;
         _query = query;
         _scope = scope;
         _origin = origin;
+        _guard = guard;
     }
 
     public override object Source => _query;
@@ -215,7 +220,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
         // The order of the settings was read when the query was created.
         var query = _query.WithServerOrder(settings.DefaultOrder, settings.ForcedOrder, typeof(T));
 
-        return new AthenaPrestoExecutable<T>(_runner, options, query, _scope, _origin);
+        return new AthenaPrestoExecutable<T>(_runner, options, query, _scope, _origin, _guard);
     }
 
     /// <summary>
@@ -295,7 +300,7 @@ public sealed class AthenaPrestoExecutable<T> : Executable<T> where T : class
             ? throw new InvalidOperationException("Time travel and sampling read a table: the rows come from a query of the server here.")
             : query;
 
-    private AthenaPrestoExecutable<T> With(AthenaQueryDefinition query) => new(_runner, _options, query, _scope, _origin);
+    private AthenaPrestoExecutable<T> With(AthenaQueryDefinition query) => new(_runner, _options, query, _scope, _origin, _guard);
 
     private void EnsurePartitionFilter() => EnsurePartitionFilter(_query, _options);
 

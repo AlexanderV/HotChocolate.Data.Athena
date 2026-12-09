@@ -98,6 +98,8 @@ internal sealed class AthenaQueryFactory(
                     MaskedColumns = guard.Masked
                 }).WithServerOrder(settings.DefaultOrder, settings.ForcedOrder, typeof(T)),
                 (query, interceptor) => interceptor.Apply(typeof(T), query, services)),
-            scope);
+            scope,
+            origin: null,
+            guard);
     }
 }

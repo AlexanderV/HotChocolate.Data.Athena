@@ -231,6 +231,7 @@
 | [HC-02](HC-02-schema-without-code.md) | Схема без коду: `AddAthenaEntity<T>` | клієнт у межах сервера |
 | [HC-03](HC-03-athena-defaults.md) | Fluent API, schema-first і `AddAthenaDefaults()` | сервер |
 | [HC-04](HC-04-cost-weights.md) | Ваги для аналізу вартості Hot Chocolate: `AddAthenaCostWeights` | сервер |
+| [HC-05](HC-05-greendonut-data.md) | Інтеграція з `GreenDonut.Data`: `QueryContext<T>`, `PagingArguments`, `Page<T>` | сервер |
 | [HC-17](HC-17-final-query-stage.md) | Останнє слово сервера: другий етап перехоплювача | сервер |
 
 ### Стійкість, кеш і продуктивність

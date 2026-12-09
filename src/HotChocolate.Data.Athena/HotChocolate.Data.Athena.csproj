@@ -13,6 +13,7 @@
     <PackageReference Include="Antlr4BuildTasks" Version="12.14.0" PrivateAssets="all" />
     <PackageReference Include="AWSSDK.Athena" Version="4.0.100.15" />
     <PackageReference Include="AWSSDK.S3" Version="4.0.23" />
+    <PackageReference Include="GreenDonut.Data" Version="16.6.7" />
     <PackageReference Include="HotChocolate.CostAnalysis" Version="16.6.7" />
     <PackageReference Include="HotChocolate.Data" Version="16.6.7" />
     <PackageReference Include="HotChocolate.Types.OffsetPagination" Version="16.6.7" />

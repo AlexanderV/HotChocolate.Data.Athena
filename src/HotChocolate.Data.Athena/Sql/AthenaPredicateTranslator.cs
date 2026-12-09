@@ -13,11 +13,13 @@ internal sealed class AthenaPredicateTranslator
 {
     private readonly AthenaEntityMap _map;
     private readonly ParameterExpression _row;
+    private readonly Func<AthenaColumn, AthenaColumn>? _use;
 
-    private AthenaPredicateTranslator(AthenaEntityMap map, ParameterExpression row)
+    private AthenaPredicateTranslator(AthenaEntityMap map, ParameterExpression row, Func<AthenaColumn, AthenaColumn>? use = null)
     {
         _map = map;
         _row = row;
+        _use = use;
     }
 
     /// <summary>
@@ -25,12 +27,23 @@ internal sealed class AthenaPredicateTranslator
     /// <c>&amp;&amp;</c> at the top become predicates of their own: each of them holds for every row, so it
     /// may restrict a partition column.
     /// </summary>
+    /// <param name="query">The query.</param>
+    /// <param name="predicate">The condition.</param>
+    /// <param name="map">The entity the condition is about.</param>
+    /// <param name="use">
+    /// Gives the column a condition of the client reads (HC-05): it asks whether the user may filter by it and returns what the
+    /// user sees, masked or not. A condition of the server reads the columns as they are.
+    /// </param>
     /// <exception cref="NotSupportedException">A part of the predicate has no translation.</exception>
-    public static AthenaQueryDefinition Apply(AthenaQueryDefinition query, LambdaExpression predicate, AthenaEntityMap map)
+    public static AthenaQueryDefinition Apply(
+        AthenaQueryDefinition query,
+        LambdaExpression predicate,
+        AthenaEntityMap map,
+        Func<AthenaColumn, AthenaColumn>? use = null)
     {
         ArgumentNullException.ThrowIfNull(predicate);
 
-        var term = new AthenaPredicateTranslator(map, predicate.Parameters[0]).Translate(predicate.Body);
+        var term = new AthenaPredicateTranslator(map, predicate.Parameters[0], use).Translate(predicate.Body);
 
         foreach (var conjunct in term is And all ? all.Terms : [term])
         {
@@ -460,7 +473,14 @@ internal sealed class AthenaPredicateTranslator
 
         if (owner == _row)
         {
-            return _map.FindByMember(member.Member) is { } column ? new ColumnOperand(column, column.Sql, IsRoot: true) : null;
+            if (_map.FindByMember(member.Member) is not { } found)
+            {
+                return null;
+            }
+
+            var column = _use?.Invoke(found) ?? found;
+
+            return new ColumnOperand(column, column.Sql, IsRoot: true);
         }
 
         // A field of a row: "place"."city".
@@ -512,7 +532,7 @@ internal sealed class AthenaPredicateTranslator
         }
     }
 
-    private static object? Evaluate(Expression expression)
+    internal static object? Evaluate(Expression expression)
     {
         switch (expression)
         {

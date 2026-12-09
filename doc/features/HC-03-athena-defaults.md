@@ -148,3 +148,4 @@ SELECT "id", "size" FROM "zoo_db"."analytics_logs" WHERE "size" > 0 ORDER BY "si
 - [API-20](API-20-settings-layers.md) — рівні налаштувань, у тому числі поля
 - Відкриті пункти [чекліста](../checklist.md): HC-10 / HC-11 (динамічна схема), HC-13 (`node(id:)`)
 - [HC-04](HC-04-cost-weights.md) — ваги для аналізу вартості на поля, які створює `UseAthena`, `AddAthenaDefaults()` і `@athenaTable`
+- [HC-05](HC-05-greendonut-data.md) — `QueryContext<T>`, `PagingArguments` і `Page<T>`: ті самі поля з завантажувачем
