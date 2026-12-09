@@ -53,7 +53,10 @@ public sealed partial class AthenaQueryRunner : IAthenaPartitionRunner
                 enabled ? CreateProjection(parameters, key.Name) : null))],
             parameters.TryGetValue("table_type", out var type) && string.Equals(type, "ICEBERG", StringComparison.OrdinalIgnoreCase),
             enabled,
-            parameters.GetValueOrDefault("storage.location.template"));
+            parameters.GetValueOrDefault("storage.location.template"))
+        {
+            Parameters = new Dictionary<string, string>(parameters, StringComparer.OrdinalIgnoreCase)
+        };
     }
 
     private static AthenaPartitionProjection? CreateProjection(IDictionary<string, string> parameters, string column)

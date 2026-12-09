@@ -204,6 +204,9 @@ internal sealed class AthenaDefaultsInterceptor(AthenaDefaultsOptions options) :
         if (table is { } source)
         {
             ops.ResolveList(descriptor, source);
+
+            // The table is in the document only, and the weights of the cost analysis want it (HC-04).
+            descriptor.Extend().Configuration.Features.Set(new AthenaFieldShape(ops.Entity, source));
         }
 
         var shaped = descriptor.CreateConfiguration();
@@ -223,6 +226,16 @@ internal sealed class AthenaDefaultsInterceptor(AthenaDefaultsOptions options) :
     // The entity of a field that returns an executable (or a task of one), when it is an entity of Athena.
     private Type? EntityOf(ObjectFieldConfiguration field)
     {
+        var entity = ExecutableEntityOf(field);
+
+        return entity is { IsClass: true } && (options.Entities.Contains(entity) || entity.IsDefined(typeof(AthenaTableAttribute), inherit: true))
+            ? entity
+            : null;
+    }
+
+    // `T` of the `IExecutable<T>` a field returns, also as the result of a task.
+    internal static Type? ExecutableEntityOf(ObjectFieldConfiguration field)
+    {
         var result = field.ResultType ?? (field.ResolverMember ?? field.Member) switch
         {
             MethodInfo method => method.ReturnType,
@@ -239,11 +252,7 @@ internal sealed class AthenaDefaultsInterceptor(AthenaDefaultsOptions options) :
             ? null
             : new[] { result }.Concat(result.GetInterfaces()).FirstOrDefault(t => t.IsGenericType && t.GetGenericTypeDefinition() == typeof(IExecutable<>));
 
-        var entity = executable?.GetGenericArguments()[0];
-
-        return entity is { IsClass: true } && (options.Entities.Contains(entity) || entity.IsDefined(typeof(AthenaTableAttribute), inherit: true))
-            ? entity
-            : null;
+        return executable?.GetGenericArguments()[0];
     }
 
     // The field has the filter, the order or the arguments of the library, or the paging of Hot Chocolate: the author shaped it.

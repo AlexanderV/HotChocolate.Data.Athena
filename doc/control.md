@@ -388,6 +388,7 @@
 | --- | --- | --- | --- |
 | [HC-17](features/HC-17-final-query-stage.md) останнє слово сервера | не потрібно: рішення сервера | `AddAthenaFinalQuery(final => …)` або `ApplyFinal` в `IAthenaQueryInterceptor`: сутність, поле, користувач, запит після аргументів клієнта; змінити або відхилити | не діє на запити `IAthenaQueryFactory`; розмір курсорної сторінки (`first`) етап не бачить; запит — текст SQL |
 | [HC-03](features/HC-03-athena-defaults.md) fluent API, значення за замовчуванням і schema-first | не потрібно: це форма схеми, яку задає сервер; клієнт користується отриманими аргументами | `field.UseAthena<T>(table, o => …)`: `Kind`, `Arguments`, `Filtering`, `Sorting`, `RequiredFiltering`, `TotalCount`, `BackwardPaging`; `AddAthenaDefaults(o => …)`: `Entity<T>(schemaName)`, `Arguments`, `Filtering`, `Sorting`, `RequiredFiltering`; `@athenaTable(name:)` у документі | у документі лише списки; пару «сутність — таблиця» для перевірки під час старту не реєструє |
+| [HC-04](features/HC-04-cost-weights.md) ваги для аналізу вартості Hot Chocolate | не потрібно: клієнт бачить лише `@cost(weight: …)` у схемі; запит, що перевищує `MaxFieldCost`, відхиляє Hot Chocolate | `AddAthenaCostWeights(o => …)`: `Table(таблиця, вага)`, `Field("Тип.поле", вага)`, `FromTableSizes(s => …)` (`BytesPerWeight`, `MinWeight`, `MaxWeight`, `UnknownWeight`, `Weight`); `IAthenaTableSizes` для свого джерела розмірів; межі — `ModifyCostOptions` | вага стосується всієї таблиці, не партицій запиту; розмір читається один раз під час збирання схеми |
 | [HC-02](features/HC-02-schema-without-code.md) схема без коду | генеровані поля сутності: список, сторінка, курсорна пагінація, агрегат, запис за ключем; їхні аргументи | `AddAthenaEntity<T>(name, table, o => …)`: `Fields`, `Arguments`, `Filtering`, `Sorting`, `TotalCount`, `BackwardPaging`, `Settings`, `Aggregation`; решта — рівні налаштувань, авторизація колонок, фільтри рядків | імена полів фіксовані; зв'язки, мутації й `node(id:)` не генеруються; поле за ключем не задає партиції |
 | [HC-01](features/HC-01-settings-consistency-check.md) узгодження налаштувань Hot Chocolate і шлюзу | не потрібно: стосується конфігурації сервера | `AddAthenaSettingsCheck()` на побудовнику схеми; `SettingsCheck.Mode`: `Off` / `Warn` / `Fail` | поля сторінок не з Athena; рівні налаштувань не накладаються |
 
@@ -475,7 +476,7 @@
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16 |
 | Джерела й типи | SRC-20, SRC-21, FLT-12, AGG-18, TYPE-10 – TYPE-18, MIX-05 – MIX-07 |
-| GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-04, HC-05, HC-07 – HC-12, HC-14 |
+| GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-05, HC-07 – HC-12, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
 

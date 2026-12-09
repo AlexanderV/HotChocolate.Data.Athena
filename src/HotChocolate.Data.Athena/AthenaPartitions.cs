@@ -38,7 +38,11 @@ public sealed record AthenaPartitionTable(
     IReadOnlyList<AthenaPartitionColumn> Columns,
     bool IsIceberg,
     bool ProjectionEnabled,
-    string? LocationTemplate);
+    string? LocationTemplate)
+{
+    /// <summary>The properties of the table in the catalog (Glue <c>Parameters</c>): <c>totalSize</c>, <c>numRows</c>, ….</summary>
+    public IReadOnlyDictionary<string, string> Parameters { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>The value of a partition column in a partition.</summary>
 public sealed record AthenaPartitionValue(string Column, string? Value);

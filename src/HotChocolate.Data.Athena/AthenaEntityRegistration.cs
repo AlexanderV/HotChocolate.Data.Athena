@@ -260,6 +260,7 @@ internal static class AthenaEntityFieldBuilder
                 options.Aggregation?.Invoke(settings);
             });
             field.Resolve(async context => await context.AthenaAggregation<T>(table).ExecuteAsync(context.RequestAborted));
+            field.Extend().Configuration.Features.Set(new AthenaFieldShape(typeof(T), table));
         }
 
         if (fields.HasFlag(AthenaEntityFields.ByKey))
@@ -304,6 +305,7 @@ internal static class AthenaEntityFieldBuilder
 
             return await context.AthenaQuery<T>(table).WhereColumn(guard.Mask(key), value).FirstOrDefaultAsync(context.RequestAborted);
         });
+        field.Extend().Configuration.Features.Set(new AthenaFieldShape(typeof(T), table));
     }
 
     // The key is never null. A value type is not null by itself; a string needs the mark.

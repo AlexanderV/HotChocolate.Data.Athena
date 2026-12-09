@@ -292,6 +292,27 @@ public static class AthenaRequestExecutorBuilderExtensions
     }
 
     /// <summary>
+    /// Gives the fields that read Athena weights in the cost analysis of Hot Chocolate (HC-04): one for a table, one for a field
+    /// by its coordinates, or one derived from the size of the table. Hot Chocolate weighs every field with a resolver 10
+    /// whatever it reads; with these a query of a table of terabytes weighs more than one of a table of rows, and
+    /// <c>MaxFieldCost</c> refuses it before a statement is sent. Nothing changes without this call.
+    /// </summary>
+    /// <param name="builder">The schema builder.</param>
+    /// <param name="configure">Gives the weights.</param>
+    public static IRequestExecutorBuilder AddAthenaCostWeights(
+        this IRequestExecutorBuilder builder,
+        Action<AthenaCostWeightOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(configure);
+
+        var options = new AthenaCostWeightOptions();
+        configure(options);
+
+        return builder.TryAddTypeInterceptor(new AthenaCostWeightInterceptor(options));
+    }
+
+    /// <summary>
     /// Writes the statistics of the Athena queries of a request into the <c>extensions</c> of its response
     /// when <see cref="AthenaOptions.IncludeStatisticsInExtensions"/> is set.
     /// </summary>

@@ -170,6 +170,9 @@ internal static class AthenaAggregationField
     {
         AthenaAggregationModel model;
 
+        // The table is named by the resolver; the weights of the cost analysis know the entity (HC-04).
+        descriptor.Extend().Configuration.Features.Set(new AthenaFieldShape(typeof(T), null));
+
         try
         {
             model = AthenaAggregationModel.Create(typeof(T), settings);

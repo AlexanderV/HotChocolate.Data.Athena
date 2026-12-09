@@ -106,11 +106,11 @@ public static class AthenaFieldExtensions
     }
 }
 
-/// <summary>Tells <c>AddAthenaDefaults()</c> that the field has been shaped by the library already.</summary>
-internal sealed class AthenaFieldShape
-{
-    public static readonly AthenaFieldShape Instance = new();
-}
+/// <summary>
+/// Tells <c>AddAthenaDefaults()</c> that the field has been shaped by the library already, and the weights of the cost analysis
+/// (HC-04) which entity and which table the field reads, when the schema knows it.
+/// </summary>
+internal sealed record AthenaFieldShape(Type Entity, AthenaTable? Table);
 
 internal static class AthenaFieldBuilder
 {
@@ -157,7 +157,7 @@ internal static class AthenaFieldBuilder
             Resolve<T>(field, options.Kind, source);
         }
 
-        field.Extend().Configuration.Features.Set(AthenaFieldShape.Instance);
+        field.Extend().Configuration.Features.Set(new AthenaFieldShape(typeof(T), table));
     }
 
     // where and order; the order of the middleware is paging, filtering, sorting like on the attributes.

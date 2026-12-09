@@ -106,3 +106,4 @@ SELECT "id", "region" FROM "sales"."orders" WHERE "id" = 'o-1' LIMIT 1
 - [GQL-10](GQL-10-interfaces-and-unions.md) — Інтерфейси та union над таблицею з дискримінатором
 - [GQL-12](GQL-12-partition-contract-in-the-schema.md) — `RequiredFiltering` у згенерованих полів
 - [HC-03](HC-03-athena-defaults.md) — `UseAthena<T>` і `AddAthenaDefaults()`: ті самі поля для типів у коді й для документа
+- [HC-04](HC-04-cost-weights.md) — ваги для аналізу вартості на поля, які створює `AddAthenaEntity<T>`

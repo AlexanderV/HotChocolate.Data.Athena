@@ -50,6 +50,9 @@ public static class AthenaServiceCollectionExtensions
             sp.GetService<TimeProvider>()));
         services.TryAddSingleton<AthenaWorkGroupChecker>();
         services.TryAddSingleton<AthenaTableChecker>();
+        services.TryAddSingleton<IAthenaTableSizes>(sp => new AthenaTableSizes(
+            sp.GetRequiredService<IAthenaQueryRunner>(),
+            sp.GetRequiredService<IOptions<AthenaOptions>>()));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, AthenaStartupCheck>());
         services.TryAddSingleton<IAthenaQuotaStore>(sp => new MemoryAthenaQuotaStore(sp.GetService<TimeProvider>()));
         services.TryAddSingleton<AthenaScanQuotaTracker>();
