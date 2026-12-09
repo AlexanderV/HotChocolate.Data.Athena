@@ -7,6 +7,7 @@ using HotChocolate.Data.Filters;
 using HotChocolate.Resolvers;
 using HotChocolate.Types;
 using HotChocolate.Types.Descriptors;
+using HotChocolate.Types.Pagination;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
@@ -169,6 +170,9 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
         var childType = GetElementType(property.PropertyType) ?? property.PropertyType;
         var isMany = childType != property.PropertyType;
 
+        // A property of type Connection<T> is read as pages: every parent gets its own page of the related rows (HC-06).
+        var isConnection = IsConnection(property.PropertyType);
+
         IAthenaRelationResolver resolver;
 
         try
@@ -177,7 +181,8 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
                 typeof(AthenaRelationResolver<>).MakeGenericType(childType),
                 this,
                 property.DeclaringType!,
-                isMany)!;
+                isMany,
+                isConnection)!;
         }
         catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException reason)
         {
@@ -197,6 +202,11 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
                         $"The relation `{property.DeclaringType!.Name}.{property.Name}` reads one row: it cannot have the arguments "
                         + "`skip` and `take`. Remove AthenaArguments.Paging from the relation.")
                     .Build());
+            }
+
+            if (isConnection)
+            {
+                CheckConnection(property, field.Arguments.Select(argument => argument.Name));
             }
         });
 
@@ -226,14 +236,43 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
         }
     }
 
+    // A connection is read by the arguments of its pages: the offset and the removal of equal rows have no meaning there.
+    private static void CheckConnection(PropertyInfo property, IEnumerable<string> arguments)
+    {
+        var names = arguments.ToArray();
+        var name = $"`{property.DeclaringType!.Name}.{property.Name}`";
+
+        if (!names.Contains("first"))
+        {
+            throw new SchemaException(SchemaErrorBuilder.New()
+                .SetMessage($"The relation {name} is a connection: it needs [UsePaging], which gives it the arguments `first` and `after`.")
+                .Build());
+        }
+
+        if (names.FirstOrDefault(argument => argument is "skip" or "take" or "distinct") is { } offending)
+        {
+            throw new SchemaException(SchemaErrorBuilder.New()
+                .SetMessage(
+                    $"The relation {name} is a connection: it pages by `first`, `after`, `last` and `before`, so it cannot have the argument `{offending}`. "
+                    + "Remove it from [UseAthenaArguments].")
+                .Build());
+        }
+    }
+
+    internal static bool IsConnection(Type type)
+        => type is { IsGenericType: true } && type.GetGenericTypeDefinition() == typeof(Connection<>);
+
+    /// <summary>The type of the related rows of a to-many relation: the element of a collection or of a connection.</summary>
     internal static Type? GetElementType(Type type)
         => type == typeof(string)
             ? null
-            : type.IsArray
-                ? type.GetElementType()
-                : type.GetInterfaces().Append(type)
-                    .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))
-                    ?.GetGenericArguments()[0];
+            : IsConnection(type)
+                ? type.GetGenericArguments()[0]
+                : type.IsArray
+                    ? type.GetElementType()
+                    : type.GetInterfaces().Append(type)
+                        .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))
+                        ?.GetGenericArguments()[0];
 }
 
 internal interface IAthenaRelationResolver
@@ -249,11 +288,13 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
     private readonly PropertyInfo? _parentPartition;
     private readonly AthenaColumn? _childPartition;
     private readonly bool _isMany;
+    private readonly bool _isConnection;
 
-    public AthenaRelationResolver(AthenaRelationAttribute relation, Type parentType, bool isMany)
+    public AthenaRelationResolver(AthenaRelationAttribute relation, Type parentType, bool isMany, bool isConnection)
     {
         _relation = relation;
         _isMany = isMany;
+        _isConnection = isConnection;
 
         relation.RequirePlainKeys(parentType, typeof(TChild));
 
@@ -360,17 +401,26 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         // A parent without a key, or without the partition its rows are in, has no related rows.
         if (keys.Any(key => key is null) || (_parentPartition is not null && partition is null))
         {
-            return _isMany ? new List<TChild>() : null;
+            return _isConnection
+                ? new Connection<TChild>([], new ConnectionPageInfo(false, false, null, null), 0)
+                : _isMany ? new List<TChild>() : null;
         }
 
         var scope = context.RequestServices.GetRequiredService<AthenaRequestScope>();
 
-        // Every parent of the page resolves the same selection and shares its loader.
-        var loader = scope.GetOrAddLoader(context.Selection, () => CreateLoader(context));
         var key = NormalizeKey(keys);
         var loaderKey = partition is null
             ? key
             : (key, Normalize(partition, _parentPartition!, _childPartition!));
+
+        // Every parent of the page resolves the same selection and shares its loader.
+        if (_isConnection)
+        {
+            return await scope.GetOrAddLoader(context.Selection, () => CreateConnectionLoader(context))
+                .LoadAsync(loaderKey, context.RequestAborted);
+        }
+
+        var loader = scope.GetOrAddLoader(context.Selection, () => CreateLoader(context));
         var children = await loader.LoadAsync(loaderKey, context.RequestAborted) ?? [];
 
         return _isMany ? children.ToList() : children.FirstOrDefault();
@@ -382,7 +432,8 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
             ? Normalize(values[0]!, _parentKeys[0], _childKeys[0])
             : new AthenaKeyTuple([.. values.Select((value, i) => Normalize(value!, _parentKeys[i], _childKeys[i]))]);
 
-    private RelationLoader CreateLoader(IResolverContext context)
+    // The query of the batch: what the field asks for of the related rows, with the keys they are matched to the parents by.
+    private AthenaPrestoExecutable<TChild> CreateBatchQuery(IResolverContext context)
     {
         var query = context.AthenaQuery<TChild>(_relation.Table);
 
@@ -412,6 +463,27 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         {
             query = query.AllowFullScan();
         }
+
+        return query;
+    }
+
+    private ConnectionLoader CreateConnectionLoader(IResolverContext context)
+    {
+        var query = CreateBatchQuery(context);
+        var options = query.Options;
+
+        return new ConnectionLoader(
+            query,
+            query.ReadGroupPageRequest(context, _relation.MaxPerParent > 0 ? _relation.MaxPerParent : null),
+            _childKeys,
+            _childPartition,
+            options.MaxLimit,
+            new AthenaBatchScheduler(options.RelationBatchWindow));
+    }
+
+    private RelationLoader CreateLoader(IResolverContext context)
+    {
+        var query = CreateBatchQuery(context);
 
         // `skip` and `take` of the field count the rows of each parent, the batch is limited below.
         query = query.LimitPerGroup(
@@ -472,7 +544,7 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
                 return await LoadFromPartitionsAsync(keys.Cast<(object Key, object Partition)>().ToArray(), cancellationToken);
             }
 
-            var children = await WhereKeys(query, keys)
+            var children = await WhereKeys(query, childKeys, keys)
                 // The rows are grouped by the key right below.
                 .GroupedByInList()
                 .Take(maxRows)
@@ -480,8 +552,8 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
                 .ToListAsync(cancellationToken);
 
             return children
-                .Where(child => KeyOf(child) is not null)
-                .ToLookup(child => KeyOf(child)!);
+                .Where(child => KeyOf(child, childKeys) is not null)
+                .ToLookup(child => KeyOf(child, childKeys)!);
         }
 
         // The partitions of the parents come first: without them the whole child table is scanned for the keys.
@@ -491,6 +563,7 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         {
             var children = await WhereKeys(
                     query.WhereIn(childPartition!, keys.Select(k => k.Partition).Distinct()),
+                    childKeys,
                     keys.Select(k => k.Key).Distinct().ToArray())
                 .GroupedByInList()
                 .Take(maxRows)
@@ -499,24 +572,69 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
 
             // A row belongs to the parent with both its key and its partition.
             return children
-                .Where(child => KeyOf(child) is not null && childPartition!.Property.GetValue(child) is not null)
-                .ToLookup(child => (object)(KeyOf(child)!, childPartition!.Property.GetValue(child)!));
+                .Where(child => KeyOf(child, childKeys) is not null && childPartition!.Property.GetValue(child) is not null)
+                .ToLookup(child => (object)(KeyOf(child, childKeys)!, childPartition!.Property.GetValue(child)!));
         }
+    }
 
-        // One column is compared with `IN`, several as tuples: `(a, b) IN ((1, 'x'), (2, 'y'))`.
-        private AthenaPrestoExecutable<TChild> WhereKeys(AthenaPrestoExecutable<TChild> source, IReadOnlyCollection<object> keys)
-            => childKeys.Length == 1
-                ? source.WhereIn(childKeys[0], keys)
-                : source.WhereInTuples(childKeys, [.. keys.Cast<AthenaKeyTuple>()]);
-
-        // The key of a related row as the parents are looked up by it; `null` when a part of it is missing.
-        private object? KeyOf(TChild child)
+    // A connection per parent (HC-06): the pages of all parents of the batch are read with one query.
+    private sealed class ConnectionLoader(
+        AthenaPrestoExecutable<TChild> query,
+        AthenaGroupPageRequest request,
+        AthenaColumn[] childKeys,
+        AthenaColumn? childPartition,
+        int maxRows,
+        IBatchScheduler scheduler)
+        : BatchDataLoader<object, Connection<TChild>>(scheduler, new DataLoaderOptions())
+    {
+        protected override async Task<IReadOnlyDictionary<object, Connection<TChild>>> LoadBatchAsync(
+            IReadOnlyList<object> keys,
+            CancellationToken cancellationToken)
         {
-            var values = childKeys.Select(key => key.Property.GetValue(child)).ToArray();
+            // The partitions of the parents come first: without them the whole child table is scanned for the keys.
+            AthenaPrestoExecutable<TChild> ForKeys(AthenaPrestoExecutable<TChild> source)
+                => childPartition is null
+                    ? WhereKeys(source, childKeys, keys)
+                    : WhereKeys(
+                        source.WhereIn(childPartition, keys.Select(key => ((object Key, object Partition))key).Select(k => k.Partition).Distinct()),
+                        childKeys,
+                        keys.Select(key => ((object Key, object Partition))key).Select(k => k.Key).Distinct().ToArray());
 
-            return values.Any(value => value is null)
-                ? null
-                : childKeys.Length == 1 ? values[0] : new AthenaKeyTuple(values);
+            // A row belongs to the parent with both its key and its partition.
+            object? GroupOf(TChild child)
+                => KeyOf(child, childKeys) is { } key
+                    ? childPartition is null
+                        ? key
+                        : childPartition.Property.GetValue(child) is { } partition ? (key, partition) : null
+                    : null;
+
+            return await query.ReadGroupedConnectionsAsync(
+                request,
+                ForKeys,
+                childPartition is null ? childKeys : [.. childKeys, childPartition],
+                GroupOf,
+                keys,
+                maxRows,
+                cancellationToken);
         }
+    }
+
+    // One column is compared with `IN`, several as tuples: `(a, b) IN ((1, 'x'), (2, 'y'))`.
+    private static AthenaPrestoExecutable<TChild> WhereKeys(
+        AthenaPrestoExecutable<TChild> source,
+        AthenaColumn[] childKeys,
+        IReadOnlyCollection<object> keys)
+        => childKeys.Length == 1
+            ? source.WhereIn(childKeys[0], keys)
+            : source.WhereInTuples(childKeys, [.. keys.Cast<AthenaKeyTuple>()]);
+
+    // The key of a related row as the parents are looked up by it; `null` when a part of it is missing.
+    private static object? KeyOf(TChild child, AthenaColumn[] childKeys)
+    {
+        var values = childKeys.Select(key => key.Property.GetValue(child)).ToArray();
+
+        return values.Any(value => value is null)
+            ? null
+            : childKeys.Length == 1 ? values[0] : new AthenaKeyTuple(values);
     }
 }

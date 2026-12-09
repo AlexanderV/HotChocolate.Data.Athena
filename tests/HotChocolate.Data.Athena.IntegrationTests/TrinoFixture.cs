@@ -57,6 +57,7 @@ public sealed class TrinoFixture : IAsyncLifetime
 
         await CreateCustomersAsync();
         await CreateShipmentsAsync();
+        await CreatePensAsync();
         await CreateDirtyRowsAsync();
         await CreateActivityLogAsync();
         await CreateUnrankedAsync();
@@ -264,6 +265,23 @@ public sealed class TrinoFixture : IAsyncLifetime
             """);
         await Runner.ExecuteAsync("CREATE TABLE memory.default.depots (name varchar, region varchar, number bigint)");
         await Runner.ExecuteAsync("INSERT INTO memory.default.depots VALUES ('Depot eu-1', 'eu', BIGINT '1'), ('Depot eu-1 again', 'eu', BIGINT '1')");
+    }
+
+    // HC-06: pens with the logs of their animals; the logs of east are on two days, one log of south has no weight.
+    private async Task CreatePensAsync()
+    {
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.pens (id varchar, day varchar)");
+        await Runner.ExecuteAsync("INSERT INTO memory.default.pens VALUES ('north', 'd1'), ('south', 'd1'), ('east', 'd2'), ('west', 'd1')");
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.pen_logs (id varchar, pen varchar, day varchar, species varchar, weight integer)");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.pen_logs VALUES
+            ('n-1', 'north', 'd1', 'lion', 10), ('n-2', 'north', 'd1', 'puma', 30), ('n-3', 'north', 'd1', 'tiger', 20),
+            ('n-4', 'north', 'd1', 'lynx', 40), ('n-5', 'north', 'd1', 'ocelot', 50),
+            ('s-1', 'south', 'd1', 'owl', 5), ('s-2', 'south', 'd1', 'hawk', 7), ('s-3', 'south', 'd1', 'heron', NULL),
+            ('e-1', 'east', 'd2', 'ibex', 3), ('e-2', 'east', 'd2', 'yak', 8), ('e-3', 'east', 'd2', 'goat', 4),
+            ('x-1', 'east', 'd1', 'hare', 1)
+            """);
     }
 
     // An Iceberg table for time travel: three rows in the first snapshot, four in the second.

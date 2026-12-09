@@ -71,7 +71,7 @@ SELECT * FROM (
 - [COST-10](COST-10-relation-partition-pushdown.md) — Партиції батьків у запиті зв'язку
 - [SRC-26](SRC-26-client-argument-policy.md) — Політика аргументів клієнта
 - [GQL-09](GQL-09-entity-key.md) — Ключ сутності
-- HC-06 — відкритий пункт [чекліста](../checklist.md)
+- [HC-06](HC-06-nested-connections.md) — `Connection<T>` на кожного батька: курсори, `pageInfo` і `totalCount` замість `skip` і `take`
 - [SRC-08](SRC-08-filter-by-related-rows.md) — Фільтр батьківських рядків за пов'язаною таблицею
 - [SRC-12](SRC-12-composite-relation-keys.md) — Складені ключі зв'язків
 

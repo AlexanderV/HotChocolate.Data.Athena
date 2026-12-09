@@ -911,6 +911,14 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
                 .Build());
         }
 
+        var (first, after, last, before, includeItems, includeTotalCount) = ReadPagingArguments(context);
+
+        return ReadConnectionAsync(key, first, after, last, before, includeItems, includeTotalCount, deferred: IsCountDeferred(context), cancellationToken);
+    }
+
+    // The arguments of the connection field being resolved and what its selection set asks of the page.
+    private (int? First, string? After, int? Last, string? Before, bool IncludeItems, bool IncludeTotalCount) ReadPagingArguments(IResolverContext context)
+    {
         var selection = context.GetSelectedField();
         var arguments = context.Selection.Field.Arguments;
 
@@ -923,16 +931,13 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             first = DefaultPageSize(context);
         }
 
-        return ReadConnectionAsync(
-            key,
+        return (
             first,
             context.ArgumentValue<string?>("after"),
             last,
             arguments.ContainsField("before") ? context.ArgumentValue<string?>("before") : null,
-            includeItems: selection.IsSelected("edges") || selection.IsSelected("nodes") || selection.IsSelected("pageInfo"),
-            includeTotalCount: selection.IsSelected("totalCount"),
-            deferred: IsCountDeferred(context),
-            cancellationToken);
+            selection.IsSelected("edges") || selection.IsSelected("nodes") || selection.IsSelected("pageInfo"),
+            selection.IsSelected("totalCount"));
     }
 
     public Task<Connection<T>> ToConnectionAsync<TKey>(
@@ -1009,31 +1014,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         var cursor = backward ? before : after;
 
         // Distinct rows are identified by all their columns; the key would make every row unique again.
-        var keyColumns = _query.IsDistinct ? GetDistinctKey() : [key()];
-
-        if (keyColumns.FirstOrDefault(column => !column.IsMasked && _query.MaskedColumns.ContainsKey(column.Name)) is { } maskedKey)
-        {
-            // The pages continue after the key of the last row, and the client must not get the real one.
-            throw new GraphQLException(ErrorBuilder.New()
-                .SetMessage($"The pages cannot be read: `{maskedKey.Property.Name}`, the key they are ordered by, is masked.")
-                .SetCode(AthenaErrorCodes.ColumnForbidden)
-                .Build());
-        }
-
-        IReadOnlyList<AthenaSortItem> orderBy =
-        [
-            .. _query.SortOrder.Select(ToCursorKey),
-            .. keyColumns
-                .Where(column => _query.SortOrder.All(o => o.Column != column))
-                .Select(column => ToCursorKey(new AthenaSortItem(column, Descending: false)))
-        ];
-
-        // A signed cursor is only valid for the sort order and the filter it was created for.
-        var signingKey = _options.CursorKeys;
-        var binding = string.Join('|', orderBy.Select(o => o.Sql).Concat(_query.BoundPredicates));
-
-        // A backward page is read from its end and turned around afterwards.
-        IReadOnlyList<AthenaSortItem> pageOrder = backward ? [.. orderBy.Select(o => o.Reverse())] : orderBy;
+        var (orderBy, pageOrder, signingKey, binding) = GetCursorOrder(_query.IsDistinct ? GetDistinctKey() : [key()], backward);
 
         var page = _query with
         {
@@ -1087,6 +1068,35 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             edges.LastOrDefault()?.Cursor);
 
         return Counted(new Connection<T>(edges, pageInfo, countTask.Result.Count), countTask.Result.Capped, deferred);
+    }
+
+    // What the cursors of a page are made of: the sort order with the key behind it, the order the rows are read in
+    // (a backward page is read from its end and turned around afterwards), the key that signs them and what the signature is bound to.
+    private (IReadOnlyList<AthenaSortItem> OrderBy, IReadOnlyList<AthenaSortItem> PageOrder, AthenaCursorKeys? SigningKey, string Binding) GetCursorOrder(
+        IReadOnlyList<AthenaColumn> keyColumns,
+        bool backward)
+    {
+        if (keyColumns.FirstOrDefault(column => !column.IsMasked && _query.MaskedColumns.ContainsKey(column.Name)) is { } maskedKey)
+        {
+            // The pages continue after the key of the last row, and the client must not get the real one.
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"The pages cannot be read: `{maskedKey.Property.Name}`, the key they are ordered by, is masked.")
+                .SetCode(AthenaErrorCodes.ColumnForbidden)
+                .Build());
+        }
+
+        IReadOnlyList<AthenaSortItem> orderBy =
+        [
+            .. _query.SortOrder.Select(ToCursorKey),
+            .. keyColumns
+                .Where(column => _query.SortOrder.All(o => o.Column != column))
+                .Select(column => ToCursorKey(new AthenaSortItem(column, Descending: false)))
+        ];
+
+        // A signed cursor is only valid for the sort order and the filter it was created for.
+        var binding = string.Join('|', orderBy.Select(o => o.Sql).Concat(_query.BoundPredicates));
+
+        return (orderBy, backward ? [.. orderBy.Select(o => o.Reverse())] : orderBy, _options.CursorKeys, binding);
     }
 
     /// <summary>
@@ -1381,13 +1391,12 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         // A dry run has no rows to count.
         var count = result.Rows.Count == 0 && _scope is { DryRun: true } ? 0 : long.Parse(result.Rows[0][0]!, CultureInfo.InvariantCulture);
 
-        if (cap is { } limit && count > limit)
-        {
-            return (limit, true);
-        }
-
-        return (ToTotal(count), false);
+        return ToCappedTotal(count);
     }
+
+    // The count of rows as `totalCount` holds it: with `MaxTotalCount` no more than that many, and then it says so.
+    private (int Count, bool Capped) ToCappedTotal(long count)
+        => _options.MaxTotalCount is { } limit && count > limit ? (limit, true) : (ToTotal(count), false);
 
     private static int ToTotal(long count)
     {
@@ -1592,13 +1601,17 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
 
     // The rows of the parts are put together one after another: that has to be the result of the whole query.
     private static bool CanSplit(AthenaQueryDefinition query, bool count, AthenaInList list)
-        => !query.IsAggregate
-            && query.GroupBy.Count == 0
+        => (!query.IsAggregate && query.GroupBy.Count == 0
+                // A count by the groups the caller reads the rows by: a group is in one part only (HC-06).
+                || query is { IsAggregate: true, IsGroupedByInList: true } && !count && GroupsBy(query, list))
             // Rows of different parts differ when the column of the list is among the compared ones.
             && (!query.IsDistinct || query.Columns.Contains(list.Column.SelectSql))
             && (count
                 || (query.Skip is null or 0
                     && (query.IsGroupedByInList || query.SortOrder.Count + query.OrderByExpressions.Count == 0)));
+
+    private static bool GroupsBy(AthenaQueryDefinition query, AthenaInList list)
+        => (list.Columns ?? [list.Column]).All(column => query.GroupBy.Contains(column.Sql));
 
     private AthenaQueryDefinition Limit(int take) => _query with { Take = take };
 

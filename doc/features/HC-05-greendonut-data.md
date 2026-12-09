@@ -100,7 +100,7 @@ builder.Services.AddGraphQLServer().AddQueryType<Query>().AddDataLoader<LogLoade
 SELECT "id", "size" FROM "db"."logs" WHERE "id" IN ('a') LIMIT 100
 ```
 
-Готового завантажувача за ключем бібліотека не дає: це [HC-08](../checklist.md), а сторінки на кожного батька — [HC-06](../checklist.md). Тут лише з'єднувальні ланки, за якими такий завантажувач пишеться.
+Готового завантажувача за ключем бібліотека не дає: це [HC-08](../checklist.md), а сторінки на кожного батька — [HC-06](HC-06-nested-connections.md): вони читаються власним запитом із вікном, а не через `DataLoader`. Тут лише з'єднувальні ланки, за якими такий завантажувач пишеться.
 
 ### Що робить `With(QueryContext<T>)`
 
@@ -133,4 +133,5 @@ SELECT "id", "size" FROM "db"."logs" WHERE "id" IN ('a') LIMIT 100
 - [HC-03](HC-03-athena-defaults.md) — `UseAthena` і `AddAthenaDefaults()`: поля, що читають свій контекст самі
 - [SEC-04](SEC-04-column-authorization.md), [SEC-05](SEC-05-filter-complexity-limits.md), [SEC-09](SEC-09-server-predicate-expressions.md) — що діє на колонки, межі фільтра й перекладені вирази
 - [SRC-01](SRC-01-relations-with-dataloader.md), [SRC-03](SRC-03-rows-per-parent.md) — зв'язки через DataLoader і рядки на батька
-- Відкриті пункти [чекліста](../checklist.md): HC-06 (сторінка на кожного батька), HC-08 (пакетування «запису за ключем»)
+- [HC-06](HC-06-nested-connections.md) — сторінка на кожного батька
+- Відкритий пункт [чекліста](../checklist.md): HC-08 (пакетування «запису за ключем»)

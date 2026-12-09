@@ -44,7 +44,7 @@ all parents together. Remove AthenaArguments.Paging from the relation.
 - `[UseAthenaArguments]` без параметрів містить `Paging`, тому на зв'язку набір аргументів треба вказати явно.
 - `distinct`, `sample`, `asOf`, `asOfVersion`, `where` та `order` на зв'язку працюють: вони стосуються дочірньої таблиці в цілому, і пакетний запит їх виконує правильно.
 - Розмір пакета й далі обмежує `MaxLimit`: якщо дочірніх рядків більше, поле повертає `ATHENA_RESULT_TRUNCATED` ([BUG-17](BUG-17-truncated-results.md)), а не обрізаний список.
-- «Не більше N рядків на кожного батька» — [SRC-03](SRC-03-rows-per-parent.md); пагінація всередині зв'язку — HC-06.
+- «Не більше N рядків на кожного батька» — [SRC-03](SRC-03-rows-per-parent.md); курсорна пагінація всередині зв'язку — [HC-06](HC-06-nested-connections.md).
 
 ## Пов'язані пункти
 
@@ -52,7 +52,7 @@ all parents together. Remove AthenaArguments.Paging from the relation.
 - [GQL-07](GQL-07-query-options-as-arguments.md) — Параметри запиту як аргументи поля
 - [BUG-17](BUG-17-truncated-results.md) — Повнота пакетних читань
 - [SRC-03](SRC-03-rows-per-parent.md) — Не більше N дочірніх рядків на кожного батька
-- HC-06 — відкритий пункт [чекліста](../checklist.md)
+- [HC-06](HC-06-nested-connections.md) — `Connection<T>` на кожного батька
 
 ---
 
