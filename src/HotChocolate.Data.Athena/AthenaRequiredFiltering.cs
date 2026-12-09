@@ -116,7 +116,7 @@ internal sealed class AthenaPartitionContract : TypeInterceptor
         }
     }
 
-    private static void RequireArgument(ITypeInspector inspector, ArgumentConfiguration argument)
+    internal static void RequireArgument(ITypeInspector inspector, ArgumentConfiguration argument)
     {
         if (argument.Type is ExtendedTypeReference { Type: { Type: { IsGenericType: true } type } } reference
             && type.GetGenericTypeDefinition() == typeof(AthenaRequiredFilterInputType<>))

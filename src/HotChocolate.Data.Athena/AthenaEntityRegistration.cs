@@ -231,50 +231,22 @@ internal static class AthenaEntityFieldBuilder
         var table = registration.Table;
         var fields = registration.Fields;
 
-        // The page and the connection bring their own skip and take.
-        var other = options.Arguments & ~AthenaArguments.Paging;
-        var node = SchemaTypeOf(typeof(T));
-
         if (fields.HasFlag(AthenaEntityFields.List))
         {
-            var field = descriptor.Field(registration.Name)
-                .Description(options.Description)
-                .Type(typeof(NonNullType<>).MakeGenericType(
-                    typeof(ListType<>).MakeGenericType(typeof(NonNullType<>).MakeGenericType(node))));
-
-            AthenaArgumentFields.Add(field, options.Arguments);
-            Decorate<T>(field, options);
-
-            // A list is read to the end here: the field cannot hand an executable to the middleware of the type.
-            field.Resolve(async context => await context.AthenaQuery<T>(table).ToListAsync(context.RequestAborted));
+            var field = descriptor.Field(registration.Name).Description(options.Description);
+            AthenaFieldBuilder.Apply<T>(field, FieldOptions(options, AthenaFieldKind.List), table);
         }
 
         if (fields.HasFlag(AthenaEntityFields.Page))
         {
-            var field = descriptor.Field(registration.PageName)
-                .Description(options.Description)
-                .UseOffsetPaging(node, options: new PagingOptions { IncludeTotalCount = options.TotalCount });
-
-            AthenaArgumentFields.Add(field, other);
-            Decorate<T>(field, options);
-
-            field.Resolve(async context => await context.AthenaQuery<T>(table).ToCollectionSegmentAsync(context, context.RequestAborted));
+            var field = descriptor.Field(registration.PageName).Description(options.Description);
+            AthenaFieldBuilder.Apply<T>(field, FieldOptions(options, AthenaFieldKind.Page), table);
         }
 
         if (fields.HasFlag(AthenaEntityFields.Connection))
         {
-            var field = descriptor.Field(registration.ConnectionName)
-                .Description(options.Description)
-                .UsePaging(node, options: new PagingOptions
-                {
-                    IncludeTotalCount = options.TotalCount,
-                    AllowBackwardPagination = options.BackwardPaging
-                });
-
-            AthenaArgumentFields.Add(field, other);
-            Decorate<T>(field, options);
-
-            field.Resolve(async context => await context.AthenaQuery<T>(table).ToConnectionAsync(context, context.RequestAborted));
+            var field = descriptor.Field(registration.ConnectionName).Description(options.Description);
+            AthenaFieldBuilder.Apply<T>(field, FieldOptions(options, AthenaFieldKind.Connection), table);
         }
 
         if (fields.HasFlag(AthenaEntityFields.Aggregate))
@@ -298,30 +270,17 @@ internal static class AthenaEntityFieldBuilder
         AthenaIcebergFields.Configure(descriptor, registration);
     }
 
-    // A type whose rows are of subtypes (GQL-10) is an interface or a union in the schema, as Hot Chocolate was told.
-    private static Type SchemaTypeOf(Type entity)
-        => (AthenaHierarchy.For(entity) is { IsPolymorphic: true }
-            ? entity.IsDefined(typeof(UnionTypeAttribute), inherit: false) ? typeof(UnionType<>) : typeof(InterfaceType<>)
-            : typeof(ObjectType<>)).MakeGenericType(entity);
-
-    // where and order; the order of the middleware is paging, filtering, sorting like on the attributes.
-    private static void Decorate<T>(IObjectFieldDescriptor field, AthenaEntityOptions options)
-        where T : class
-    {
-        if (options.RequiredFiltering)
+    private static AthenaFieldOptions FieldOptions(AthenaEntityOptions options, AthenaFieldKind kind)
+        => new()
         {
-            field.UseFiltering<AthenaRequiredFilterInputType<T>>();
-        }
-        else if (options.Filtering)
-        {
-            field.UseFiltering<T>();
-        }
-
-        if (options.Sorting)
-        {
-            field.UseSorting<T>();
-        }
-    }
+            Kind = kind,
+            Arguments = options.Arguments,
+            Filtering = options.Filtering,
+            RequiredFiltering = options.RequiredFiltering,
+            Sorting = options.Sorting,
+            TotalCount = options.TotalCount,
+            BackwardPaging = options.BackwardPaging
+        };
 
     private static void ConfigureByKey<T>(IObjectTypeDescriptor descriptor, AthenaEntityRegistration registration)
         where T : class
@@ -332,7 +291,7 @@ internal static class AthenaEntityFieldBuilder
 
         var field = descriptor.Field(registration.Options.SingularName!)
             .Description(registration.Options.Description)
-            .Type(SchemaTypeOf(typeof(T)))
+            .Type(AthenaFieldBuilder.SchemaTypeOf(typeof(T)))
             .Argument(argument, a => a.Type(KeyType(key.Property.PropertyType)).Description("The key of the row."));
 
         field.Resolve(async context =>

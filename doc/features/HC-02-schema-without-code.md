@@ -102,6 +102,7 @@ SELECT "id", "region" FROM "sales"."orders" WHERE "id" = 'o-1' LIMIT 1
 - [API-07](API-07-table-check-at-startup.md) — перевірка таблиць під час старту
 - [API-20](API-20-settings-layers.md) — рівні налаштувань; `Settings` записується в шар сутності
 - [HC-01](HC-01-settings-consistency-check.md) — звірка розмірів сторінок
-- Відкриті пункти [чекліста](../checklist.md): HC-03 (`AddAthenaDefaults()`), HC-13 (`node(id:)`), HC-10 / HC-11 (динамічна схема), SRC-18 (запис за ключем)
+- Відкриті пункти [чекліста](../checklist.md): HC-13 (`node(id:)`), HC-10 / HC-11 (динамічна схема), SRC-18 (запис за ключем)
 - [GQL-10](GQL-10-interfaces-and-unions.md) — Інтерфейси та union над таблицею з дискримінатором
 - [GQL-12](GQL-12-partition-contract-in-the-schema.md) — `RequiredFiltering` у згенерованих полів
+- [HC-03](HC-03-athena-defaults.md) — `UseAthena<T>` і `AddAthenaDefaults()`: ті самі поля для типів у коді й для документа

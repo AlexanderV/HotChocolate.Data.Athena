@@ -262,6 +262,36 @@ public static class AthenaRequestExecutorBuilderExtensions
     }
 
     /// <summary>
+    /// Gives the fields of Athena the arguments, the filter and the order that the attributes
+    /// <c>[UseAthenaArguments]</c>, <c>[UseFiltering]</c> and <c>[UseSorting]</c> give a field written by hand (HC-03), without
+    /// naming them on every field: the fields that return an <c>IExecutable&lt;T&gt;</c> of an entity of Athena (a class with
+    /// <see cref="AthenaTableAttribute"/>, or one named by <see cref="AthenaDefaultsOptions.Entity{T}"/>), and, in a
+    /// document (schema-first), the fields with <c>@athenaTable(name: "sales.orders")</c>, which the library also resolves.
+    /// A field that has any of those already, or was made by <c>UseAthena</c> or <c>AddAthenaEntity</c>, is left as its author
+    /// made it. Needs <c>AddAthenaFiltering()</c> (or <c>AddFiltering()</c>) and <c>AddSorting()</c>. Call it once.
+    /// </summary>
+    /// <param name="builder">The schema builder.</param>
+    /// <param name="configure">Chooses the arguments the fields get and declares the entities.</param>
+    public static IRequestExecutorBuilder AddAthenaDefaults(
+        this IRequestExecutorBuilder builder,
+        Action<AthenaDefaultsOptions>? configure = null)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        var options = new AthenaDefaultsOptions();
+        configure?.Invoke(options);
+
+        foreach (var bind in options.Bindings)
+        {
+            bind(builder);
+        }
+
+        return builder
+            .AddDirectiveType<AthenaTableDirectiveType>()
+            .TryAddTypeInterceptor(new AthenaDefaultsInterceptor(options));
+    }
+
+    /// <summary>
     /// Writes the statistics of the Athena queries of a request into the <c>extensions</c> of its response
     /// when <see cref="AthenaOptions.IncludeStatisticsInExtensions"/> is set.
     /// </summary>
