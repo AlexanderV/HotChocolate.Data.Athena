@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <!-- CS3021: the ANTLR generated lexer/parser carry CLSCompliant attributes. -->
     <NoWarn>$(NoWarn);CS3021</NoWarn>
+    <!-- The licenses are LICENSE-MIT and LICENSE-APACHE at the root of the repository, at the choice of the user. -->
+    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
   </PropertyGroup>
 
   <ItemGroup>
