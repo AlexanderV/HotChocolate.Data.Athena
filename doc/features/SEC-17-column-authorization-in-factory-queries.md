@@ -70,6 +70,7 @@ athena.Query<Employee>("hr.employees")
 - [SEC-03](SEC-03-row-filters.md) — Глобальні фільтри рядків
 - [SRC-01](SRC-01-relations-with-dataloader.md) — Зв'язки через DataLoader
 - [HC-10](HC-10-untyped-rows.md) — Запит рядків без класу сутності проходить ті самі права на колонки
+- [HC-11](HC-11-dynamic-schema.md) — Поля динамічної схеми проходять ті самі права на колонки
 - [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: відмова запиту фабрики має запис аудиту
 
 ---

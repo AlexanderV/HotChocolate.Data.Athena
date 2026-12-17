@@ -182,6 +182,19 @@ public class AthenaTableCatalogTests
     }
 
     [Fact]
+    public async Task The_list_of_tables_is_read_every_time_and_not_kept()
+    {
+        _athena.ListTableMetadataAsync(Arg.Any<ListTableMetadataRequest>(), Arg.Any<CancellationToken>())
+            .Returns(new ListTableMetadataResponse { TableMetadataList = [Table("t", [Col("id", "string")], [])] });
+        var catalog = Catalog();
+
+        await catalog.ListTablesAsync();
+        await catalog.ListTablesAsync();
+
+        await _athena.Received(2).ListTableMetadataAsync(Arg.Any<ListTableMetadataRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task The_tables_of_another_database_and_catalog_are_asked_by_name()
     {
         _athena.ListTableMetadataAsync(Arg.Any<ListTableMetadataRequest>(), Arg.Any<CancellationToken>())

@@ -102,10 +102,11 @@ SELECT "id", "region" FROM "sales"."orders" WHERE "id" = 'o-1' LIMIT 1
 - [API-07](API-07-table-check-at-startup.md) — перевірка таблиць під час старту
 - [API-20](API-20-settings-layers.md) — рівні налаштувань; `Settings` записується в шар сутності
 - [HC-01](HC-01-settings-consistency-check.md) — звірка розмірів сторінок
-- Відкриті пункти [чекліста](../checklist.md): HC-13 (`node(id:)`), HC-10 / HC-11 (динамічна схема), SRC-18 (запис за ключем)
+- Відкриті пункти [чекліста](../checklist.md): HC-13 (`node(id:)`), SRC-18 (запис за ключем)
 - [GQL-10](GQL-10-interfaces-and-unions.md) — Інтерфейси та union над таблицею з дискримінатором
 - [GQL-12](GQL-12-partition-contract-in-the-schema.md) — `RequiredFiltering` у згенерованих полів
 - [HC-03](HC-03-athena-defaults.md) — `UseAthena<T>` і `AddAthenaDefaults()`: ті самі поля для типів у коді й для документа
 - [HC-08](HC-08-by-key-batching.md) — поле за ключем читається пакетом
 - [HC-10](HC-10-untyped-rows.md) — таблиця без класу: рядок як словник, клас створюється за описом із каталогу
+- [HC-11](HC-11-dynamic-schema.md) — ті самі поля для таблиць каталогу без класів: `AddAthenaDynamicSchema`
 - [HC-04](HC-04-cost-weights.md) — ваги для аналізу вартості на поля, які створює `AddAthenaEntity<T>`
