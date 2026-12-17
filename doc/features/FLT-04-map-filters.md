@@ -33,7 +33,7 @@
 
 ## Особливості й обмеження
 
-- **Лише мапи з рядковими ключами** (`Dictionary<string, V>`, `IDictionary<string, V>`, `IReadOnlyDictionary<string, V>`). Мапи з іншими ключами — [TYPE-17](../checklist.md).
+- **Лише мапи з рядковими ключами** (`Dictionary<string, V>`, `IDictionary<string, V>`, `IReadOnlyDictionary<string, V>`). Мапи з іншими ключами — [TYPE-17](../checklist.md); їх, як і словники зі значеннями без фільтра, у `where` немає ([HC-07](HC-07-untranslatable-schema.md)).
 - **Фільтр — це перебір записів.** `some` / `all` / `none` перебирають `map_entries(колонка)`. Окремого пошуку за ключем через `element_at` фільтр не робить: запис за ключем виражається умовою `some` з `key: { eq: … }`, а значення `NULL` при наявному ключі відрізняється від відсутнього ключа так само, як у відповіді.
 - **Порожня мапа й `all`.** `all` над порожньою мапою істинне (як у `all_match` для порожнього масиву); рядок, де мапа `NULL`, не підходить жодному з `some` / `all` / `none` / `hasKey`: умова невідома. `any: false` знаходить порожні мапи, але не `NULL`.
 - **Фільтр не рахується фільтром по партиції** ([COST-02](COST-02-partition-filter-guard.md)), як і інші умови всередині значень. Умови входять у межі складності ([SEC-05](SEC-05-filter-complexity-limits.md)): кожна умова — у `MaxPredicates`, `some` / `all` / `none` — у `MaxDepth`, `hasKey` — одна умова.

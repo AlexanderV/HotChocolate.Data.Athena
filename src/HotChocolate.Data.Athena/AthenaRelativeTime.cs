@@ -10,7 +10,7 @@ namespace HotChocolate.Data.Athena;
 /// <summary>
 /// A length of time for <c>inLast</c> and <c>inNext</c>: the parts add up (<c>{ months: 1, days: 3 }</c> is a month and three days).
 /// </summary>
-public sealed class AthenaRelativeTimeSpan
+public class AthenaRelativeTimeSpan
 {
     /// <summary>The most one part may have; it keeps the literal of the interval a sensible number.</summary>
     public const int MaxPart = 1_000_000;
@@ -66,6 +66,26 @@ public sealed class AthenaRelativeTimeSpan
     }
 }
 
+/// <summary>
+/// A length of time for the filter of a date (HC-07): years, months and days. A date has no time of day, so the span of its
+/// <c>inLast</c> and <c>inNext</c> has no hours, minutes or seconds.
+/// </summary>
+public sealed class AthenaRelativeDateSpan : AthenaRelativeTimeSpan;
+
+/// <summary>The input of <see cref="AthenaRelativeDateSpan"/>.</summary>
+public sealed class AthenaRelativeDateSpanInputType : InputObjectType<AthenaRelativeDateSpan>
+{
+    protected override void Configure(IInputObjectTypeDescriptor<AthenaRelativeDateSpan> descriptor)
+    {
+        descriptor.Name("RelativeDateSpanInput");
+        descriptor.Description("A length of time of a date. The parts add up: `{ months: 1, days: 3 }` is a month and three days.");
+        descriptor.BindFieldsExplicitly();
+        descriptor.Field(span => span.Years);
+        descriptor.Field(span => span.Months);
+        descriptor.Field(span => span.Days);
+    }
+}
+
 /// <summary>The input of <see cref="AthenaRelativeTimeSpan"/>.</summary>
 public sealed class AthenaRelativeTimeSpanInputType : InputObjectType<AthenaRelativeTimeSpan>
 {
@@ -80,7 +100,7 @@ public sealed class AthenaRelativeTimeSpanInputType : InputObjectType<AthenaRela
 /// Puts <c>inLast</c> and <c>inNext</c> in the filters of dates and times: the range up to or from the moment the engine
 /// computes (<c>current_date</c>, <c>current_timestamp</c>), as far as the span says.
 /// </summary>
-internal sealed class AthenaRelativeTimeOperations : TypeInterceptor
+internal sealed class AthenaRelativeTimeOperations(bool dateWithoutTime = false) : TypeInterceptor
 {
     public const string InLast = "inLast";
     public const string InNext = "inNext";
@@ -102,12 +122,15 @@ internal sealed class AthenaRelativeTimeOperations : TypeInterceptor
             return;
         }
 
+        // A date has no time of day: its span has years, months and days only (HC-07).
+        var date = dateWithoutTime && IsDate(filter);
         var type = discoveryContext.TypeInspector.GetTypeRef(
-            typeof(AthenaRelativeTimeSpanInputType),
+            date ? typeof(AthenaRelativeDateSpanInputType) : typeof(AthenaRelativeTimeSpanInputType),
             (source.Type as ExtendedTypeReference)?.Context ?? default);
+        var runtimeType = date ? typeof(AthenaRelativeDateSpan) : typeof(AthenaRelativeTimeSpan);
 
-        Add(filter, type, AthenaFilterOperations.InLast, InLast, "The moment is within this time before now: from now minus the span to now.");
-        Add(filter, type, AthenaFilterOperations.InNext, InNext, "The moment is within this time after now: from now to now plus the span.");
+        Add(filter, type, runtimeType, AthenaFilterOperations.InLast, InLast, "The moment is within this time before now: from now minus the span to now.");
+        Add(filter, type, runtimeType, AthenaFilterOperations.InNext, InNext, "The moment is within this time after now: from now to now plus the span.");
 
         // No property of the entity may use the span: the type has to be registered.
         filter.Dependencies.Add(new TypeDependency(type));
@@ -117,14 +140,17 @@ internal sealed class AthenaRelativeTimeOperations : TypeInterceptor
     internal static bool IsTime(FilterInputTypeConfiguration filter)
         => filter.EntityType?.Name is "LocalDateOperationFilterInputType" or "DateTimeOperationFilterInputType" or nameof(AthenaLocalDateTimeOperationFilterInputType);
 
-    private static void Add(FilterInputTypeConfiguration filter, TypeReference type, int id, string name, string description)
+    // The filter type of Hot Chocolate for a date without a time (DateOnly).
+    internal static bool IsDate(FilterInputTypeConfiguration filter) => filter.EntityType?.Name is "LocalDateOperationFilterInputType";
+
+    private static void Add(FilterInputTypeConfiguration filter, TypeReference type, Type runtimeType, int id, string name, string description)
         => filter.Fields.Add(new FilterOperationFieldConfiguration
         {
             Id = id,
             Name = name,
             Description = description,
             Type = type,
-            RuntimeType = typeof(AthenaRelativeTimeSpan),
+            RuntimeType = runtimeType,
             Scope = filter.Scope
         });
 }

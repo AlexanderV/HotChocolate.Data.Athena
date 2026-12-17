@@ -95,8 +95,6 @@ public class DatePartFilterTests
     }
 
     [Theory]
-    [InlineData("""day: { hour: [1] }""", "A date has no hour")]
-    [InlineData("""day: { sameHourAs: "2024-03-15" }""", "A date has no hour")]
     [InlineData("""day: { year: null }""", "does not accept null")]
     [InlineData("""day: { month: [null] }""", "")]
     [InlineData("""day: { sameMonthAs: null }""", "does not accept null")]

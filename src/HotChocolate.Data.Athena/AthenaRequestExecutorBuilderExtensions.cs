@@ -22,12 +22,30 @@ public static class AthenaRequestExecutorBuilderExtensions
     /// <c>istartsWith</c>, <c>iendsWith</c>, <c>isNan</c> and <c>isFinite</c> for floating point fields,
     /// and <c>neqOrNull</c>, <c>ninOrNull</c> beside every <c>neq</c> and <c>nin</c>.
     /// </summary>
+    /// <param name="builder">The schema builder.</param>
+    /// <param name="configure">Changes the convention further.</param>
+    /// <param name="disabledOperators">The names of the operators that are not in the schema at all (FLT-23).</param>
+    /// <param name="removeUntranslatable">
+    /// Takes out of <c>where</c> what the library cannot turn into SQL (HC-07): a property that is not a column,
+    /// <c>JsonElement</c>, <c>byte[]</c>, a dictionary that is not a map with a filter, a property of a type of the framework that
+    /// is no row, the elements of an array that are arrays or no rows, and the hour and the time of day of a date. Without it
+    /// the client sees them and gets an error when it asks.
+    /// </param>
     public static IRequestExecutorBuilder AddAthenaFiltering(
         this IRequestExecutorBuilder builder,
         Action<IFilterConventionDescriptor>? configure = null,
-        IEnumerable<string>? disabledOperators = null)
-        => builder.AddAthenaTypes()
-            .TryAddTypeInterceptor(new AthenaOperatorRemoval(disabledOperators)).TryAddTypeInterceptor<AthenaNullSafeOperations>().TryAddTypeInterceptor<AthenaJsonFields>().TryAddTypeInterceptor<AthenaRelativeTimeOperations>().TryAddTypeInterceptor<AthenaDatePartOperations>().TryAddTypeInterceptor<AthenaRelationFilterFields>().TryAddTypeInterceptor<AthenaPartitionContract>().AddFiltering(convention =>
+        IEnumerable<string>? disabledOperators = null,
+        bool removeUntranslatable = true)
+    {
+        builder.AddAthenaTypes();
+
+        if (removeUntranslatable)
+        {
+            builder.TryAddTypeInterceptor(new AthenaFilterCleanup());
+        }
+
+        return builder
+            .TryAddTypeInterceptor(new AthenaOperatorRemoval(disabledOperators)).TryAddTypeInterceptor<AthenaNullSafeOperations>().TryAddTypeInterceptor<AthenaJsonFields>().TryAddTypeInterceptor(new AthenaRelativeTimeOperations(removeUntranslatable)).TryAddTypeInterceptor(new AthenaDatePartOperations(removeUntranslatable)).TryAddTypeInterceptor<AthenaRelationFilterFields>().TryAddTypeInterceptor<AthenaPartitionContract>().AddFiltering(convention =>
         {
             convention.AddDefaults();
 
@@ -79,6 +97,7 @@ public static class AthenaRequestExecutorBuilderExtensions
 
             configure?.Invoke(convention);
         });
+    }
 
     /// <summary>
     /// <c>AddSorting()</c> of Hot Chocolate with the values <c>ASC_NULLS_FIRST</c>, <c>ASC_NULLS_LAST</c>,
@@ -87,10 +106,22 @@ public static class AthenaRequestExecutorBuilderExtensions
     /// </summary>
     /// <param name="builder">The schema builder.</param>
     /// <param name="configure">Changes the convention further.</param>
+    /// <param name="removeUntranslatable">
+    /// Takes out of <c>order</c> what the library cannot turn into <c>ORDER BY</c> (HC-07): a property that is not a column,
+    /// <c>JsonElement</c> (the engine does not order <c>json</c>) and a nested object. Without it the client sees them and gets an
+    /// error when it asks.
+    /// </param>
     public static IRequestExecutorBuilder AddAthenaSorting(
         this IRequestExecutorBuilder builder,
-        Action<ISortConventionDescriptor>? configure = null)
-        => builder.AddSorting(convention =>
+        Action<ISortConventionDescriptor>? configure = null,
+        bool removeUntranslatable = true)
+    {
+        if (removeUntranslatable)
+        {
+            builder.TryAddTypeInterceptor(new AthenaSortCleanup());
+        }
+
+        return builder.AddSorting(convention =>
         {
             convention.AddDefaults();
 
@@ -112,6 +143,7 @@ public static class AthenaRequestExecutorBuilderExtensions
 
             configure?.Invoke(convention);
         });
+    }
 
     /// <summary>
     /// Maps <see cref="AthenaDecimal"/> to the scalar <c>BigDecimal</c>. The scalar appears in the schema

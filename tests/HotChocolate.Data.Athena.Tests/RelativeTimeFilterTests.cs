@@ -77,8 +77,6 @@ public class RelativeTimeFilterTests
     // ---- what the client may ask for
 
     [Theory]
-    [InlineData("""day: { inLast: { hours: 3 } }""", "A date has no time of day")]
-    [InlineData("""day: { inNext: { minutes: 3 } }""", "A date has no time of day")]
     [InlineData("""day: { inLast: {} }""", "at least one")]
     [InlineData("""day: { inLast: { days: 0 } }""", "at least one")]
     [InlineData("""day: { inLast: { days: -1 } }""", "must not be negative")]

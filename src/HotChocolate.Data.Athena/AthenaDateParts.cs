@@ -41,7 +41,7 @@ internal static class AthenaDateParts
 }
 
 /// <summary>Puts the operations of <see cref="AthenaDateParts"/> in the filters of dates and times.</summary>
-internal sealed class AthenaDatePartOperations : TypeInterceptor
+internal sealed class AthenaDatePartOperations(bool dateWithoutTime = false) : TypeInterceptor
 {
     public override void OnBeforeRegisterDependencies(ITypeDiscoveryContext discoveryContext, TypeSystemConfiguration configuration)
     {
@@ -60,7 +60,10 @@ internal sealed class AthenaDatePartOperations : TypeInterceptor
 
         var numbers = TypeReference.Create(new ListTypeNode(new NonNullTypeNode(new NamedTypeNode("Int"))));
 
-        foreach (var part in AthenaDateParts.Parts)
+        // A date has no hour: the operations on it are not in its filter (HC-07).
+        var date = dateWithoutTime && AthenaRelativeTimeOperations.IsDate(filter);
+
+        foreach (var part in AthenaDateParts.Parts.Where(p => !(date && p.Id == AthenaFilterOperations.Hour)))
         {
             filter.Fields.Add(new FilterOperationFieldConfiguration
             {
@@ -76,7 +79,7 @@ internal sealed class AthenaDatePartOperations : TypeInterceptor
         }
 
         // The value is of the type of the field: the same type as `eq` takes.
-        foreach (var period in AthenaDateParts.Periods)
+        foreach (var period in AthenaDateParts.Periods.Where(p => !(date && p.Id == AthenaFilterOperations.SameHourAs)))
         {
             filter.Fields.Add(new FilterOperationFieldConfiguration
             {
