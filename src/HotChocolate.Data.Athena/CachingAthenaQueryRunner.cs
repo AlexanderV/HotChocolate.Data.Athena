@@ -1,3 +1,6 @@
+using HotChocolate.Data.Athena.Antlr;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace HotChocolate.Data.Athena;
@@ -8,13 +11,19 @@ namespace HotChocolate.Data.Athena;
 /// <see cref="AthenaOptions.CacheMaxEntries"/> results and <see cref="AthenaOptions.CacheMaxBytes"/> of values,
 /// the one used longest ago is evicted first, an expired one is removed.
 /// </summary>
-public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<AthenaOptions> options, TimeProvider? time = null)
+public sealed class CachingAthenaQueryRunner(
+    IAthenaQueryRunner inner,
+    IOptions<AthenaOptions> options,
+    TimeProvider? time = null,
+    IEnumerable<IAthenaDiagnosticEventListener>? listeners = null,
+    ILogger<CachingAthenaQueryRunner>? logger = null)
     : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IAthenaHistoryRunner, IAthenaPartitionRunner
 {
     // Expired results are looked for at most this often: every call would walk the whole cache.
     private static readonly TimeSpan s_sweepInterval = TimeSpan.FromSeconds(1);
 
     private readonly AthenaOptions _options = options.Value;
+    private readonly AthenaDiagnosticEvents _events = new(listeners, logger ?? NullLogger<CachingAthenaQueryRunner>.Instance);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly object _sync = new();
     private readonly Dictionary<Key, Flight> _flights = [];
@@ -70,7 +79,10 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
             statement.ResultReuseMaxAge,
             statement.MaxResultBytes);
         var duration = statement.CacheDuration ?? _options.CacheDuration;
-        Flight flight;
+        var flight = (Flight)null!;
+        AthenaResultSet? hit = null;
+        var joined = false;
+        var waiters = 0;
 
         lock (_sync)
         {
@@ -84,18 +96,41 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
                 _recent.Remove(cached);
                 _recent.AddFirst(cached);
 
-                return cached.Value.Result with { FromCache = true, CachedAt = new DateTimeOffset(DateTime.SpecifyKind(cached.Value.Stored, DateTimeKind.Utc)) };
+                hit = cached.Value.Result with { FromCache = true, CachedAt = new DateTimeOffset(DateTime.SpecifyKind(cached.Value.Stored, DateTimeKind.Utc)) };
             }
-
-            if (!_flights.TryGetValue(key, out flight!))
+            else
             {
-                // The flight is registered before it starts: it removes itself when it is done.
-                flight = new Flight();
-                _flights.Add(key, flight);
-                flight.Task = RunAsync(key, statement, flight, duration);
-            }
+                joined = _flights.TryGetValue(key, out flight!);
 
-            flight.Waiters++;
+                if (!joined)
+                {
+                    // The flight is registered before it starts: it removes itself when it is done.
+                    flight = new Flight();
+                    _flights.Add(key, flight);
+                    flight.Task = RunAsync(key, statement, flight, duration);
+                }
+
+                waiters = ++flight.Waiters;
+            }
+        }
+
+        // The listeners are told outside of the lock: a slow one must not hold the cache.
+        if (hit is not null)
+        {
+            var stored = hit.CachedAt!.Value;
+
+            _events.Raise(
+                () => new AthenaCacheHitEvent(Describe(statement), statement.Principal, stored, Now - stored.UtcDateTime),
+                static (listener, e) => listener.CacheHit(e));
+
+            return hit;
+        }
+
+        if (joined)
+        {
+            _events.Raise(
+                () => new AthenaFlightJoinedEvent(Describe(statement), statement.Principal, waiters),
+                static (listener, e) => listener.FlightJoined(e));
         }
 
         try
@@ -118,6 +153,10 @@ public sealed class CachingAthenaQueryRunner(IAthenaQueryRunner inner, IOptions<
             throw;
         }
     }
+
+    // The statement as the logs have it: filter values may be personal data.
+    private string Describe(AthenaStatement statement)
+        => _options.IncludeValuesInDiagnostics ? statement.Sql : PrestoSqlAntlrProcessor.Redact(statement.Sql);
 
     // A stored result is the cache of Athena itself: these calls are passed on as they are.
     public Task<AthenaQueryStatistics> StartAsync(AthenaStatement statement, CancellationToken cancellationToken = default)

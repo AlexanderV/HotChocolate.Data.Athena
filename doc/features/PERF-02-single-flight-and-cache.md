@@ -34,6 +34,7 @@ builder.Services.AddAthenaGateway(o =>
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 - [PERF-06](PERF-06-cache-memory-bounds.md) — Кеш шлюзу: межа пам'яті й витіснення
 - [SEC-12](SEC-12-nondeterministic-expressions.md) — Інструкції з `now()`, `rand()` і подібними не кешуються
+- [HC-09](HC-09-diagnostic-event-listener.md) — Влучання в кеш і приєднання до виконуваного запиту приходять слухачеві як `CacheHit` і `FlightJoined`
 
 ---
 

@@ -48,6 +48,7 @@ builder.Services.AddAthenaGateway(o =>
 - [API-09](API-09-batch-status-polling.md) — Спільне опитування стану
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
 - [OBS-01](OBS-01-statistics-and-logging.md) — Статистика запиту й журналювання
+- [HC-09](HC-09-diagnostic-event-listener.md) — Виклик, який чекав обмежувача, приходить слухачеві як `ApiThrottled` із `Source = Gateway`
 
 ---
 

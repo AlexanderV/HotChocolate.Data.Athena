@@ -23,6 +23,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     private readonly AthenaOptions _options;
     private readonly ILogger _logger;
     private readonly AthenaQueryScheduler _scheduler;
+    private readonly AthenaDiagnosticEvents _events;
     private readonly AthenaStatusPoller? _poller;
     private readonly AthenaApiRateLimiter?[] _limiters;
     private readonly ConcurrentDictionary<string, IAmazonAthena> _running = new();
@@ -38,17 +39,20 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     /// result is read from S3, so a host that does not read from S3 needs no S3 configuration.
     /// </param>
     /// <param name="s3ClientFactory">The S3 clients of the principals.</param>
+    /// <param name="listeners">The listeners of the diagnostic events (HC-09).</param>
     public AthenaQueryRunner(
         IAmazonAthena athenaClient,
         IOptions<AthenaOptions> options,
         ILogger<AthenaQueryRunner>? logger = null,
         IAthenaClientFactory? clientFactory = null,
         Func<IAmazonS3>? s3Client = null,
-        IAthenaS3ClientFactory? s3ClientFactory = null)
+        IAthenaS3ClientFactory? s3ClientFactory = null,
+        IEnumerable<IAthenaDiagnosticEventListener>? listeners = null)
     {
         _options = options.Value;
         _clients = new AthenaClientPool(athenaClient, clientFactory, _options);
         _logger = logger ?? NullLogger<AthenaQueryRunner>.Instance;
+        _events = new AthenaDiagnosticEvents(listeners, _logger);
         _scheduler = new AthenaQueryScheduler(_options);
         _limiters =
         [
@@ -151,7 +155,61 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             string.IsNullOrEmpty(response.NextToken) ? null : response.NextToken);
     }
 
+    // The attempts of one statement, which the end of the query tells the listeners about.
+    private sealed class Run
+    {
+        public int Attempts { get; set; }
+
+        public string? QueryExecutionId { get; set; }
+    }
+
     private async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, bool readRows, CancellationToken cancellationToken)
+    {
+        var run = new Run();
+        var begun = Stopwatch.GetTimestamp();
+
+        try
+        {
+            var result = await ExecuteAsync(statement, readRows, run, cancellationToken);
+
+            Complete(statement, run, begun, AthenaQueryOutcome.Succeeded, result.Statistics, null);
+
+            return result;
+        }
+        catch (Exception ex)
+        {
+            var code = (ex as GraphQLException)?.Errors[0].Code;
+            var outcome = ex is OperationCanceledException ? AthenaQueryOutcome.Cancelled
+                : code == AthenaErrorCodes.QueryTimeout ? AthenaQueryOutcome.TimedOut
+                : AthenaQueryOutcome.Failed;
+
+            Complete(statement, run, begun, outcome, null, code);
+
+            throw;
+        }
+    }
+
+    private void Complete(
+        AthenaStatement statement,
+        Run run,
+        long begun,
+        AthenaQueryOutcome outcome,
+        AthenaQueryStatistics? statistics,
+        string? errorCode)
+        => _events.Raise(
+            () => new AthenaQueryCompletedEvent(
+                Describe(statement),
+                statement.Principal,
+                outcome,
+                Stopwatch.GetElapsedTime(begun),
+                run.Attempts,
+                statistics?.QueryExecutionId ?? run.QueryExecutionId,
+                statistics?.DataScannedInBytes ?? 0,
+                statistics?.ReusedPreviousResult ?? false,
+                errorCode),
+            static (listener, e) => listener.QueryCompleted(e));
+
+    private async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, bool readRows, Run run, CancellationToken cancellationToken)
     {
         EnsureLength(statement);
 
@@ -199,7 +257,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         try
         {
             using var lease = Rent(statement.Principal);
-            var result = await ExecuteWithRestartsAsync(lease.Client, statement, readRows, cancellationToken);
+            var result = await ExecuteWithRestartsAsync(lease.Client, statement, readRows, run, cancellationToken);
 
             if (result.Statistics is { } statistics)
             {
@@ -414,13 +472,14 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         IAmazonAthena client,
         AthenaStatement statement,
         bool readRows,
+        Run run,
         CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                return await ExecuteOnceAsync(client, statement, readRows, attempt, cancellationToken);
+                return await ExecuteOnceAsync(client, statement, readRows, attempt, run, cancellationToken);
             }
             catch (RetryableQueryException ex) when (attempt < (statement.MaxRetries ?? _options.MaxRetries))
             {
@@ -429,7 +488,14 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                     ex.QueryExecutionId,
                     ex.Message);
 
-                await Task.Delay(GetRetryDelay(attempt), cancellationToken);
+                var delay = GetRetryDelay(attempt);
+                var failed = attempt;
+
+                _events.Raise(
+                    () => new AthenaQueryRetriedEvent(ex.QueryExecutionId, failed, delay, ex.Message),
+                    static (listener, e) => listener.QueryRetried(e));
+
+                await Task.Delay(delay, cancellationToken);
             }
             catch (RetryableQueryException ex)
             {
@@ -447,6 +513,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         AthenaStatement statement,
         bool readRows,
         int attempt,
+        Run run,
         CancellationToken cancellationToken)
     {
         // The token makes retries of the start call idempotent.
@@ -462,6 +529,13 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             () => client.StartQueryExecutionAsync(request, cancellationToken),
             cancellationToken);
         var queryExecutionId = startResponse.QueryExecutionId;
+
+        run.Attempts = attempt + 1;
+        run.QueryExecutionId = queryExecutionId;
+
+        _events.Raise(
+            () => new AthenaQueryStartedEvent(Describe(statement), statement.Principal, statement.WorkGroup ?? _options.WorkGroup, queryExecutionId, attempt),
+            static (listener, e) => listener.QueryStarted(e));
 
         QueryExecution execution;
         _running.TryAdd(queryExecutionId, client);
@@ -893,16 +967,33 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         {
             try
             {
+                var waitStarted = Stopwatch.GetTimestamp();
+
                 if (_limiters[(int)kind] is { } limiter && await limiter.WaitAsync(cancellationToken))
                 {
                     AthenaDiagnostics.ApiRateLimited.Add(1, new KeyValuePair<string, object?>("call", kind.ToString().ToLowerInvariant()));
+
+                    var waited = Stopwatch.GetElapsedTime(waitStarted);
+                    var held = attempt;
+
+                    _events.Raise(
+                        () => new AthenaApiThrottledEvent(kind.ToString().ToLowerInvariant(), AthenaThrottleSource.Gateway, held, waited, GaveUp: false),
+                        static (listener, e) => listener.ApiThrottled(e));
                 }
 
                 return await call();
             }
             catch (AmazonAthenaException ex) when (IsThrottling(ex))
             {
-                if (attempt >= _options.MaxRetries)
+                var gaveUp = attempt >= _options.MaxRetries;
+                var pause = gaveUp ? TimeSpan.Zero : GetRetryDelay(attempt);
+                var throttled = attempt;
+
+                _events.Raise(
+                    () => new AthenaApiThrottledEvent(kind.ToString().ToLowerInvariant(), AthenaThrottleSource.Athena, throttled, pause, gaveUp),
+                    static (listener, e) => listener.ApiThrottled(e));
+
+                if (gaveUp)
                 {
                     throw new GraphQLException(ErrorBuilder.New()
                         .SetMessage("Athena is throttling requests, try again later.")
@@ -910,7 +1001,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                         .Build());
                 }
 
-                await Task.Delay(GetRetryDelay(attempt), cancellationToken);
+                await Task.Delay(pause, cancellationToken);
             }
         }
     }

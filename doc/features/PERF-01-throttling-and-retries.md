@@ -32,6 +32,7 @@ builder.Services.AddAthenaGateway(o =>
 
 Помилки запиту, які повтор не виправить (синтаксис, відсутня таблиця, права), не повторюються.
 - [API-25](API-25-api-rate-limit.md) — Обмежувач частоти викликів API
+- [HC-09](HC-09-diagnostic-event-listener.md) — Повтори й тротлінг приходять слухачеві як `QueryRetried` і `ApiThrottled`
 
 ---
 
