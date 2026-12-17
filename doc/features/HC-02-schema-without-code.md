@@ -38,7 +38,7 @@ builder.Services
 | `ordersPage(where, order, skip, take, distinct)` | сторінка зі зсувом: `items`, `pageInfo`, `totalCount` | `Page` |
 | `ordersConnection(where, order, first, after, last, before, distinct)` | курсорна пагінація за ключем сутності | `Connection`, потрібен ключ |
 | `ordersAggregate(where, groupBy, …)` | агрегація таблиці ([AGG-02](AGG-02-client-shaped-aggregations.md)) | `Aggregate` |
-| `order(id)` | один рядок за ключем, `null`, якщо рядка немає | `ByKey`, потрібні ключ і `SingularName` |
+| `order(id)` | один рядок за ключем, `null`, якщо рядка немає; кілька таких полів в одному запиті читаються одним `IN (...)` ([HC-08](HC-08-by-key-batching.md)) | `ByKey`, потрібні ключ і `SingularName` |
 
 ```graphql
 {
@@ -106,4 +106,5 @@ SELECT "id", "region" FROM "sales"."orders" WHERE "id" = 'o-1' LIMIT 1
 - [GQL-10](GQL-10-interfaces-and-unions.md) — Інтерфейси та union над таблицею з дискримінатором
 - [GQL-12](GQL-12-partition-contract-in-the-schema.md) — `RequiredFiltering` у згенерованих полів
 - [HC-03](HC-03-athena-defaults.md) — `UseAthena<T>` і `AddAthenaDefaults()`: ті самі поля для типів у коді й для документа
+- [HC-08](HC-08-by-key-batching.md) — поле за ключем читається пакетом
 - [HC-04](HC-04-cost-weights.md) — ваги для аналізу вартості на поля, які створює `AddAthenaEntity<T>`

@@ -234,6 +234,7 @@
 | [HC-05](HC-05-greendonut-data.md) | Інтеграція з `GreenDonut.Data`: `QueryContext<T>`, `PagingArguments`, `Page<T>` | сервер |
 | [HC-06](HC-06-nested-connections.md) | Пагінація вкладених зв'язків: `Connection<T>` на кожного батька | клієнт у межах сервера |
 | [HC-07](HC-07-untranslatable-schema.md) | Схема без того, що бібліотека не транслює: `where` і `order` | сервер |
+| [HC-08](HC-08-by-key-batching.md) | Пакетування полів «запис за ключем»: `IN (...)` замість запиту на кожне поле | сервер |
 | [HC-17](HC-17-final-query-stage.md) | Останнє слово сервера: другий етап перехоплювача | сервер |
 
 ### Стійкість, кеш і продуктивність

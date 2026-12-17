@@ -62,6 +62,12 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
     internal AthenaQueryDefinition Definition => _query;
 
     /// <summary>
+    /// The statement of the query as it stands, which tells what two queries read apart from the key they are narrowed by:
+    /// those with the same shape can be read with one statement (HC-08).
+    /// </summary>
+    internal string Shape => _query.ToSql();
+
+    /// <summary>
     /// Skips the first <paramref name="count"/> rows. <c>null</c> keeps the current value.
     /// </summary>
     public AthenaPrestoExecutable<T> Skip(int? count)

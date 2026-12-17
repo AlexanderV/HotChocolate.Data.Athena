@@ -303,7 +303,8 @@ internal static class AthenaEntityFieldBuilder
 
             var value = context.ArgumentValue<object?>(argument);
 
-            return await context.AthenaQuery<T>(table).WhereColumn(guard.Mask(key), value).FirstOrDefaultAsync(context.RequestAborted);
+            // The fields of the request that ask for another key of the same columns are read together (HC-08).
+            return await AthenaByKey.ReadAsync(context, context.AthenaQuery<T>(table), guard.Mask(key), value!, context.RequestAborted);
         });
         field.Extend().Configuration.Features.Set(new AthenaFieldShape(typeof(T), table));
     }

@@ -201,6 +201,14 @@ public sealed class AthenaOptions
     public bool JoinRelations { get; set; } = true;
 
     /// <summary>
+    /// Reads the fields that return one row by its key (the field by key of <c>AddAthenaEntity</c>, <c>AthenaByKeyAsync</c>)
+    /// with one query per request and shape of the field: the keys the fields ask for within <see cref="RelationBatchWindow"/>
+    /// go into <c>WHERE key IN (...)</c> instead of a query each (HC-08). A single key is read as before. With <c>false</c>
+    /// every such field has a query of its own. <c>true</c> by default.
+    /// </summary>
+    public bool BatchByKey { get; set; } = true;
+
+    /// <summary>
     /// Every query of one GraphQL request reads an Iceberg table as it was at one moment, so that parents and their related rows,
     /// a page and its count agree even when the table is written during the request (SRC-17). The moment is the first
     /// query of the request, or the one the client names with <c>@athena(asOf: …)</c> within the limits of

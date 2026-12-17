@@ -56,6 +56,9 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.JoinRelations"/>
     public bool? JoinRelations { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.BatchByKey"/>
+    public bool? BatchByKey { get; set; }
+
     /// <inheritdoc cref="AthenaOptions.ConsistentRead"/>
     public bool? ConsistentRead { get; set; }
 
@@ -203,6 +206,7 @@ public sealed class AthenaSettings
         options.SkipOverLimit = SkipOverLimit ?? options.SkipOverLimit;
         options.NegationMatchesNull = NegationMatchesNull ?? options.NegationMatchesNull;
         options.JoinRelations = JoinRelations ?? options.JoinRelations;
+        options.BatchByKey = BatchByKey ?? options.BatchByKey;
         options.ConsistentRead = ConsistentRead ?? options.ConsistentRead;
         options.RelationBatchWindow = RelationBatchWindow ?? options.RelationBatchWindow;
         options.Arguments.Merge(Arguments);
@@ -424,6 +428,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.JoinRelations ?? default;
         set => Settings.JoinRelations = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.BatchByKey"/>
+    public bool BatchByKey
+    {
+        get => Settings.BatchByKey ?? default;
+        set => Settings.BatchByKey = value;
     }
 
     /// <inheritdoc cref="AthenaSettings.ConsistentRead"/>
