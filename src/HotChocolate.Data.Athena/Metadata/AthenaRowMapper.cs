@@ -122,6 +122,11 @@ public static class AthenaRowMapper
                 $"The rows of `{typeof(T).Name}` are of several types, and the result has no column `{map.Discriminator!.Name}` that says which.");
         }
 
+        // A row without a class of its own has the columns the result had (HC-10).
+        var readColumns = typeof(AthenaRow).IsAssignableFrom(typeof(T))
+            ? resultSet.Columns.Select(map.FindByColumn).OfType<AthenaColumn>().Select(c => c.Name).ToArray()
+            : null;
+
         var shapes = new Dictionary<Type, Shape>();
         Shape ShapeOf(Type type)
         {
@@ -195,6 +200,11 @@ public static class AthenaRowMapper
             }
 
             var item = (T)target.Instance;
+
+            if (readColumns is not null)
+            {
+                ((AthenaRow)(object)item).MarkRead(readColumns);
+            }
 
             for (var j = 0; j < joins.Count; j++)
             {

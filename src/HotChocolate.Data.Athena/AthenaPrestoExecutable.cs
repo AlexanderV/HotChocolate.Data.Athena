@@ -124,6 +124,22 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
     public AthenaPrestoExecutable<T> Where<TValue>(Expression<Func<T, TValue>> property, TValue value)
         => With(_query.WhereEquals(AthenaEntityMap.For<T>().GetColumn(property), value));
 
+    // The column is known by its name only: rows without a class of their own (HC-10).
+    internal AthenaPrestoExecutable<T> OrderByColumn(AthenaColumn column, bool descending, bool nullsFirst, bool first)
+        => With(_query with { ForcedOrderBy = [.. first ? [] : _query.ForcedOrderBy, _query.ServerSortItem(column, descending, nullsFirst)] });
+
+    /// <summary>Reads only the columns of <paramref name="names"/> of those the query reads; a row has at least one.</summary>
+    internal AthenaPrestoExecutable<T> SelectOnly(IReadOnlySet<string> names)
+    {
+        var dropped = AthenaEntityMap.For<T>().RowColumns
+            .Where(column => !names.Contains(column.Name))
+            .Select(column => (_query.MaskedColumns.GetValueOrDefault(column.Name) ?? column).SelectSql)
+            .ToHashSet(StringComparer.Ordinal);
+        var columns = _query.Columns.Where(column => !dropped.Contains(column)).ToArray();
+
+        return With(_query with { Columns = columns.Length == 0 ? _query.Columns.Take(1).ToArray() : columns });
+    }
+
     // The column is known by its name only: the field by key of a generated entity.
     internal AthenaPrestoExecutable<T> WhereColumn(AthenaColumn column, object? value)
         => With(_query.WhereEquals(column, value));

@@ -101,6 +101,14 @@ public readonly record struct AthenaTable
         };
     }
 
+    /// <summary>The name as <see cref="Parse"/> reads it: a part with a dot or a quote in it is quoted.</summary>
+    internal string ToText()
+        => string.Join(
+            ".",
+            new[] { Catalog, Database, Name }
+                .Where(part => part is not null)
+                .Select(part => part!.Contains('.') || part.Contains('"') ? $"\"{part.Replace("\"", "\"\"")}\"" : part));
+
     /// <summary>The name with every part quoted: <c>"catalog"."database"."table"</c>.</summary>
     public string ToSql()
         => string.Join(

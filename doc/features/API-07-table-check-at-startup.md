@@ -84,6 +84,7 @@ The table `zoo_db.events` has no column `user_name` that `Event.UserName` is map
 - [SRC-15](SRC-15-try-cast-columns.md) — Безпечне приведення брудних даних: колонка `TryCast` не перевіряється
 - [SRC-16](SRC-16-iceberg-metadata-tables.md) — Таблиці метаданих Iceberg як поля
 - [TYPE-09](TYPE-09-column-naming-policy.md) — Політика іменування колонок: перевірка шукає колонки за нею
+- [HC-10](HC-10-untyped-rows.md) — Опис таблиці з каталогу (`IAthenaTableCatalog`) для рядків без класу
 
 ---
 

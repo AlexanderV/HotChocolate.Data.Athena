@@ -107,4 +107,5 @@ SELECT "id", "region" FROM "sales"."orders" WHERE "id" = 'o-1' LIMIT 1
 - [GQL-12](GQL-12-partition-contract-in-the-schema.md) — `RequiredFiltering` у згенерованих полів
 - [HC-03](HC-03-athena-defaults.md) — `UseAthena<T>` і `AddAthenaDefaults()`: ті самі поля для типів у коді й для документа
 - [HC-08](HC-08-by-key-batching.md) — поле за ключем читається пакетом
+- [HC-10](HC-10-untyped-rows.md) — таблиця без класу: рядок як словник, клас створюється за описом із каталогу
 - [HC-04](HC-04-cost-weights.md) — ваги для аналізу вартості на поля, які створює `AddAthenaEntity<T>`

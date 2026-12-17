@@ -71,6 +71,7 @@ public sealed class TrinoFixture : IAsyncLifetime
         await CreateChangesAsync();
         await CreateAccountsAsync();
         await CreateLakeAsync();
+        await CreateCratesAsync();
 
         await Runner.ExecuteAsync(
             "CREATE TABLE memory.default.metrics (id varchar, score double, ratio real, history array(double))");
@@ -281,6 +282,56 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('s-1', 'south', 'd1', 'owl', 5), ('s-2', 'south', 'd1', 'hawk', 7), ('s-3', 'south', 'd1', 'heron', NULL),
             ('e-1', 'east', 'd2', 'ibex', 3), ('e-2', 'east', 'd2', 'yak', 8), ('e-3', 'east', 'd2', 'goat', 4),
             ('x-1', 'east', 'd1', 'hare', 1)
+            """);
+    }
+
+    // HC-10: a table with every type a column can have, read without a class.
+    private async Task CreateCratesAsync()
+    {
+        await Runner.ExecuteAsync(
+            """
+            CREATE TABLE memory.default.crates (
+                id varchar,
+                qty integer,
+                small smallint,
+                tiny tinyint,
+                total bigint,
+                ratio real,
+                score double,
+                amount decimal(10, 2),
+                big decimal(38, 10),
+                paid boolean,
+                created timestamp(3),
+                seen timestamp(3) with time zone,
+                shipped date,
+                opens time(3),
+                ref uuid,
+                payload json,
+                code char(3),
+                tags array(varchar),
+                counts array(bigint),
+                attrs map(varchar, bigint),
+                address row(city varchar, zip integer),
+                lines array(row(sku varchar, qty integer)),
+                point row(double, double)
+            )
+            """);
+
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.crates VALUES
+            ('c-1', 3, SMALLINT '2', TINYINT '-4', BIGINT '42', REAL '0.5', 1.25e0, DECIMAL '12.50', DECIMAL '1234567890123456789012345678.1234567890', true,
+             TIMESTAMP '2024-03-04 05:06:07.123', TIMESTAMP '2024-03-04 05:06:07.123 UTC', DATE '2024-03-04', TIME '08:30:00.000',
+             UUID '11111111-2222-3333-4444-555555555555', JSON '{"a":1}', CAST('ab' AS char(3)),
+             ARRAY['a', 'b'], ARRAY[BIGINT '1', NULL, BIGINT '3'], MAP(ARRAY['hits'], ARRAY[BIGINT '7']),
+             CAST(ROW('Kyiv', 1001) AS ROW(city varchar, zip integer)),
+             ARRAY[CAST(ROW('s-1', 2) AS ROW(sku varchar, qty integer))],
+             ROW(1.5e0, 2.5e0)),
+            ('c-2', 9, NULL, NULL, BIGINT '7', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+            ('c-3', 5, SMALLINT '1', TINYINT '1', BIGINT '100', REAL '1.5', 2.5e0, DECIMAL '0.01', DECIMAL '1.0000000000', false,
+             TIMESTAMP '2024-03-05 00:00:00.000', TIMESTAMP '2024-03-05 00:00:00.000 UTC', DATE '2024-03-05', TIME '09:00:00.000',
+             UUID '99999999-2222-3333-4444-555555555555', JSON '[1,2]', CAST('abc' AS char(3)),
+             ARRAY[], ARRAY[], MAP(ARRAY[], ARRAY[]), NULL, ARRAY[], NULL)
             """);
     }
 

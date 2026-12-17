@@ -68,6 +68,13 @@ public static class AthenaServiceCollectionExtensions
         services.TryAddScoped<IAthenaHistory>(sp => Joined<AthenaHistory>(sp));
         services.TryAddScoped<IAthenaPartitions>(sp => Joined<AthenaPartitions>(sp));
         services.TryAddScoped<IAthenaQueryFactory>(sp => Joined<AthenaQueryFactory>(sp));
+        services.TryAddSingleton<IAthenaTableCatalog>(sp => new AthenaTableCatalog(
+            sp.GetRequiredService<IAmazonAthena>(),
+            sp.GetRequiredService<IOptions<AthenaOptions>>(),
+            sp.GetService<TimeProvider>()));
+        services.TryAddScoped<IAthenaRowQueryFactory>(sp => new AthenaRowQueryFactory(
+            sp.GetRequiredService<IAthenaQueryFactory>(),
+            sp.GetRequiredService<IAthenaTableCatalog>()));
 
         return services;
     }

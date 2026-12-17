@@ -364,6 +364,12 @@ public sealed class AthenaOptions
     public TimeSpan RelationBatchWindow { get; set; } = TimeSpan.FromMilliseconds(50);
 
     /// <summary>
+    /// How long the definition of a table that <see cref="IAthenaTableCatalog"/> read from the catalog is kept (HC-10): rows without a class
+    /// of their own are read by it. 5 minutes by default; zero reads the table from the catalog every time.
+    /// </summary>
+    public TimeSpan CatalogCacheTime { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
     /// Writes the statements to logs and traces with their values. By default the values are replaced
     /// with <c>?</c>, because filter values may be personal data.
     /// </summary>
