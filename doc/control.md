@@ -396,6 +396,7 @@
 | [HC-09](features/HC-09-diagnostic-event-listener.md) діагностичні події бібліотеки | не потрібно: клієнт подій не бачить | `services.AddAthenaDiagnosticListener<T>()`, `IAthenaDiagnosticEventListener` або база `AthenaDiagnosticEventListener`; значення в SQL подій заміняє `IncludeValuesInDiagnostics` | подій немає в запитів, що біжать самі, і в читання сторінок збереженого результату; слухач викликається синхронно з потоку запиту |
 | [HC-10](features/HC-10-untyped-rows.md) рядок без класу сутності | не потрібно: клієнт цього не бачить | `IAthenaRowQueryFactory.Create(definition)` / `CreateAsync(table)`; `IAthenaTableCatalog`; `AthenaOptions.CatalogCacheTime` (типово 5 хвилин, нуль — читати каталог щоразу); права, умови сервера й перевірка партицій діють, як для сутності | схема GraphQL не змінюється (схему з таких класів дає [HC-11](features/HC-11-dynamic-schema.md)); умови сервера лише через `IAthenaQueryInterceptor`; клас у пам'яті не вивантажується |
 | [HC-11](features/HC-11-dynamic-schema.md) динамічна схема з каталогу таблиць | не потрібно: клієнт бачить звичайну схему й керує її полями аргументами `where`, `order`, `take` | `AddAthenaDynamicSchema(o => …)`: `Include`/`IncludeAll`/`Exclude`/`Table`, `TypeName`/`FieldName`/`Entity`, `Database`/`Catalog`, `RefreshInterval`; `IAthenaSchemaRefresher.RefreshAsync()`; налаштування сутності — `AthenaOptions.Entities["НазваТипу"]` | назви колонок названих таблиць видно в схемі (права діють у запиті); нова схема з'являється невдовзі після зміни, не миттєво |
+| [HC-12](features/HC-12-entity-generation.md) класи сутностей з каталогу | не потрібно: клас — код проєкту, клієнт його не бачить | команда `athena-entities --database … [--table … --output … --namespace … --key таблиця=колонка --force]` (`dotnet tool install HotChocolate.Data.Athena.Tool`); `AthenaEntityGenerator.Generate(definition, options)` | клас — знімок таблиці: нові колонки з'являються повторним запуском; чужий файл команда не замінює без `--force` |
 | [HC-02](features/HC-02-schema-without-code.md) схема без коду | генеровані поля сутності: список, сторінка, курсорна пагінація, агрегат, запис за ключем; їхні аргументи | `AddAthenaEntity<T>(name, table, o => …)`: `Fields`, `Arguments`, `Filtering`, `Sorting`, `TotalCount`, `BackwardPaging`, `Settings`, `Aggregation`; решта — рівні налаштувань, авторизація колонок, фільтри рядків | імена полів фіксовані; зв'язки, мутації й `node(id:)` не генеруються; поле за ключем не задає партиції |
 | [HC-01](features/HC-01-settings-consistency-check.md) узгодження налаштувань Hot Chocolate і шлюзу | не потрібно: стосується конфігурації сервера | `AddAthenaSettingsCheck()` на побудовнику схеми; `SettingsCheck.Mode`: `Off` / `Warn` / `Fail` | поля сторінок не з Athena; рівні налаштувань не накладаються |
 
@@ -482,7 +483,7 @@
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16 |
 | Джерела й типи | SRC-20, SRC-21, FLT-12, AGG-18, TYPE-10 – TYPE-18, MIX-05 – MIX-07 |
-| GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-12, HC-14 |
+| GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
 

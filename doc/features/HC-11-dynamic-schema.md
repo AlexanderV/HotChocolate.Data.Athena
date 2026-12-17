@@ -105,6 +105,7 @@ builder.Services
 ## Пов'язані пункти
 
 - [HC-10](HC-10-untyped-rows.md) — рядок без класу: клас, каталог, типи
+- [HC-12](HC-12-entity-generation.md) — той самий клас як код проєкту: команда `athena-entities`
 - [HC-02](HC-02-schema-without-code.md) — схема без коду
 - [HC-03](HC-03-athena-defaults.md) — що дають поля сутності
 - [SEC-17](SEC-17-column-authorization-in-factory-queries.md) — права на колонки

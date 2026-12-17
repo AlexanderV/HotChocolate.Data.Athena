@@ -109,4 +109,5 @@ SELECT "id", "region" FROM "sales"."orders" WHERE "id" = 'o-1' LIMIT 1
 - [HC-08](HC-08-by-key-batching.md) — поле за ключем читається пакетом
 - [HC-10](HC-10-untyped-rows.md) — таблиця без класу: рядок як словник, клас створюється за описом із каталогу
 - [HC-11](HC-11-dynamic-schema.md) — ті самі поля для таблиць каталогу без класів: `AddAthenaDynamicSchema`
+- [HC-12](HC-12-entity-generation.md) — клас сутності з каталогу для `AddAthenaEntity<T>`: команда `athena-entities`
 - [HC-04](HC-04-cost-weights.md) — ваги для аналізу вартості на поля, які створює `AddAthenaEntity<T>`

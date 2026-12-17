@@ -102,7 +102,7 @@ public readonly record struct AthenaTable
     }
 
     /// <summary>The name as <see cref="Parse"/> reads it: a part with a dot or a quote in it is quoted.</summary>
-    internal string ToText()
+    public string ToText()
         => string.Join(
             ".",
             new[] { Catalog, Database, Name }

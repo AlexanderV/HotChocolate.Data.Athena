@@ -152,6 +152,7 @@ var query = rows.Create(definition);
 - [SRC-11](SRC-11-select-as-source.md) — запит із власним `SELECT` як джерелом
 - [HC-02](HC-02-schema-without-code.md) — схема без коду
 - [HC-11](HC-11-dynamic-schema.md) — динамічна схема з таких класів
+- [HC-12](HC-12-entity-generation.md) — той самий клас, написаний як код проєкту
 - [BUG-13](BUG-13-char-padding.md) — `char(n)` без доповнення пробілами
 - [TYPE-06](TYPE-06-uuid-literal.md) — колонка `uuid`
 - [COST-02](COST-02-partition-filter-guard.md) — перевірка партицій

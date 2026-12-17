@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/HotChocolate.Data.Athena/HotChocolate.Data.Athena.csproj" />
+    <Project Path="src/HotChocolate.Data.Athena.Tool/HotChocolate.Data.Athena.Tool.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/HotChocolate.Data.Athena.IntegrationTests/HotChocolate.Data.Athena.IntegrationTests.csproj" />
