@@ -29,6 +29,7 @@
 | `QueryTimeout` | час одного виконання в Athena |
 | `MaxRetries` | перезапуски запиту після помилки, яку можна повторити |
 | `CacheDuration` | кеш шлюзу; нуль вимикає |
+| `StaleWhileRevalidate` | скільки після `CacheDuration` ще віддається протермінований результат ([PERF-12](PERF-12-stale-while-revalidate.md)); нуль вимикає |
 | `ResultReuseMaxAge` | повторне використання результатів Athena; нуль вимикає |
 | `UseExecutionParameters` | параметризоване виконання |
 | `MaxQueryLength` | межа довжини SQL |
@@ -105,7 +106,7 @@ builder.Services.Configure<AthenaOptions>(builder.Configuration.GetSection("Athe
   - бюджет сканування на GraphQL-запит (`MaxScannedBytesPerRequest`) і кількість запитів — вони стосуються всього запиту, а не поля ([COST-18](COST-18-operation-settings.md) і [TEN-04](TEN-04-user-settings.md) задають їх окремо);
   - паралелізм, черга, затримка повторів, інтервали опитування — це стан одного `AthenaQueryRunner` (TEN-06);
   - ключ підпису курсорів, база й каталог.
-- Власний `IAthenaQueryRunner` дістає значення шарів у `AthenaStatement` (`WorkGroup`, `Timeout`, `QueryTimeout`, `MaxRetries`, `ResultReuseMaxAge`, `CacheDuration`); `null` означає глобальне значення.
+- Власний `IAthenaQueryRunner` дістає значення шарів у `AthenaStatement` (`WorkGroup`, `Timeout`, `QueryTimeout`, `MaxRetries`, `ResultReuseMaxAge`, `CacheDuration`, `StaleWhileRevalidate`); `null` означає глобальне значення.
 - Помилка в ключі `Fields` (`Query.order` замість `Query.orders`) нічого не змінює; її знаходить перевірка налаштувань `AddAthenaSettingsCheck()`, а значення шарів перевіряються під час старту — [DX-01](DX-01-options-validation.md). Ключі `Entities` зі схемою не звіряються.
 - Шар користувача (значення залежно від ролі чи орендаря) — [TEN-04](TEN-04-user-settings.md).
 

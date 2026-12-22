@@ -56,6 +56,7 @@ public IExecutable<Order> GetOrders(IResolverContext context)
 
 ## Пов'язані пункти
 
+- [PERF-12](PERF-12-stale-while-revalidate.md) — `maxAge` скорочує і вікно протермінованого результату
 - [SRC-26](SRC-26-client-argument-policy.md) — Політика аргументів: `AllowMaxAge`, `MinMaxAge`, `DefaultMaxAge`
 - [GQL-25](GQL-25-request-directive.md) — Директива операції `@athena(maxAge:)` діє на всю операцію, аргумент — на поле
 - [PERF-02](PERF-02-single-flight-and-cache.md) — Кеш шлюзу, строк якого звужується

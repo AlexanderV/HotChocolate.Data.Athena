@@ -1569,6 +1569,10 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         var cacheDuration = changing is not null ? TimeSpan.Zero
             : AthenaMaxAge.Age(_scope is null ? _options.CacheDuration : _scope.NarrowAge(_options.CacheDuration), _query.MaxAge);
 
+        // An expired result is served only as long as the shortest age the client accepts, whoever it was asked by. A statement that
+        // is not cached (a changing function, a term of zero) has no window.
+        var stale = AthenaMaxAge.Stale(_options.StaleWhileRevalidate, cacheDuration, AthenaMaxAge.Shortest(_scope?.MaxAge, _query.MaxAge));
+
         // The runner has the global options only: what the layers of this query say travels with the statement.
         return statement with
         {
@@ -1584,6 +1588,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             ResultReuseMaxAge = changing is not null || prefixed ? TimeSpan.Zero
                 : AthenaMaxAge.Reuse(_scope is null ? _options.ResultReuseMaxAge : _scope.NarrowReuse(_options.ResultReuseMaxAge), _query.MaxAge),
             CacheDuration = cacheDuration,
+            StaleWhileRevalidate = stale,
             // Every table is read at a snapshot that was named: the result is the same whenever the statement runs (MIX-07).
             Immutable = changing is null && fixedSnapshots && (_options.SnapshotCache || cacheDuration > TimeSpan.Zero),
             Tables = tables,
@@ -1756,6 +1761,48 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         CancellationToken cancellationToken,
         bool rowsKnown = true)
     {
+        var result = await GuardOnceAsync(statement, run, cancellationToken, rowsKnown);
+
+        Refresh(statement, result);
+
+        return result;
+    }
+
+    // An expired result was served and the cache asks for a fresh one (PERF-12): the statement runs again outside of what the caller
+    // waits for. It goes through the same guard as any statement of the request, so the budget, the quota of the principal and the audit
+    // see it; what happens to it is not the business of the caller, the cache tells the listeners.
+    private void Refresh(AthenaStatement statement, AthenaResultSet result)
+    {
+        if (!result.RefreshWanted)
+        {
+            return;
+        }
+
+        var refresh = statement with
+        {
+            Revalidating = true,
+            IdempotencyKey = statement.IdempotencyKey is { } key ? $"{key}\nrefresh" : null
+        };
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await AuditedAsync(refresh, guarded => _runner.ExecuteAsync(guarded, CancellationToken.None), CancellationToken.None, rowsKnown: true);
+            }
+            catch (Exception)
+            {
+                // The expired result stays until its window ends or the next refresh succeeds.
+            }
+        });
+    }
+
+    private async Task<AthenaResultSet> GuardOnceAsync(
+        AthenaStatement statement,
+        Func<AthenaStatement, Task<AthenaResultSet>> run,
+        CancellationToken cancellationToken,
+        bool rowsKnown)
+    {
         if (_scope is not { ExplainAsked: true } scope)
         {
             return await AuditedAsync(statement, run, cancellationToken, rowsKnown);
@@ -1925,6 +1972,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             Timestamp = started,
             Elapsed = _scope!.Time.GetElapsedTime(tick),
             Principal = statement.Principal,
+            Revalidation = statement.Revalidating,
             User = _origin?.User,
             Operation = _origin?.Operation,
             OperationType = _origin?.OperationType,

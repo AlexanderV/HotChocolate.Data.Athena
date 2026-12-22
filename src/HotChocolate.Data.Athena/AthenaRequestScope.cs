@@ -282,6 +282,9 @@ public sealed class AthenaRequestScope(
         return configured is { } own && own != Timeout.InfiniteTimeSpan && own < left ? own : left;
     }
 
+    /// <summary>The age the request accepts at the most (<c>@athena(maxAge:)</c>), <c>null</c> when it says nothing.</summary>
+    internal TimeSpan? MaxAge => _limits.MaxAge;
+
     /// <summary>The age a cached result may have: <paramref name="configured"/> or <c>maxAge</c>, whichever is shorter.</summary>
     internal TimeSpan? NarrowAge(TimeSpan? configured)
         => _limits.MaxAge is { } age && configured is { } own ? (own < age ? own : age) : configured;
@@ -645,6 +648,11 @@ public sealed class AthenaRequestScope(
         if (result.CachedAt is { } cachedAt)
         {
             detail["ageSeconds"] = (long)Math.Max(0, (_time.GetUtcNow() - cachedAt).TotalSeconds);
+        }
+
+        if (result.Stale)
+        {
+            detail["stale"] = true;
         }
 
         if (_options.PricePerTerabyte is { } price)

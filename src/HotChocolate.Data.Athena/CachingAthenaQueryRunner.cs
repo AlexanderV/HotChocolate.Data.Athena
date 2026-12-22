@@ -120,15 +120,33 @@ public sealed class CachingAthenaQueryRunner(
             Sweep(now);
 
             // A result is as fresh as the caller that reads it asks for, whoever stored it. One that cannot change is fresh always.
-            if (_cache.TryGetValue(key, out var cached)
-                && (statement.Immutable && cached.Value.Immutable || duration > TimeSpan.Zero && cached.Value.Stored + duration > now))
+            // A statement that replaces an expired result does not read the cache.
+            if (!statement.Revalidating && _cache.TryGetValue(key, out var cached))
             {
-                _recent.Remove(cached);
-                _recent.AddFirst(cached);
+                var entry = cached.Value;
+                var fresh = statement.Immutable && entry.Immutable || duration > TimeSpan.Zero && entry.Stored + duration > now;
 
-                hit = cached.Value.Result with { FromCache = true, CachedAt = new DateTimeOffset(DateTime.SpecifyKind(cached.Value.Stored, DateTimeKind.Utc)) };
+                // Expired, but within the window the server allows: the result is served and, once in a while, a refresh is asked for.
+                var expired = !fresh && !entry.Immutable && duration > TimeSpan.Zero
+                    && statement.StaleWhileRevalidate is { } window && entry.Stored + duration + window > now;
+
+                if (fresh || expired)
+                {
+                    var refresh = expired && !_flights.ContainsKey(key) && (entry.RefreshAsked is not { } asked || asked + _options.RevalidationRetryAfter <= now);
+
+                    if (refresh)
+                    {
+                        entry.RefreshAsked = now;
+                    }
+
+                    _recent.Remove(cached);
+                    _recent.AddFirst(cached);
+
+                    hit = entry.Result with { FromCache = true, CachedAt = new DateTimeOffset(DateTime.SpecifyKind(entry.Stored, DateTimeKind.Utc)), Stale = expired, RefreshWanted = refresh };
+                }
             }
-            else
+
+            if (hit is null)
             {
                 joined = _flights.TryGetValue(key, out flight!);
 
@@ -150,7 +168,7 @@ public sealed class CachingAthenaQueryRunner(
             var stored = hit.CachedAt!.Value;
 
             _events.Raise(
-                () => new AthenaCacheHitEvent(Describe(statement), statement.Principal, stored, Now - stored.UtcDateTime),
+                () => new AthenaCacheHitEvent(Describe(statement), statement.Principal, stored, Now - stored.UtcDateTime, Stale: hit.Stale),
                 static (listener, e) => listener.CacheHit(e));
 
             return hit;
@@ -165,7 +183,22 @@ public sealed class CachingAthenaQueryRunner(
 
         try
         {
-            return await flight.Task.WaitAsync(cancellationToken);
+            var result = await flight.Task.WaitAsync(cancellationToken);
+
+            if (statement.Revalidating)
+            {
+                _events.Raise(() => new AthenaCacheRevalidatedEvent(Describe(statement), statement.Principal, true, null), static (listener, e) => listener.CacheRevalidated(e));
+            }
+
+            return result;
+        }
+        catch (Exception ex) when (statement.Revalidating && ex is not OperationCanceledException)
+        {
+            _events.Raise(
+                () => new AthenaCacheRevalidatedEvent(Describe(statement), statement.Principal, false, (ex as GraphQLException)?.Errors.FirstOrDefault()?.Code),
+                static (listener, e) => listener.CacheRevalidated(e));
+
+            throw;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -276,7 +309,7 @@ public sealed class CachingAthenaQueryRunner(
             }
             else if (duration is { } keep && keep > TimeSpan.Zero)
             {
-                Store(key, result, keep, immutable: false, tables: statement.Tables);
+                Store(key, result, keep, immutable: false, tables: statement.Tables, stale: statement.StaleWhileRevalidate);
             }
 
             if (shared)
@@ -328,7 +361,7 @@ public sealed class CachingAthenaQueryRunner(
                 return null;
             }
 
-            Store(key, entry.Result, duration ?? TimeSpan.Zero, entry.Immutable && immutable, stored, statement.Tables);
+            Store(key, entry.Result, duration ?? TimeSpan.Zero, entry.Immutable && immutable, stored, statement.Tables, statement.StaleWhileRevalidate);
 
             var age = Now - stored;
 
@@ -433,7 +466,7 @@ public sealed class CachingAthenaQueryRunner(
 
             var result = new AthenaResultSet(columns ?? [], rows) { ColumnInfo = columnInfo };
 
-            Store(key, result, duration ?? TimeSpan.Zero, pointer.Immutable && immutable, stored, statement.Tables);
+            Store(key, result, duration ?? TimeSpan.Zero, pointer.Immutable && immutable, stored, statement.Tables, statement.StaleWhileRevalidate);
 
             var age = Now - stored;
 
@@ -512,7 +545,7 @@ public sealed class CachingAthenaQueryRunner(
         }
     }
 
-    private void Store(Key key, AthenaResultSet result, TimeSpan duration, bool immutable, DateTime? stored = null, IReadOnlyList<string>? tables = null)
+    private void Store(Key key, AthenaResultSet result, TimeSpan duration, bool immutable, DateTime? stored = null, IReadOnlyList<string>? tables = null, TimeSpan? stale = null)
     {
         var size = AthenaResultSize.Of(result);
 
@@ -520,10 +553,12 @@ public sealed class CachingAthenaQueryRunner(
         {
             var now = Now;
 
-            // A result that never expires says nothing of how long the others may be kept.
-            if (duration > _longestDuration)
+            // A result that never expires says nothing of how long the others may be kept; one that is served expired is kept as long.
+            var useful = duration + (stale ?? TimeSpan.Zero);
+
+            if (useful > _longestDuration)
             {
-                _longestDuration = duration;
+                _longestDuration = useful;
             }
 
             if (_cache.TryGetValue(key, out var replaced))
@@ -709,7 +744,11 @@ public sealed class CachingAthenaQueryRunner(
         _cachedBytes -= node.Value.Size;
     }
 
-    private sealed record Entry(Key Key, AthenaResultSet Result, DateTime Stored, long Size, bool Immutable, IReadOnlyList<string>? Tables);
+    private sealed record Entry(Key Key, AthenaResultSet Result, DateTime Stored, long Size, bool Immutable, IReadOnlyList<string>? Tables)
+    {
+        // When a refresh of the result was last asked for, see AthenaOptions.StaleWhileRevalidate.
+        public DateTime? RefreshAsked { get; set; }
+    }
 
     private sealed record Key(
         string? Principal,

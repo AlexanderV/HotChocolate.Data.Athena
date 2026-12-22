@@ -48,6 +48,7 @@ builder.Services.AddAthenaExecutionIndex();         // без цього ряд�
 - [MIX-07](MIX-07-snapshot-cache.md) — Результати, що не можуть змінитися
 - [TEN-01](TEN-01-client-per-principal.md) — Результат читається клієнтом суб'єкта
 - [HC-09](HC-09-diagnostic-event-listener.md) — `CacheHit.Distributed`
+- [PERF-12](PERF-12-stale-while-revalidate.md) — Протермінований результат за вказівником не віддається; прочитане живе в пам'яті екземпляра з вікном
 - [PERF-11](PERF-11-cache-invalidation.md) — Скидання за таблицею: читання з індексу перевіряє мітки
 - [DX-01](DX-01-options-validation.md) — Перевірка `ExecutionIndex`
 

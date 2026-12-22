@@ -299,6 +299,22 @@ public sealed class AthenaOptions
     public TimeSpan? CacheDuration { get; set; }
 
     /// <summary>
+    /// How long after <see cref="CacheDuration"/> the gateway still serves an expired result from its memory while a fresh one is
+    /// fetched in the background (stale-while-revalidate, PERF-12). The first caller that finds an expired result takes it at once
+    /// and starts the refresh; the callers that come while it runs take the expired result too; once it is done the result is fresh
+    /// again. A result older than <see cref="CacheDuration"/> plus this is not served: the query runs and the caller waits. Off by
+    /// default (<c>null</c> or zero); has no effect without <see cref="CacheDuration"/>. A client that sends <c>maxAge</c> (or
+    /// <c>@athena(maxAge:)</c>) never gets a result older than that, however long this is.
+    /// </summary>
+    public TimeSpan? StaleWhileRevalidate { get; set; }
+
+    /// <summary>
+    /// How long the gateway waits for the refresh of an expired result (<see cref="StaleWhileRevalidate"/>) before it asks for it
+    /// again: a refresh that failed or never started is no reason to serve the expired result for ever. 30 seconds by default.
+    /// </summary>
+    public TimeSpan RevalidationRetryAfter { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
     /// Functions whose result changes from one run to the next: a statement that calls one is neither kept in the
     /// gateway cache nor answered with a result Athena reuses, whatever <see cref="CacheDuration"/> and
     /// <see cref="ResultReuseMaxAge"/> say. Statements that run at the same time still share one run. Add your own

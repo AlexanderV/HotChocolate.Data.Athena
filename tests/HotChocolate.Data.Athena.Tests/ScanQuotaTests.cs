@@ -168,6 +168,26 @@ public class ScanQuotaTests
         Assert.Equal(0, store.Writes);
     }
 
+    // PERF-12: an expired result is served and the cache asks for a refresh, which is a query of the principal like any other
+    [Fact]
+    public async Task The_refresh_of_an_expired_result_is_counted_in_the_quota()
+    {
+        var executor = await ExecutorAsync(o => o.DailyScanQuota = 100 * Megabyte);
+
+        Assert.DoesNotContain("errors", await RunAsync(executor, "stale"));
+
+        IReadOnlyList<AthenaScanQuotaUsage> usage = [];
+
+        for (var i = 0; i < 3000 && usage.Sum(u => u.UsedBytes) == 0; i++)
+        {
+            await Task.Delay(10);
+            usage = await Tracker(executor).GetUsageAsync("acme");
+        }
+
+        Assert.Equal(1, _runner.Started);
+        Assert.Equal(4 * Megabyte, Assert.Single(usage).UsedBytes);
+    }
+
     // ---- a query that is running
 
     [Fact]
@@ -463,6 +483,11 @@ public class ScanQuotaTests
 
         public Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, CancellationToken cancellationToken = default)
         {
+            if (statement.Sql.Contains("stale") && !statement.Revalidating)
+            {
+                return Task.FromResult(new AthenaResultSet(["id"], [["e-1"]], Statistics(reused: false)) { FromCache = true, Stale = true, RefreshWanted = true });
+            }
+
             if (statement.Sql.Contains("cached"))
             {
                 return Task.FromResult(new AthenaResultSet(["id"], [["e-1"]], Statistics(reused: false)) { FromCache = true });

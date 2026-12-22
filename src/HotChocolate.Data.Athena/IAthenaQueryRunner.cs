@@ -71,6 +71,19 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     public bool Immutable { get; init; }
 
     /// <summary>
+    /// How long after <see cref="CacheDuration"/> an expired result is still served while a fresh one is fetched
+    /// (<see cref="AthenaOptions.StaleWhileRevalidate"/>, PERF-12), already narrowed by what the client asked with <c>maxAge</c>.
+    /// <c>null</c> and zero: an expired result is not served.
+    /// </summary>
+    public TimeSpan? StaleWhileRevalidate { get; init; }
+
+    /// <summary>
+    /// The statement is run to replace a result that was served expired: the cache of the gateway is not read for it, the result is
+    /// stored when it is done (PERF-12).
+    /// </summary>
+    public bool Revalidating { get; init; }
+
+    /// <summary>
     /// The tables the statement reads, without quotes and in lower case (<c>sales.orders</c>), for the invalidation of the cache
     /// by a table (PERF-11). Set for a statement that may be kept, like <see cref="Immutable"/>; <c>null</c> when they are not known,
     /// and then the statement is taken for one that reads every table.
@@ -142,6 +155,18 @@ public sealed record AthenaResultSet(
 
     /// <summary>When the gateway stored the result it serves from its memory (<see cref="FromCache"/>).</summary>
     public DateTimeOffset? CachedAt { get; init; }
+
+    /// <summary>
+    /// The result is older than <see cref="AthenaStatement.CacheDuration"/> and was served in the window of
+    /// <see cref="AthenaStatement.StaleWhileRevalidate"/> (PERF-12).
+    /// </summary>
+    public bool Stale { get; init; }
+
+    /// <summary>
+    /// The cache asks the caller to run the statement again with <see cref="AthenaStatement.Revalidating"/> set, outside of what the
+    /// caller waits for: this stale result is the first one nobody is refreshing (PERF-12).
+    /// </summary>
+    public bool RefreshWanted { get; init; }
 
     /// <summary>
     /// The type Athena gave each column, in the order of <see cref="Columns"/>; <c>null</c> when the rows did not

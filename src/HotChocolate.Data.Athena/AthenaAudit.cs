@@ -141,6 +141,12 @@ public sealed record AthenaAuditEntry
 
     public bool FromCache { get; init; }
 
+    /// <summary>
+    /// The statement refreshes an expired result that was served in the window of <see cref="AthenaOptions.StaleWhileRevalidate"/>:
+    /// it was not asked for by the client but by the cache, on behalf of the request that got the expired result (PERF-12).
+    /// </summary>
+    public bool Revalidation { get; init; }
+
     public bool ReusedPreviousResult { get; init; }
 
     /// <summary>The rows handed over; <c>null</c> when there is no result: a failure, or a stored result whose rows are read later.</summary>

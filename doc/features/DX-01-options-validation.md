@@ -44,6 +44,8 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 | `DistributedCache` | не `null`; `MaxBytes`, `ImmutableLifetime` додатні; `Timeout` додатний або `Timeout.InfiniteTimeSpan`; `KeyPrefix` не порожній ([PERF-07](PERF-07-distributed-cache.md)) |
 | `ExecutionIndex` | не `null`; `ImmutableLifetime` додатний; `Timeout` додатний або `Timeout.InfiniteTimeSpan`; `KeyPrefix` не порожній ([PERF-08](PERF-08-execution-index.md)) |
 | `Invalidation` | не `null`; `MarkLifetime` додатний; `Timeout` додатний або `Timeout.InfiniteTimeSpan`; `KeyPrefix` не порожній ([PERF-11](PERF-11-cache-invalidation.md)) |
+| `StaleWhileRevalidate` (у параметрах і в шарах) | не від'ємний ([PERF-12](PERF-12-stale-while-revalidate.md)) |
+| `RevalidationRetryAfter` | додатний ([PERF-12](PERF-12-stale-while-revalidate.md)) |
 | `ResultReuseMaxAge` | нуль (вимкнено) або цілі хвилини від 1 хвилини до 7 днів — Athena рахує цілі хвилини |
 | `OutputLocation` | починається з `s3://` |
 | `AddAthenaTableSet` | ключ — ім'я значення GraphQL, без повторів; у наборі є таблиця; типовий ключ — один із ключів; ім'я набору годиться для імені типу ([TEN-05](TEN-05-table-sets.md)); перевіряється під час оголошення, не запитом |
@@ -77,6 +79,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 - [PERF-07](PERF-07-distributed-cache.md) — `DistributedCache` перевіряється під час старту
 - [PERF-08](PERF-08-execution-index.md) — `ExecutionIndex` перевіряється під час старту
 - [PERF-11](PERF-11-cache-invalidation.md) — `Invalidation` перевіряється під час старту
+- [PERF-12](PERF-12-stale-while-revalidate.md) — `StaleWhileRevalidate` і `RevalidationRetryAfter` перевіряються під час старту
 
 ---
 

@@ -36,7 +36,8 @@ builder.Services.AddAthenaDiagnosticListener<QueryEvents>();   // або AddAthe
 | `QueryCompleted` | запит закінчився: одна подія на запит, з урахуванням усіх спроб | `Outcome` (`Succeeded`, `Failed`, `TimedOut`, `Cancelled`), `Duration` (разом з очікуванням у черзі), `Attempts`, `QueryExecutionId` останньої спроби, `DataScannedInBytes`, `ReusedPreviousResult`, `ErrorCode`, `Sql`, `Principal` |
 | `QueryRetried` | запит упав із помилкою, яку Athena дозволяє повторити, і шлюз запускає його ще раз | `QueryExecutionId` невдалої спроби, `Attempt` (невдала), `Delay` перед наступною, `Reason` |
 | `ApiThrottled` | виклик API Athena стримано: Athena відповіла «забагато запитів», або обмежувач шлюзу ([API-25](API-25-api-rate-limit.md)) тримав виклик | `Call` (`start`, `status`, `results`, `other`), `Source` (`Athena` або `Gateway`), `Attempt`, `Delay`, `GaveUp` (повторів більше немає: виклик закінчується помилкою `ATHENA_THROTTLED`) |
-| `CacheHit` | запит узято з кешу результатів ([PERF-02](PERF-02-single-flight-and-cache.md)) | `Sql`, `Principal`, `CachedAt`, `Age`, `Distributed` (результат з розподіленого кешу, [PERF-07](PERF-07-distributed-cache.md), або з запиту іншого екземпляра, [PERF-08](PERF-08-execution-index.md), а не з пам'яті екземпляра) |
+| `CacheHit` | запит узято з кешу результатів ([PERF-02](PERF-02-single-flight-and-cache.md)) | `Sql`, `Principal`, `CachedAt`, `Age`, `Distributed` (результат з розподіленого кешу, [PERF-07](PERF-07-distributed-cache.md), або з запиту іншого екземпляра, [PERF-08](PERF-08-execution-index.md), а не з пам'яті екземпляра), `Stale` (результат старший за `CacheDuration` і віддано його у вікні [PERF-12](PERF-12-stale-while-revalidate.md)) |
+| `CacheRevalidated` | протермінований результат ([PERF-12](PERF-12-stale-while-revalidate.md)) оновлено у фоні або оновлення не вдалося | `Sql`, `Principal`, `Succeeded` (новий результат у кеші), `ErrorCode` (код помилки, коли вона є й має код, інакше `null`); скасоване оновлення подією не стає |
 | `FlightJoined` | такий самий запит уже виконується, і цей приєднався до нього замість запускати свій | `Sql`, `Principal`, `Waiters` (з урахуванням нового) |
 | `CircuitStateChanged` | circuit breaker ([PERF-05](PERF-05-circuit-breaker.md)) змінив стан: закрився, відкрився чи став напіввідкритим | `State`, `PreviousState`, `Failures` (скільки запитів поспіль упало перед відкриттям; 0, коли закрився), `OpenFor` (на скільки відкрився, інакше `null`) |
 | `CacheInvalidated` | кеш шлюзу скинуто за таблицею чи повністю ([PERF-11](PERF-11-cache-invalidation.md)) | `Table` (нормалізована назва; `null` для повного скидання), `Entries` (скільки результатів скинуто з пам'яті екземпляра), `Shared` (чи записано мітку для спільних шарів) |
@@ -65,6 +66,7 @@ builder.Services.AddAthenaDiagnosticListener<QueryEvents>();   // або AddAthe
 - [PERF-04](PERF-04-jitter.md) — `QueryRetried` і `ApiThrottled` називають паузу з випадковим відхиленням, яку справді чекали
 - [PERF-05](PERF-05-circuit-breaker.md) — Подія `CircuitStateChanged`
 - [PERF-11](PERF-11-cache-invalidation.md) — Подія `CacheInvalidated`
+- [PERF-12](PERF-12-stale-while-revalidate.md) — Подія `CacheRevalidated` і `CacheHit.Stale`
 - [PERF-07](PERF-07-distributed-cache.md) — `CacheHit.Distributed`: результат прийшов зі спільного кешу
 - [PERF-08](PERF-08-execution-index.md) — `CacheHit.Distributed` і для результату, прочитаного з запиту іншого екземпляра
 

@@ -60,6 +60,25 @@ public class ExecutionIndexTests
         Assert.Equal(1, _athena.Started);
     }
 
+    // PERF-12: what an instance read is served expired for the window like what it ran itself
+    [Fact]
+    public async Task What_was_read_from_the_query_of_another_instance_may_be_served_expired_as_well()
+    {
+        var statement = new AthenaStatement("SELECT 1", []) { StaleWhileRevalidate = TimeSpan.FromMinutes(2) };
+        var first = Instance();
+        var second = Instance();
+        await first.ExecuteAsync(statement);
+        await second.ExecuteAsync(statement);
+
+        _clock.Now += TimeSpan.FromSeconds(150);
+        var read = await second.ExecuteAsync(statement);
+
+        Assert.True(read.FromCache);
+        Assert.True(read.Stale);
+        Assert.Equal(1, _athena.Started);
+        Assert.Single(_athena.Reads);
+    }
+
     [Fact]
     public async Task What_was_read_is_kept_in_the_memory_of_the_instance()
     {

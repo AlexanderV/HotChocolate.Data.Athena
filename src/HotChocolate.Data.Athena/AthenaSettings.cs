@@ -117,6 +117,12 @@ public sealed class AthenaSettings
     public TimeSpan? CacheDuration { get; set; }
 
     /// <summary>
+    /// How long after the cache term an expired result is still served while a fresh one is fetched, see
+    /// <see cref="AthenaOptions.StaleWhileRevalidate"/>. Zero turns it off.
+    /// </summary>
+    public TimeSpan? StaleWhileRevalidate { get; set; }
+
+    /// <summary>
     /// How old a result Athena may reuse, see <see cref="AthenaOptions.ResultReuseMaxAge"/>. Zero turns the reuse off.
     /// </summary>
     public TimeSpan? ResultReuseMaxAge { get; set; }
@@ -231,6 +237,7 @@ public sealed class AthenaSettings
         options.QueryTimeout = QueryTimeout ?? options.QueryTimeout;
         options.MaxRetries = MaxRetries ?? options.MaxRetries;
         options.CacheDuration = CacheDuration ?? options.CacheDuration;
+        options.StaleWhileRevalidate = StaleWhileRevalidate ?? options.StaleWhileRevalidate;
         options.ResultReuseMaxAge = ResultReuseMaxAge ?? options.ResultReuseMaxAge;
         options.UseExecutionParameters = UseExecutionParameters ?? options.UseExecutionParameters;
         options.ParameterizeTypedLiterals = ParameterizeTypedLiterals ?? options.ParameterizeTypedLiterals;
@@ -677,6 +684,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.CacheDuration?.TotalSeconds ?? default;
         set => Settings.CacheDuration = TimeSpan.FromSeconds(value);
+    }
+
+    /// <summary><see cref="AthenaSettings.StaleWhileRevalidate"/> in seconds; zero turns it off.</summary>
+    public double StaleSeconds
+    {
+        get => Settings.StaleWhileRevalidate?.TotalSeconds ?? default;
+        set => Settings.StaleWhileRevalidate = TimeSpan.FromSeconds(value);
     }
 
     /// <summary><see cref="AthenaSettings.ResultReuseMaxAge"/> in minutes; zero turns the reuse off.</summary>

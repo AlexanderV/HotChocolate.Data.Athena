@@ -50,6 +50,7 @@ builder.Services.AddAthenaAuditLog();   // ILogger, категорія HotChocol
 | `TraceId` | ідентифікатор трасування поточної `Activity` (для запиту HTTP — `Activity` ASP.NET Core, але вона є, лише коли хтось її слухає, наприклад OpenTelemetry); `null`, коли активності немає. Зв'язок із трасуванням ([OBS-03](OBS-03-response-statistics-and-opentelemetry.md)) |
 | `Table`, `WorkGroup` | таблиця, яку читає запит, у тому вигляді, в якому вона стоїть в SQL (`"events"`, `"analytics"."events"`), і workgroup, у якому запит виконано |
 | `QueryExecutionId`, `DataScannedInBytes`, `ReusedPreviousResult`, `FromCache` | ідентифікатор в Athena, просканований обсяг (нуль для результату з кешу шлюзу чи повторно використаного в Athena), чи результат узято без запиту |
+| `Revalidation` | запис про оновлення протермінованого результату кешу ([PERF-12](PERF-12-stale-while-revalidate.md)): його запустив кеш від імені запиту, який отримав старий результат, а не клієнт; для запитів клієнта `false` |
 | `Rows`, `Columns` | скільки рядків і яких колонок повернуто; `null` / порожньо, коли результату немає |
 | `Kind` | `Statement` — запит, виконаний в Athena (або відданий з кешу шлюзу); `ResultPage` — читання рядків збереженого результату ([API-04](API-04-stored-result-paging.md)): сторінки, які клієнт отримує одну за одною |
 | `Sql`, `Parameters` | текст запиту, залежно від рівня деталізації. `Sql` з замінюваними значеннями будується, коли його вперше читають: прибрати значення з довгого запиту означає розібрати його, а приймач, що ставить запис у чергу, читає його вже поза потоком запиту |
@@ -122,6 +123,7 @@ public class Patient { … }
 
 - [OBS-01](OBS-01-statistics-and-logging.md) — статистика й журнал, звідки беруться числа запису
 - [OBS-03](OBS-03-response-statistics-and-opentelemetry.md) — `TraceId` зв'язує запис із трасуванням
+- [PERF-12](PERF-12-stale-while-revalidate.md) — оновлення протермінованого результату має запис із `Revalidation = true`
 - [TEN-01](TEN-01-client-per-principal.md) — суб'єкт запиту (`Principal`)
 - [TEN-02](TEN-02-scan-quota.md) — квота; відмова квоти — запис `Refused`
 - [API-20](API-20-settings-layers.md) — шари налаштувань, до яких належить `AuditDetail`

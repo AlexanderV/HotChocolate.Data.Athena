@@ -267,6 +267,7 @@
 | [PERF-08](PERF-08-execution-index.md) | Спільний індекс «запит → QueryExecutionId» | сервер |
 | [PERF-09](PERF-09-max-age-argument.md) | Вік результату: аргумент `maxAge` поля й `.WithMaxAge()` | клієнт у межах сервера |
 | [PERF-11](PERF-11-cache-invalidation.md) | Скидання кешу шлюзу за таблицею і повне | сервер |
+| [PERF-12](PERF-12-stale-while-revalidate.md) | Протермінований результат кешу з оновленням у фоні | сервер |
 | [MIX-07](MIX-07-snapshot-cache.md) | Кеш, прив'язаний до знімка Iceberg: результат живе, доки таблиця має знімок | сервер |
 
 ### Спостережуваність і аудит

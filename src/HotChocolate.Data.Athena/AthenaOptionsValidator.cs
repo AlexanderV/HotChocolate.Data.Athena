@@ -133,6 +133,8 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         check.NotNegative(nameof(options.CatalogCacheTime), options.CatalogCacheTime);
         check.NotNegative(nameof(options.StatusPollBatchWindow), options.StatusPollBatchWindow);
         check.NotNegative(nameof(options.CacheDuration), options.CacheDuration);
+        check.NotNegative(nameof(options.StaleWhileRevalidate), options.StaleWhileRevalidate);
+        check.Positive(nameof(options.RevalidationRetryAfter), options.RevalidationRetryAfter);
         check.Wait(nameof(options.AuditTimeout), options.AuditTimeout);
         check.Positive(nameof(options.StoredResultLifetime), options.StoredResultLifetime);
         check.Positive(nameof(options.PrincipalClientLifetime), options.PrincipalClientLifetime);
@@ -425,6 +427,7 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             Timeout($"{at}.{nameof(settings.TotalTimeout)}", settings.TotalTimeout);
             Positive($"{at}.{nameof(settings.QueryTimeout)}", settings.QueryTimeout);
             NotNegative($"{at}.{nameof(settings.CacheDuration)}", settings.CacheDuration);
+            NotNegative($"{at}.{nameof(settings.StaleWhileRevalidate)}", settings.StaleWhileRevalidate);
             Reuse($"{at}.{nameof(settings.ResultReuseMaxAge)}", settings.ResultReuseMaxAge);
             Estimates($"{at}.{nameof(settings.PartitionScanEstimates)}", settings.PartitionScanEstimates);
             Filters(at, settings.MaxFilterPredicates, settings.MaxFilterDepth, settings.MaxFilterListSize, settings.MaxFilterPatternLength, settings.MaxFilterRelations);

@@ -38,6 +38,9 @@ public interface IAthenaDiagnosticEventListener
 
     /// <summary>The cache was invalidated by a table or cleared (<see cref="IAthenaCacheInvalidator"/>).</summary>
     void CacheInvalidated(AthenaCacheInvalidatedEvent e);
+
+    /// <summary>An expired result that was served was refreshed in the background, or the refresh failed (<see cref="AthenaOptions.StaleWhileRevalidate"/>).</summary>
+    void CacheRevalidated(AthenaCacheRevalidatedEvent e);
 }
 
 /// <summary>A listener of which an override of the events it needs is enough.</summary>
@@ -80,6 +83,11 @@ public abstract class AthenaDiagnosticEventListener : IAthenaDiagnosticEventList
 
     /// <inheritdoc />
     public virtual void CacheInvalidated(AthenaCacheInvalidatedEvent e)
+    {
+    }
+
+    /// <inheritdoc />
+    public virtual void CacheRevalidated(AthenaCacheRevalidatedEvent e)
     {
     }
 }
@@ -167,13 +175,21 @@ public sealed record AthenaCircuitStateChangedEvent(AthenaCircuitState State, At
 /// <param name="Shared">The shared layers were told (a mark was written, see <see cref="IAthenaInvalidationMarks"/>).</param>
 public sealed record AthenaCacheInvalidatedEvent(string? Table, int Entries, bool Shared);
 
+/// <summary>An expired result that was served (<see cref="AthenaOptions.StaleWhileRevalidate"/>) was refreshed, or the refresh failed.</summary>
+/// <param name="Sql">The statement, see <see cref="AthenaQueryStartedEvent.Sql"/>.</param>
+/// <param name="Principal">The principal whose result it is.</param>
+/// <param name="Succeeded">The new result is in the cache.</param>
+/// <param name="ErrorCode">The <see cref="AthenaErrorCodes"/> value of the failure, <c>null</c> when there is none or it has no code.</param>
+public sealed record AthenaCacheRevalidatedEvent(string Sql, string? Principal, bool Succeeded, string? ErrorCode);
+
 /// <summary>A result came from the cache.</summary>
 /// <param name="Sql">The statement, see <see cref="AthenaQueryStartedEvent.Sql"/>.</param>
 /// <param name="Principal">The principal that asked.</param>
 /// <param name="CachedAt">When the result was stored.</param>
 /// <param name="Age">How old the result is.</param>
 /// <param name="Distributed">The result came from the cache the instances share (<see cref="IAthenaResultStore"/>), not from the memory of this instance.</param>
-public sealed record AthenaCacheHitEvent(string Sql, string? Principal, DateTimeOffset CachedAt, TimeSpan Age, bool Distributed = false);
+/// <param name="Stale">The result is older than the cache term and was served in the window of <see cref="AthenaOptions.StaleWhileRevalidate"/>.</param>
+public sealed record AthenaCacheHitEvent(string Sql, string? Principal, DateTimeOffset CachedAt, TimeSpan Age, bool Distributed = false, bool Stale = false);
 
 /// <summary>A statement joined a query that was running already.</summary>
 /// <param name="Sql">The statement, see <see cref="AthenaQueryStartedEvent.Sql"/>.</param>

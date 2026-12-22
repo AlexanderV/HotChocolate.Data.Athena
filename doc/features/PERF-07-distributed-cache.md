@@ -52,6 +52,7 @@ builder.Services.AddAthenaDistributedCache();       // без цього ряд�
 - [HC-09](HC-09-diagnostic-event-listener.md) — `CacheHit.Distributed`
 - [DX-01](DX-01-options-validation.md) — Перевірка `DistributedCache`
 - [PERF-08](PERF-08-execution-index.md) — Індекс виконань: замість рядків пам'ятає, який запит в Athena тримає результат
+- [PERF-12](PERF-12-stale-while-revalidate.md) — Протермінований результат зі сховища не віддається; прочитане живе в пам'яті екземпляра з вікном
 - [PERF-11](PERF-11-cache-invalidation.md) — Скидання за таблицею: читання зі сховища перевіряє мітки
 
 ---

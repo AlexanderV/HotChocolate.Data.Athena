@@ -302,6 +302,40 @@ public class DistributedCacheTests
         Assert.Equal(1, second.Calls);
     }
 
+    // PERF-12: what an instance read from the store is served expired for the window like what it ran itself
+    [Fact]
+    public async Task What_was_read_from_the_store_may_be_served_expired_as_well()
+    {
+        var statement = new AthenaStatement("SELECT 1", []) { StaleWhileRevalidate = TimeSpan.FromMinutes(2) };
+        var first = Instance();
+        var second = Instance();
+        await first.Runner.ExecuteAsync(statement);
+        await second.Runner.ExecuteAsync(statement);
+
+        _clock.Now += TimeSpan.FromSeconds(150);
+        var read = await second.Runner.ExecuteAsync(statement);
+
+        Assert.True(read.FromCache);
+        Assert.True(read.Stale);
+        Assert.Equal(0, second.Inner.Calls);
+    }
+
+    [Fact]
+    public async Task An_instance_without_the_result_in_memory_does_not_get_it_expired_from_the_store()
+    {
+        var statement = new AthenaStatement("SELECT 1", []) { StaleWhileRevalidate = TimeSpan.FromMinutes(2) };
+        var first = Instance();
+        var second = Instance();
+        await first.Runner.ExecuteAsync(statement);
+
+        _clock.Now += TimeSpan.FromSeconds(90);
+        var read = await second.Runner.ExecuteAsync(statement);
+
+        Assert.False(read.FromCache);
+        Assert.False(read.Stale);
+        Assert.Equal(1, second.Inner.Calls);
+    }
+
     [Fact]
     public async Task Without_a_store_nothing_is_shared()
     {
