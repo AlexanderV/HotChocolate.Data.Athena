@@ -1058,15 +1058,40 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         // Distinct rows are identified by all their columns; the key would make every row unique again.
         var (orderBy, pageOrder, signingKey, binding) = GetCursorOrder(_query.IsDistinct ? GetDistinctKey() : key(), backward);
 
-        var page = _query with
+        // The pages of one cursor are read from one version of the table (MIX-06): the first page says which, the others obey the cursor.
+        object?[]? position = null;
+        long? snapshot = null;
+        var pinned = PinsSnapshot();
+
+        if (cursor is not null)
+        {
+            if (pinned)
+            {
+                var (values, id) = AthenaCursor.DecodePinned(cursor, orderBy.Select(o => o.Column.Property.PropertyType).ToArray(), signingKey, binding);
+                (position, snapshot) = (values, id);
+            }
+            else
+            {
+                position = AthenaCursor.Decode(cursor, orderBy, signingKey, binding);
+            }
+        }
+        else if (pinned)
+        {
+            snapshot = await ReadCurrentSnapshotAsync(cancellationToken);
+        }
+
+        // The rows and their count are read from the same snapshot.
+        var source = snapshot is { } version ? AtSnapshot(version) : this;
+
+        var page = source._query with
         {
             // The cursor is built from the sort columns, they have to be read.
             // Distinct rows have to be distinct in what is read, and the engine wants their sort keys selected.
             Columns =
             [
-                .. _query.Columns
+                .. source._query.Columns
                     .Union(orderBy.Select(o => o.Column.SelectSql))
-                    .Select(c => _query.IsDistinct && orderBy.FirstOrDefault(o => o.Column.SelectSql == c) is { } key ? key.SelectSql : c),
+                    .Select(c => source._query.IsDistinct && orderBy.FirstOrDefault(o => o.Column.SelectSql == c) is { } key ? key.SelectSql : c),
                 .. pageOrder.Select(o => o.NullRankSelectSql).OfType<string>()
             ],
             OrderBy = pageOrder,
@@ -1076,14 +1101,13 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             Take = size + 1
         };
 
-        if (cursor is not null)
+        if (position is not null)
         {
-            page = page.AddPredicate(
-                AthenaCursor.CreatePredicate(orderBy, AthenaCursor.Decode(cursor, orderBy, signingKey, binding), backward));
+            page = page.AddPredicate(AthenaCursor.CreatePredicate(orderBy, position, backward));
         }
 
-        var itemsTask = includeItems ? ExecuteAsync(page, cancellationToken) : Task.FromResult(new List<T>());
-        var countTask = ReadTotalAsync(includeTotalCount && !deferred, cancellationToken);
+        var itemsTask = includeItems ? source.ExecuteAsync(page, cancellationToken) : Task.FromResult(new List<T>());
+        var countTask = source.ReadTotalAsync(includeTotalCount && !deferred, cancellationToken);
 
         await Task.WhenAll(itemsTask, countTask);
 
@@ -1101,7 +1125,11 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         }
 
         var edges = items
-            .Select(item => new Edge<T>(item, AthenaCursor.Encode(item, orderBy, signingKey, binding)))
+            .Select(item => new Edge<T>(
+                item,
+                snapshot is { } id
+                    ? AthenaCursor.Encode(item, orderBy, signingKey, binding, id)
+                    : AthenaCursor.Encode(item, orderBy, signingKey, binding)))
             .ToArray();
         var pageInfo = new ConnectionPageInfo(
             hasNextPage: backward ? cursor is not null : hasMore,
@@ -1109,7 +1137,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             edges.FirstOrDefault()?.Cursor,
             edges.LastOrDefault()?.Cursor);
 
-        return Counted(new Connection<T>(edges, pageInfo, countTask.Result.Count), countTask.Result.Capped, deferred);
+        return source.Counted(new Connection<T>(edges, pageInfo, countTask.Result.Count), countTask.Result.Capped, deferred);
     }
 
     // What the cursors of a page are made of: the sort order with the key behind it, the order the rows are read in

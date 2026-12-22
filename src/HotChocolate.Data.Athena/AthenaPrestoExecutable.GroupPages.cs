@@ -27,13 +27,40 @@ public sealed partial class AthenaPrestoExecutable<T>
         EnsurePartitionFilter();
 
         var size = PageSize(page.First, "first");
-        var after = _query.GroupFilter.Count > 0;
+
+        // The pages of one cursor are read from one version of the table (MIX-06): the first page says which, the others obey the cursor.
+        IReadOnlyList<string> following = _query.GroupFilter;
+        long? snapshot = null;
+        var pinned = PinsSnapshot();
+
+        if (page.After is not null)
+        {
+            object?[] values;
+
+            if (pinned)
+            {
+                (values, var id) = AthenaCursor.DecodePinned(page.After, page.Types, page.Signing, page.Binding);
+                snapshot = id;
+            }
+            else
+            {
+                values = AthenaCursor.Decode(page.After, page.Types, page.Signing, page.Binding);
+            }
+
+            following = [AthenaCursor.CreatePredicate(page.Keys, values, backward: false)];
+        }
+        else if (pinned)
+        {
+            snapshot = await ReadCurrentSnapshotAsync(cancellationToken);
+        }
+
+        var source = snapshot is { } version ? AtSnapshot(version) : this;
 
         var rowsTask = includeItems
-            ? RunAsync(BoundOffset(_query with { Take = size + 1, Skip = null }), count: false, cancellationToken)
+            ? source.RunAsync(source.BoundOffset(source._query with { GroupFilter = following, Take = size + 1, Skip = null }), count: false, cancellationToken)
             : Task.FromResult(new AthenaResultSet([], []));
         var countTask = includeTotalCount
-            ? With(_query with { GroupFilter = [], OrderByExpressions = [], Take = null, Skip = null }).ReadCountAsync(cancellationToken)
+            ? source.With(source._query with { GroupFilter = [], OrderByExpressions = [], Take = null, Skip = null }).ReadCountAsync(cancellationToken)
             : Task.FromResult((Count: 0, Capped: false));
 
         await Task.WhenAll(rowsTask, countTask);
@@ -43,11 +70,16 @@ public sealed partial class AthenaPrestoExecutable<T>
 
         var edges = rows
             .Take(size)
-            .Select(row => new Edge<AthenaAggregateRow>(
-                row,
-                AthenaCursor.Encode(page.Aliases.Select((alias, i) => row.GetValue(alias.Trim('"'), page.Types[i])).ToArray(), page.Signing, page.Binding)))
+            .Select(row =>
+            {
+                IEnumerable<object?> held = page.Aliases.Select((alias, i) => row.GetValue(alias.Trim('"'), page.Types[i]));
+
+                return new Edge<AthenaAggregateRow>(
+                    row,
+                    AthenaCursor.Encode([.. snapshot is { } id ? held.Append(id) : held], page.Signing, page.Binding));
+            })
             .ToArray();
-        var pageInfo = new ConnectionPageInfo(hasMore, after, edges.FirstOrDefault()?.Cursor, edges.LastOrDefault()?.Cursor);
+        var pageInfo = new ConnectionPageInfo(hasMore, page.After is not null, edges.FirstOrDefault()?.Cursor, edges.LastOrDefault()?.Cursor);
 
         return AthenaTotalCounts.Mark(new Connection<AthenaAggregateRow>(edges, pageInfo, countTask.Result.Count), countTask.Result.Capped);
     }

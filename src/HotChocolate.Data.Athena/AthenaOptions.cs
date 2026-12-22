@@ -218,6 +218,17 @@ public sealed class AthenaOptions
     public bool ConsistentRead { get; set; }
 
     /// <summary>
+    /// The pages of one cursor are read from one version of an Iceberg table (MIX-06): the first page reads the snapshot that is
+    /// current and puts its id into the cursors, the next pages read that snapshot (<c>FOR VERSION AS OF</c>), so rows written
+    /// between two requests neither repeat nor go missing at the borders of the pages. It costs one more small query on the first
+    /// page, applies to the cursor pages of entities and of aggregations, and needs <see cref="CursorSigningKey"/>: an id that
+    /// the client could write itself would be a way to read older data than the policy of the entity allows. For Iceberg tables
+    /// only: set it for the entities that are, or globally when all are. A query with a moment of its own (<c>asOf</c>,
+    /// <c>asOfVersion</c>) keeps it. <c>false</c> by default.
+    /// </summary>
+    public bool SnapshotCursors { get; set; }
+
+    /// <summary>
     /// What the client may do with the arguments of <c>[UseAthenaArguments]</c>: which of them it may send, the
     /// default of those it leaves out and how far back or how small a sample it may ask for. Everything is allowed
     /// by default. <c>[AthenaSettings]</c> and the settings of an entity or of a field replace single values.

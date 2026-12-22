@@ -72,5 +72,6 @@ ORDER BY "athena_o0" DESC, "athena_o1" ASC LIMIT 3
 - [SEC-18](SEC-18-cursor-key-rotation.md) — ротація ключа підпису курсорів
 - [MIX-02](MIX-02-nested-row-aggregates.md) — групування за полями рядка
 - [MIX-08](../checklist.md) — курсори й порядок за вкладеним полем
+- [MIX-06](MIX-06-snapshot-cursors.md) — Знімок Iceberg у курсорі: групи за версією таблиці
 
 [Усі можливості](README.md) · [Чекліст](../checklist.md)

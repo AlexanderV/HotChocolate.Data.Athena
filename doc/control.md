@@ -380,6 +380,7 @@
 | [GQL-26](features/GQL-26-full-scan-consent.md) згода на повне сканування | `fullScan: true` на полі, агрегації, зв'язку | прапорець `AthenaArguments.FullScan` чи `FullScan` агрегації дає аргумент; `AllowFullScan` у `AthenaArgumentPolicy` забирає — глобально, сутність, поле | opt-in схеми (HC-16) |
 | [GQL-09](features/GQL-09-entity-key.md) ключ сутності | курсори й рядки зв'язку впорядковані за ключем; клієнт ключа не вибирає | `[AthenaKey]` на властивості (на кількох — складений ключ), інакше `Id`; лямбда в `ToConnectionAsync` має перевагу | запис за ключем (SRC-18), поле «за ключем» (HC-13) |
 | [MIX-05](features/MIX-05-composite-key-paging.md) складений ключ курсорної пагінації | сторінки й курсори йдуть за всіма колонками ключа; клієнт ключа не бачить | кілька `[AthenaKey]` (`Order`) або `new { l.Tenant, l.Number }` у `ToConnectionAsync`; маска колонки ключа відхиляє сторінки | поле «за ключем» і глобальні ID зі складеним ключем, складений ключ у таблиці з каталогу (HC-10 – HC-12) |
+| [MIX-06](features/MIX-06-snapshot-cursors.md) знімок Iceberg у курсорі | клієнт нічого не вибирає: курсор несе знімок, а обхід з першої сторінки читає тоді нинішній | `SnapshotCursors` (глобально, сутність, поле: `[AthenaSettings(SnapshotCursors = true)]`), потрібен `CursorSigningKey`; налаштування користувача | сторінки зв'язку (HC-06) і інші таблиці запиту знімка не мають |
 | [GQL-10](features/GQL-10-interfaces-and-unions.md) інтерфейси та union | фрагменти за типом: `... on Click { url }` | `[AthenaDiscriminator]`, `[AthenaSubtype]`, `[InterfaceType]` / `[UnionType]`; які види рядків є, вирішує сервер | фільтр базового типу за колонками підтипів |
 | [GQL-11](features/GQL-11-defer.md) `@defer` | `... @defer { totalCount }`, агрегації, зв'язки | `AddAthenaDefer()` вмикає директиву (типово немає); `DeferTotalCount` — глобально, сутність, поле | `@stream` (API-12) |
 | [GQL-12](features/GQL-12-partition-contract-in-the-schema.md) партиції у схемі | не потрібно: клієнт читає контракт в інтроспекції | `[UseAthenaRequiredFiltering<T>]` на полі, `RequiredFiltering` агрегації й згенерованих полів; описи — з атрибутів партицій | |
@@ -487,7 +488,7 @@
 | API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16 |
-| Джерела й типи | SRC-20, SRC-21, FLT-12, AGG-18, TYPE-10 – TYPE-18, MIX-06 – MIX-07 |
+| Джерела й типи | SRC-20, SRC-21, FLT-12, AGG-18, TYPE-10 – TYPE-18, MIX-07 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |

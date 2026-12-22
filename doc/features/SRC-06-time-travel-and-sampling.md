@@ -41,6 +41,7 @@ context.AthenaQuery<Event>("events").Sample(10, AthenaSampleMethod.System);
 - [BUG-22](BUG-22-time-travel-with-sampling.md) — Time travel разом із вибіркою
 - [SRC-16](SRC-16-iceberg-metadata-tables.md) — Таблиці метаданих Iceberg як поля: знімки, з яких вибирають версію
 - [SRC-17](SRC-17-consistent-read.md) — Єдиний момент часу для запитів одного GraphQL-запиту
+- [MIX-06](MIX-06-snapshot-cursors.md) — Знімок Iceberg у курсорі: `FOR VERSION AS OF` для всіх сторінок обходу
 
 ---
 

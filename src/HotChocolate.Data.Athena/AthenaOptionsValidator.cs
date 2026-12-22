@@ -118,6 +118,25 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             check.Fail($"{nameof(options.EncryptCursors)} needs {nameof(options.CursorSigningKey)}: the encryption key is derived from it.");
         }
 
+        if (options.CursorSigningKey is null)
+        {
+            // The snapshot of a cursor is an id the client could otherwise write itself.
+            var unsigned = new List<string>();
+
+            if (options.SnapshotCursors)
+            {
+                unsigned.Add(nameof(options.SnapshotCursors));
+            }
+
+            unsigned.AddRange(options.Entities.Where(l => l.Value.SnapshotCursors == true).Select(l => $"{nameof(options.Entities)}[\"{l.Key}\"].{nameof(options.SnapshotCursors)}"));
+            unsigned.AddRange(options.Fields.Where(l => l.Value.SnapshotCursors == true).Select(l => $"{nameof(options.Fields)}[\"{l.Key}\"].{nameof(options.SnapshotCursors)}"));
+
+            foreach (var at in unsigned)
+            {
+                check.Fail($"{at} needs {nameof(options.CursorSigningKey)}: the snapshot is in the cursor, and a cursor that is not signed lets the client choose it.");
+            }
+        }
+
         check.Operators(string.Empty, options.FilterOperators);
 
         check.Filters(

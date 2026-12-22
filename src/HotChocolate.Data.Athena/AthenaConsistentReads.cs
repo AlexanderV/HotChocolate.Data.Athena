@@ -39,7 +39,7 @@ internal static class AthenaConsistentReads
     /// <summary>The query reads its table at the moment of the request; one that names a moment of its own keeps it.</summary>
     public static AthenaQueryDefinition Pin(IResolverContext context, AthenaOptions options, AthenaQueryDefinition query)
         => query.TimeTravel is null && !query.IsDerived && Moment(context, options) is { } moment
-            ? query with { TimeTravel = AthenaQueryDefinition.TimeTravelAt(moment) }
+            ? query with { TimeTravel = AthenaQueryDefinition.TimeTravelAt(moment), IsRequestMoment = true }
             : query;
 
     /// <summary>The clause after the table of a subquery, with its space; empty when the table is not read consistently.</summary>

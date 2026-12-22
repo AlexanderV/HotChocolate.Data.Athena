@@ -14,6 +14,12 @@ public sealed partial record AthenaQueryDefinition
     /// <summary>The time travel clause of an Iceberg table: <c>FOR TIMESTAMP AS OF ...</c> or <c>FOR VERSION AS OF ...</c>.</summary>
     public string? TimeTravel { get; init; }
 
+    /// <summary>
+    /// <see cref="TimeTravel"/> is the moment of the request (<see cref="AthenaOptions.ConsistentRead"/>), not one the query asked
+    /// for: the pages of a cursor read their own snapshot instead of it (MIX-06).
+    /// </summary>
+    internal bool IsRequestMoment { get; init; }
+
     /// <summary>The sampling clause: <c>TABLESAMPLE BERNOULLI (10)</c>. The engine wants it after <see cref="TimeTravel"/>.</summary>
     public string? Sample { get; init; }
 

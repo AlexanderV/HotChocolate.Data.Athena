@@ -398,8 +398,6 @@ public sealed class AthenaAggregationQuery<T> where T : class
             .ToArray();
 
         IReadOnlyList<string> orderBy = order.Select(item => item.Sql).ToArray();
-        IReadOnlyList<string> groupFilter = [];
-
         page = null;
 
         if (model.IsConnection)
@@ -413,7 +411,6 @@ public sealed class AthenaAggregationQuery<T> where T : class
             items.AddRange(ordered.Select(item => item.SelectSql));
             orderBy = ordered.Select(item => item.PageSql).ToArray();
 
-            var cursors = ordered.Select(item => item.CursorKey).ToArray();
             var binding = string.Join('|', keys.Select(k => k.Sql).Append("having").Concat(having).Append("order").Concat(orderBy).Concat(query.BoundPredicates));
 
             page = new AthenaGroupPage(
@@ -421,12 +418,9 @@ public sealed class AthenaAggregationQuery<T> where T : class
                 ordered.Select(item => item.Type).ToArray(),
                 options.CursorKeys,
                 binding,
-                Argument<int?>(context, "first"));
-
-            if (Argument<string?>(context, "after") is { } after)
-            {
-                groupFilter = [AthenaCursor.CreatePredicate(cursors, AthenaCursor.Decode(after, page.Types, page.Signing, binding), backward: false)];
-            }
+                Argument<int?>(context, "first"),
+                ordered.Select(item => item.CursorKey).ToArray(),
+                Argument<string?>(context, "after"));
         }
 
         return query with
@@ -437,7 +431,6 @@ public sealed class AthenaAggregationQuery<T> where T : class
             GroupingSets = groupingSets,
             Having = having,
             OrderByExpressions = orderBy,
-            GroupFilter = groupFilter.Count > 0 ? groupFilter : query.GroupFilter,
             Unnest = elementColumn is null
                 ? query.Unnest
                 : query.Unnest is null
@@ -862,9 +855,13 @@ public sealed class AthenaAggregationQuery<T> where T : class
 /// <param name="Signing">Signs the cursors and hides their values, <c>null</c> without a signing key.</param>
 /// <param name="Binding">What the signature is bound to besides the values: the keys, the conditions and the order.</param>
 /// <param name="First">The size of the page the client asked for.</param>
+/// <param name="Keys">What a cursor needs of each of those values to tell the groups that follow it.</param>
+/// <param name="After">The cursor the page follows, <c>null</c> for the first page. It is read where the query runs: whether it holds a snapshot depends on the query (MIX-06).</param>
 internal sealed record AthenaGroupPage(
     IReadOnlyList<string> Aliases,
     IReadOnlyList<Type> Types,
     AthenaCursorKeys? Signing,
     string Binding,
-    int? First);
+    int? First,
+    IReadOnlyList<AthenaCursorKey> Keys,
+    string? After);

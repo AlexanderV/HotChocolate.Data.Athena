@@ -48,6 +48,15 @@ public class Query
             .Max(s => s.MaxQty, o => o.Qty)
             .CountDistinct(s => s.Days, o => o.Day));
 
+    // MIX-06: a table that the tests write to between two pages.
+    [UsePaging(IncludeTotalCount = true)]
+    public Task<Connection<Pin>> GetPins(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<Pin>("iceberg.lake.pins").ToConnectionAsync(context, ct);
+
+    [UseAthenaAggregation<Pin>(Connection = true)]
+    public Task<Connection<AthenaAggregateRow>> GetPinsAggregateConnection(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregation<Pin>("iceberg.lake.pins").ToConnectionAsync(context, ct);
+
     // MIX-05: the customer is not unique and may be missing, the customer with the id is unique.
     [UsePaging]
     [UseSorting]
@@ -1363,4 +1372,13 @@ public class DirtyRow
 
     [AthenaColumn(TryCast = true)]
     public DateOnly? Day { get; set; }
-}
+}
+
+public class Pin
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string? Zone { get; set; }
+
+    public int N { get; set; }
+}

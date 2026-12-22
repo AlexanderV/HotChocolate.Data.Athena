@@ -24,6 +24,15 @@ public static class AthenaCursor
         string binding = "")
         => Encode(orderBy.Select(o => o.Column.Property.GetValue(row)).ToArray(), keys, binding);
 
+    /// <summary>A cursor that also holds the snapshot of the table its pages are read from, as its last value (MIX-06).</summary>
+    internal static string Encode(
+        object row,
+        IReadOnlyList<AthenaSortItem> orderBy,
+        AthenaCursorKeys? keys,
+        string binding,
+        long snapshot)
+        => Encode([.. orderBy.Select(o => o.Column.Property.GetValue(row)), snapshot], keys, binding);
+
     /// <summary>A cursor of the values the order is made of, in its order (the groups of an aggregation, MIX-04).</summary>
     internal static string Encode(IReadOnlyList<object?> values, AthenaCursorKeys? keys, string binding)
     {
@@ -39,6 +48,15 @@ public static class AthenaCursor
         AthenaCursorKeys? keys = null,
         string binding = "")
         => Decode(cursor, orderBy.Select(o => o.Column.Property.PropertyType).ToArray(), keys, binding);
+
+    /// <summary>The values of a cursor with a snapshot (MIX-06): the values of the order and the id of the snapshot behind them.</summary>
+    /// <exception cref="GraphQLException">The cursor does not fit the query, has no snapshot, or its signature is wrong.</exception>
+    internal static (object?[] Values, long Snapshot) DecodePinned(string cursor, IReadOnlyList<Type> types, AthenaCursorKeys? keys, string binding)
+    {
+        var values = Decode(cursor, [.. types, typeof(long)], keys, binding);
+
+        return (values[..^1], (long)values[^1]!);
+    }
 
     /// <summary>The values of a cursor of the given types, in the order they were written (MIX-04).</summary>
     /// <exception cref="GraphQLException">The cursor does not fit the query or its signature is wrong.</exception>
