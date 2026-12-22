@@ -36,6 +36,7 @@ builder.Services.AddAthenaGateway(o =>
 - [PERF-02](PERF-02-single-flight-and-cache.md) — Об'єднання однакових запитів і кеш шлюзу
 - [COST-16](COST-16-result-size-limit.md) — Межа розміру результату в пам'яті
 - [PERF-03](PERF-03-bounded-queue.md) — Обмежена черга шлюзу
+- [MIX-07](MIX-07-snapshot-cache.md) — Кеш, прив'язаний до знімка Iceberg: результати без строку витісняються лише цими межами
 
 ---
 

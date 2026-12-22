@@ -412,6 +412,7 @@
 | --- | --- | --- | --- |
 | [PERF-01](features/PERF-01-throttling-and-retries.md) тротлінг і повтори | не потрібно | `MaxRetries`, `RetryDelay`, `MaxConcurrentQueries` — глобально | політика ззовні (PERF-15) |
 | [PERF-02](features/PERF-02-single-flight-and-cache.md) single-flight і кеш | нічого | `CacheDuration`, `CacheMaxEntries`, `CacheMaxBytes` ([PERF-06](features/PERF-06-cache-memory-bounds.md)) — глобально | `maxAge` клієнта і строк кешу на поле (PERF-09); вимикач single-flight (DX-09) |
+| [MIX-07](features/MIX-07-snapshot-cache.md) кеш за знімком Iceberg | нічого | `SnapshotCache` (глобально, сутність, поле: `[AthenaSettings(SnapshotCache = true)]`), `CacheDuration` — вік відповіді «який знімок поточний» | запити з кількома таблицями й `asOf` лишаються на `CacheDuration`; кеш між екземплярами (PERF-02) |
 | [PERF-03](features/PERF-03-bounded-queue.md) черга | нічого | `MaxQueuedQueries` (типово 100), `QueueTimeout` (типово 30 с) — глобально; `null` знімає межу | класи пріоритету, які клієнт обирає в межах сервера (PERF-14) |
 
 ### Спостережуваність і аудит
@@ -488,7 +489,7 @@
 | API Athena | API-28 – API-33 |
 | Вартість | COST-19, COST-21 |
 | Безпека, орендарі | SEC-16 |
-| Джерела й типи | SRC-20, SRC-21, FLT-12, AGG-18, TYPE-10 – TYPE-18, MIX-07 |
+| Джерела й типи | SRC-20, SRC-21, FLT-12, AGG-18, TYPE-10 – TYPE-18 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-04, PERF-05, PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |

@@ -54,7 +54,7 @@ public sealed partial class AthenaPrestoExecutable<T>
             snapshot = await ReadCurrentSnapshotAsync(cancellationToken);
         }
 
-        var source = snapshot is { } version ? AtSnapshot(version) : this;
+        var source = snapshot is { } version ? AtSnapshot(version) : await PinnedForCacheAsync(cancellationToken);
 
         var rowsTask = includeItems
             ? source.RunAsync(source.BoundOffset(source._query with { GroupFilter = following, Take = size + 1, Skip = null }), count: false, cancellationToken)

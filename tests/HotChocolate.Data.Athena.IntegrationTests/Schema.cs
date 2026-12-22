@@ -57,6 +57,16 @@ public class Query
     public Task<Connection<AthenaAggregateRow>> GetPinsAggregateConnection(IResolverContext context, CancellationToken ct)
         => context.AthenaAggregation<Pin>("iceberg.lake.pins").ToConnectionAsync(context, ct);
 
+    // MIX-07: the same table as a list, as a list at a snapshot the client names, and as groups.
+    public IExecutable<Pin> GetPinList(IResolverContext context) => context.AthenaQuery<Pin>("iceberg.lake.pins");
+
+    public IExecutable<Pin> GetPinListAt(IResolverContext context, long version)
+        => context.AthenaQuery<Pin>("iceberg.lake.pins").AsOfVersion(version);
+
+    [UseAthenaAggregation<Pin>]
+    public Task<IReadOnlyList<AthenaAggregateRow>> GetPinsAggregate(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregation<Pin>("iceberg.lake.pins").ExecuteAsync(ct);
+
     // MIX-05: the customer is not unique and may be missing, the customer with the id is unique.
     [UsePaging]
     [UseSorting]

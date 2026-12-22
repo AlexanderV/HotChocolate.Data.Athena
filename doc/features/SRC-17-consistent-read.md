@@ -61,6 +61,7 @@ SELECT "sku", "orderid" FROM "lines" FOR TIMESTAMP AS OF TIMESTAMP '2024-03-01 1
 - [SRC-09](SRC-09-join-for-to-one-relations.md) — `JOIN` для зв'язків «до одного»
 - [SRC-16](SRC-16-iceberg-metadata-tables.md) — Таблиці метаданих Iceberg як поля
 - [MIX-06](MIX-06-snapshot-cursors.md) — Знімок Iceberg у курсорі: сторінки обходу з однієї версії, у різних запитах
+- [MIX-07](MIX-07-snapshot-cache.md) — Кеш, прив'язаний до знімка Iceberg: знімок замінює момент запиту
 
 ---
 

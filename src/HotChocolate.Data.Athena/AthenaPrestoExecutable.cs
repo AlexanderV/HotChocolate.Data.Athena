@@ -1080,8 +1080,8 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             snapshot = await ReadCurrentSnapshotAsync(cancellationToken);
         }
 
-        // The rows and their count are read from the same snapshot.
-        var source = snapshot is { } version ? AtSnapshot(version) : this;
+        // The rows and their count are read from the same snapshot; with no snapshot in the cursor the cache may still ask for one (MIX-07).
+        var source = snapshot is { } version ? AtSnapshot(version) : await PinnedForCacheAsync(cancellationToken);
 
         var page = source._query with
         {
@@ -1515,16 +1515,20 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         AthenaStatement statement;
 
         // Only a statement that may be cached or reused is looked at for what changes from run to run.
-        var mayKeep = _options.CacheDuration > TimeSpan.Zero || _options.ResultReuseMaxAge > TimeSpan.Zero;
+        var mayKeep = _options.CacheDuration > TimeSpan.Zero || _options.ResultReuseMaxAge > TimeSpan.Zero || _options.SnapshotCache;
         string? changing = null;
+        var fixedSnapshots = false;
 
         void Inspect(Antlr4.Runtime.Tree.IParseTree tree)
         {
             CheckSources(tree);
 
-            if (mayKeep && _options.NondeterministicFunctions.Count > 0)
+            if (mayKeep)
             {
-                changing = AthenaSqlSources.Read(tree).Functions.FirstOrDefault(_options.NondeterministicFunctions.Contains);
+                var sources = AthenaSqlSources.Read(tree);
+
+                changing = sources.Functions.FirstOrDefault(_options.NondeterministicFunctions.Contains);
+                fixedSnapshots = sources.ReadsFixedSnapshots;
             }
         }
 
@@ -1557,8 +1561,11 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         var principal = _scope?.Principal;
         var prefixed = principal is not null && _options.PrincipalOutputLocation is not null;
 
-        // The runner has the global options only: what the layers of this query say travels with the statement.
         // A result of now() or rand() is right for its own run only.
+        var cacheDuration = changing is not null ? TimeSpan.Zero
+            : _scope is null ? _options.CacheDuration : _scope.NarrowAge(_options.CacheDuration);
+
+        // The runner has the global options only: what the layers of this query say travels with the statement.
         return statement with
         {
             // The engine binds no parameters inside of EXPLAIN: the plan is asked for with the values in their places.
@@ -1572,8 +1579,9 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             MaxRetries = _options.MaxRetries,
             ResultReuseMaxAge = changing is not null || prefixed ? TimeSpan.Zero
                 : _scope is null ? _options.ResultReuseMaxAge : _scope.NarrowReuse(_options.ResultReuseMaxAge),
-            CacheDuration = changing is not null ? TimeSpan.Zero
-                : _scope is null ? _options.CacheDuration : _scope.NarrowAge(_options.CacheDuration),
+            CacheDuration = cacheDuration,
+            // Every table is read at a snapshot that was named: the result is the same whenever the statement runs (MIX-07).
+            Immutable = changing is null && fixedSnapshots && (_options.SnapshotCache || cacheDuration > TimeSpan.Zero),
             MaxScannedBytes = Smaller(_options.MaxScannedBytesPerQuery, _scope?.RemainingScanBudget),
             ScanEstimate = AthenaScanEstimate.For(query ?? _query, _options),
             // A layer may have lifted the limit.
@@ -1619,6 +1627,9 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
     // Runs the query, or the queries it has to be split into to fit the statement length of Athena.
     private async Task<AthenaResultSet> RunAsync(AthenaQueryDefinition query, bool count, CancellationToken cancellationToken)
     {
+        // The result is kept by the snapshot it was read from (MIX-07).
+        query = await PinForCacheAsync(query, cancellationToken);
+
         var statement = Prepare(count ? query.ToCountSql() : query.ToSql(), ensureLength: false, query);
 
         if (Fits(statement))

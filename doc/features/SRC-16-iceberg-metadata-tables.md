@@ -69,6 +69,7 @@ SELECT "snapshot_id", "committed_at", "operation", "summary" FROM "lake"."events
 - [GQL-16](GQL-16-server-sort-order.md) — Порядок сортування від сервера
 - [SRC-17](SRC-17-consistent-read.md) — Єдиний момент часу для запитів одного GraphQL-запиту
 - [MIX-06](MIX-06-snapshot-cursors.md) — Знімок Iceberg у курсорі: поточний знімок із `$history`
+- [MIX-07](MIX-07-snapshot-cache.md) — Кеш, прив'язаний до знімка Iceberg: поточний знімок із `$history`
 
 ---
 

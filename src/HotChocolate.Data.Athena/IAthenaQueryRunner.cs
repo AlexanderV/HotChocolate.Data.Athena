@@ -61,6 +61,15 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     /// </summary>
     public TimeSpan? CacheDuration { get; init; }
 
+    /// <summary>
+    /// The result of the statement cannot change: every table it reads is read at a snapshot that is named
+    /// (<c>FOR VERSION AS OF</c>), and it calls no function whose result changes (<see cref="AthenaOptions.NondeterministicFunctions"/>).
+    /// The gateway keeps such a result without a term, whatever <see cref="CacheDuration"/> says, until the limits of its memory
+    /// push it out (<see cref="AthenaOptions.CacheMaxEntries"/>, <see cref="AthenaOptions.CacheMaxBytes"/>). Set only for a
+    /// statement that may be kept: <see cref="AthenaOptions.SnapshotCache"/> is on or <see cref="CacheDuration"/> is not zero.
+    /// </summary>
+    public bool Immutable { get; init; }
+
     /// <summary>Where the rows are read from instead of <see cref="AthenaOptions.ResultReader"/>.</summary>
     public AthenaResultReader? ResultReader { get; init; }
 

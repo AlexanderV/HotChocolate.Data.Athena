@@ -84,6 +84,7 @@ SELECT count(*) FROM "lake"."events" FOR VERSION AS OF 4001
 - [MIX-04](MIX-04-aggregate-cursor-paging.md) — сторінки груп агрегації
 - [MIX-05](MIX-05-composite-key-paging.md) — складений ключ у курсорній пагінації
 - [HC-06](HC-06-nested-connections.md) — сторінки зв'язку для кожного батька
+- [MIX-07](MIX-07-snapshot-cache.md) — Кеш, прив'язаний до знімка Iceberg: сторінки обходу віддаються з кешу
 
 ---
 

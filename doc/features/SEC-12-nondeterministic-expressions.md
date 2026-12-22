@@ -55,6 +55,7 @@ builder.Services.AddAthenaGateway(o =>
 - [SEC-11](SEC-11-sql-source-check.md) — Перевірка джерел у згенерованому SQL: той самий розбір інструкції
 - [GQL-25](GQL-25-request-directive.md) — `@athena(maxAge: 0)`: клієнт просить свіжі дані для всієї операції
 - [FLT-08](FLT-08-relative-time-bounds.md) — Відносні межі часу
+- [MIX-07](MIX-07-snapshot-cache.md) — Кеш, прив'язаний до знімка Iceberg: зі змінною функцією результат не зберігається без строку
 
 ---
 

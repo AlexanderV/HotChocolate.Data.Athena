@@ -9,7 +9,8 @@ namespace HotChocolate.Data.Athena;
 /// Runs identical statements that arrive at the same time only once and, when
 /// <see cref="AthenaOptions.CacheDuration"/> is set, keeps the results in memory: at most
 /// <see cref="AthenaOptions.CacheMaxEntries"/> results and <see cref="AthenaOptions.CacheMaxBytes"/> of values,
-/// the one used longest ago is evicted first, an expired one is removed.
+/// the one used longest ago is evicted first, an expired one is removed. The result of a statement that cannot change
+/// (<see cref="AthenaStatement.Immutable"/>) does not expire: only the limits push it out (MIX-07).
 /// </summary>
 public sealed class CachingAthenaQueryRunner(
     IAthenaQueryRunner inner,
@@ -90,8 +91,9 @@ public sealed class CachingAthenaQueryRunner(
 
             Sweep(now);
 
-            // A result is as fresh as the caller that reads it asks for, whoever stored it.
-            if (duration > TimeSpan.Zero && _cache.TryGetValue(key, out var cached) && cached.Value.Stored + duration > now)
+            // A result is as fresh as the caller that reads it asks for, whoever stored it. One that cannot change is fresh always.
+            if (_cache.TryGetValue(key, out var cached)
+                && (statement.Immutable && cached.Value.Immutable || duration > TimeSpan.Zero && cached.Value.Stored + duration > now))
             {
                 _recent.Remove(cached);
                 _recent.AddFirst(cached);
@@ -107,7 +109,7 @@ public sealed class CachingAthenaQueryRunner(
                     // The flight is registered before it starts: it removes itself when it is done.
                     flight = new Flight();
                     _flights.Add(key, flight);
-                    flight.Task = RunAsync(key, statement, flight, duration);
+                    flight.Task = RunAsync(key, statement, flight, duration, statement.Immutable);
                 }
 
                 waiters = ++flight.Waiters;
@@ -204,7 +206,7 @@ public sealed class CachingAthenaQueryRunner(
         => inner as IAthenaStoredResultRunner
             ?? throw new NotSupportedException($"{inner.GetType().Name} cannot read stored results: it does not implement {nameof(IAthenaStoredResultRunner)}.");
 
-    private async Task<AthenaResultSet> RunAsync(Key key, AthenaStatement statement, Flight flight, TimeSpan? duration)
+    private async Task<AthenaResultSet> RunAsync(Key key, AthenaStatement statement, Flight flight, TimeSpan? duration, bool immutable)
     {
         // Leaves the lock of the caller before the query starts.
         await Task.Yield();
@@ -213,9 +215,13 @@ public sealed class CachingAthenaQueryRunner(
         {
             var result = await inner.ExecuteAsync(statement, flight.Cancellation.Token);
 
-            if (duration is { } keep && keep > TimeSpan.Zero)
+            if (immutable)
             {
-                Store(key, result, keep);
+                Store(key, result, TimeSpan.Zero, immutable: true);
+            }
+            else if (duration is { } keep && keep > TimeSpan.Zero)
+            {
+                Store(key, result, keep, immutable: false);
             }
 
             return result;
@@ -239,7 +245,7 @@ public sealed class CachingAthenaQueryRunner(
         }
     }
 
-    private void Store(Key key, AthenaResultSet result, TimeSpan duration)
+    private void Store(Key key, AthenaResultSet result, TimeSpan duration, bool immutable)
     {
         var size = AthenaResultSize.Of(result);
 
@@ -247,6 +253,7 @@ public sealed class CachingAthenaQueryRunner(
         {
             var now = Now;
 
+            // A result that never expires says nothing of how long the others may be kept.
             if (duration > _longestDuration)
             {
                 _longestDuration = duration;
@@ -263,7 +270,7 @@ public sealed class CachingAthenaQueryRunner(
                 return;
             }
 
-            _cache[key] = _recent.AddFirst(new Entry(key, result, now, size));
+            _cache[key] = _recent.AddFirst(new Entry(key, result, now, size, immutable));
             _cachedBytes += size;
 
             Sweep(now);
@@ -291,7 +298,7 @@ public sealed class CachingAthenaQueryRunner(
         {
             var previous = node.Previous;
 
-            if (node.Value.Stored + _longestDuration <= now)
+            if (!node.Value.Immutable && node.Value.Stored + _longestDuration <= now)
             {
                 Remove(node);
             }
@@ -308,7 +315,7 @@ public sealed class CachingAthenaQueryRunner(
         _cachedBytes -= node.Value.Size;
     }
 
-    private sealed record Entry(Key Key, AthenaResultSet Result, DateTime Stored, long Size);
+    private sealed record Entry(Key Key, AthenaResultSet Result, DateTime Stored, long Size, bool Immutable);
 
     private sealed record Key(
         string? Principal,

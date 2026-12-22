@@ -229,6 +229,18 @@ public sealed class AthenaOptions
     public bool SnapshotCursors { get; set; }
 
     /// <summary>
+    /// Keeps the result of a query of an Iceberg table for as long as the table has the snapshot the query read: the query asks
+    /// <c>"table$history"</c> for the current snapshot, reads the table <c>FOR VERSION AS OF</c> it, and the id is in the text
+    /// of the statement, so it is in the key of the cache (see <see cref="CacheDuration"/>); the result is kept without a term
+    /// until the limits of the cache push it out (<see cref="AthenaStatement.Immutable"/>). <see cref="CacheDuration"/> then
+    /// says how old the answer to "which snapshot is the current one" may be: zero (the default) asks the history for every
+    /// query, <c>10 s</c> at most once in ten seconds, and a write is seen after that. Several tables in one statement (a join,
+    /// a filter by related rows) are not read at snapshots, and a query with a moment of its own (<c>asOf</c>, <c>asOfVersion</c>)
+    /// keeps it. For Iceberg tables only. <c>false</c> by default.
+    /// </summary>
+    public bool SnapshotCache { get; set; }
+
+    /// <summary>
     /// What the client may do with the arguments of <c>[UseAthenaArguments]</c>: which of them it may send, the
     /// default of those it leaves out and how far back or how small a sample it may ask for. Everything is allowed
     /// by default. <c>[AthenaSettings]</c> and the settings of an entity or of a field replace single values.

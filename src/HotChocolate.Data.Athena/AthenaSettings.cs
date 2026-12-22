@@ -65,6 +65,9 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.SnapshotCursors"/>
     public bool? SnapshotCursors { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.SnapshotCache"/>
+    public bool? SnapshotCache { get; set; }
+
     /// <inheritdoc cref="AthenaOptions.RelationBatchWindow"/>
     public TimeSpan? RelationBatchWindow { get; set; }
 
@@ -212,6 +215,7 @@ public sealed class AthenaSettings
         options.BatchByKey = BatchByKey ?? options.BatchByKey;
         options.ConsistentRead = ConsistentRead ?? options.ConsistentRead;
         options.SnapshotCursors = SnapshotCursors ?? options.SnapshotCursors;
+        options.SnapshotCache = SnapshotCache ?? options.SnapshotCache;
         options.RelationBatchWindow = RelationBatchWindow ?? options.RelationBatchWindow;
         options.Arguments.Merge(Arguments);
         options.DefaultOrder = DefaultOrder ?? options.DefaultOrder;
@@ -453,6 +457,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.SnapshotCursors ?? default;
         set => Settings.SnapshotCursors = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.SnapshotCache"/>
+    public bool SnapshotCache
+    {
+        get => Settings.SnapshotCache ?? default;
+        set => Settings.SnapshotCache = value;
     }
 
     /// <summary><see cref="AthenaSettings.RelationBatchWindow"/> in milliseconds; zero starts the query of the relation at once.</summary>

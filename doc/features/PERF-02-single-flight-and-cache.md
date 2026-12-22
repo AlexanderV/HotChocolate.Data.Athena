@@ -35,6 +35,7 @@ builder.Services.AddAthenaGateway(o =>
 - [PERF-06](PERF-06-cache-memory-bounds.md) — Кеш шлюзу: межа пам'яті й витіснення
 - [SEC-12](SEC-12-nondeterministic-expressions.md) — Інструкції з `now()`, `rand()` і подібними не кешуються
 - [HC-09](HC-09-diagnostic-event-listener.md) — Влучання в кеш і приєднання до виконуваного запиту приходять слухачеві як `CacheHit` і `FlightJoined`
+- [MIX-07](MIX-07-snapshot-cache.md) — Кеш, прив'язаний до знімка Iceberg: результат без строку, доки таблиця має знімок
 
 ---
 

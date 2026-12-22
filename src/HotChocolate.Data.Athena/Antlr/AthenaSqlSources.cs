@@ -9,11 +9,18 @@ namespace HotChocolate.Data.Athena.Antlr;
 /// </summary>
 public sealed class AthenaSqlSources
 {
-    internal AthenaSqlSources(IReadOnlySet<string> tables, IReadOnlySet<string> functions, IReadOnlySet<string> tableFunctions)
+    internal AthenaSqlSources(
+        IReadOnlySet<string> tables,
+        IReadOnlySet<string> functions,
+        IReadOnlySet<string> tableFunctions,
+        int tableReferences = 0,
+        int versionedReferences = 0)
     {
         Tables = tables;
         Functions = functions;
         TableFunctions = tableFunctions;
+        TableReferences = tableReferences;
+        VersionedReferences = versionedReferences;
     }
 
     /// <summary>
@@ -30,6 +37,18 @@ public sealed class AthenaSqlSources
 
     /// <summary>The table functions the statement reads from: <c>FROM TABLE(f(...))</c>.</summary>
     public IReadOnlySet<string> TableFunctions { get; }
+
+    /// <summary>How many times the statement names a table or the name of a <c>WITH</c> query after <c>FROM</c> or <c>JOIN</c>.</summary>
+    internal int TableReferences { get; }
+
+    /// <summary>How many of <see cref="TableReferences"/> read a fixed snapshot: <c>FOR VERSION AS OF</c> (MIX-07).</summary>
+    internal int VersionedReferences { get; }
+
+    /// <summary>
+    /// Every table of the statement is read at a snapshot that was named, and nothing else is read: the rows cannot change
+    /// from one run to the next (MIX-07).
+    /// </summary>
+    internal bool ReadsFixedSnapshots => TableReferences > 0 && TableReferences == VersionedReferences && TableFunctions.Count == 0;
 
     /// <summary>
     /// The functions the library itself writes into its statements. They are always allowed, whatever
@@ -78,7 +97,7 @@ public sealed class AthenaSqlSources
         // A name that a WITH clause defines refers to that query, not to a table.
         collector.Tables.ExceptWith(collector.NamedQueries);
 
-        return new AthenaSqlSources(collector.Tables, collector.Functions, collector.TableFunctions);
+        return new AthenaSqlSources(collector.Tables, collector.Functions, collector.TableFunctions, collector.TableReferences, collector.VersionedReferences);
     }
 
     /// <summary>The form a name is compared in: without quotes, in lower case, the parts joined with dots.</summary>
@@ -110,9 +129,20 @@ public sealed class AthenaSqlSources
 
         public HashSet<string> NamedQueries { get; } = new(StringComparer.Ordinal);
 
+        public int TableReferences { get; private set; }
+
+        public int VersionedReferences { get; private set; }
+
         public override object? VisitTableName(TrinoParser.TableNameContext context)
         {
             Tables.Add(Normalize(context.qualifiedName()));
+            TableReferences++;
+
+            if (context.queryPeriod()?.rangeType().VERSION_() is not null)
+            {
+                VersionedReferences++;
+            }
+
             return base.VisitTableName(context);
         }
 
