@@ -254,16 +254,6 @@ public class NestedSortTests
     }
 
     [Fact]
-    public async Task Pages_with_a_cursor_are_not_ordered_by_a_field_of_a_row_yet()
-    {
-        var json = await ExecuteAsync("""{ parcelConnection(first: 2, order: [{ origin: { city: ASC } }]) { nodes { id } } }""");
-
-        Assert.Contains(AthenaErrorCodes.InvalidCursor, json);
-        Assert.Contains("origin.city", json);
-        Assert.Empty(_runner.Statements);
-    }
-
-    [Fact]
     public async Task Distinct_rows_are_not_sorted_by_a_field_of_a_row()
     {
         var sorting = new SortDefinition<Parcel>().AddAscending(p => p.Origin!.City);

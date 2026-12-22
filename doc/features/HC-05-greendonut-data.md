@@ -135,3 +135,4 @@ SELECT "id", "size" FROM "db"."logs" WHERE "id" IN ('a') LIMIT 100
 - [SRC-01](SRC-01-relations-with-dataloader.md), [SRC-03](SRC-03-rows-per-parent.md) — зв'язки через DataLoader і рядки на батька
 - [HC-06](HC-06-nested-connections.md) — сторінка на кожного батька
 - [HC-08](HC-08-by-key-batching.md) — готове пакетування запису за ключем
+- [MIX-08](MIX-08-nested-sort-cursors.md) — Курсорні сторінки за полем рядка: DataLoader-сторінки з `SortDefinition` за полем рядка

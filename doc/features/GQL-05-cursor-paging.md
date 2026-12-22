@@ -59,6 +59,7 @@ ORDER BY "kind" DESC, "id" ASC LIMIT 3
 - [GQL-11](GQL-11-defer.md) — `@defer` для `totalCount`
 - [GQL-15](GQL-15-null-placement.md) — Порядок `NULL` у сторінках
 - [MIX-06](MIX-06-snapshot-cursors.md) — Знімок Iceberg у курсорі: усі сторінки з тієї самої версії таблиці
+- [MIX-08](MIX-08-nested-sort-cursors.md) — Курсорні сторінки за полем рядка: курсор несе значення поля вкладеного рядка
 
 ---
 

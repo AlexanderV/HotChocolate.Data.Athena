@@ -88,6 +88,7 @@ SELECT "zone", count(*) AS "athena_total" FROM "logs" WHERE "zone" IN ('A', 'B')
 - [BUG-17](BUG-17-truncated-results.md) — Повнота пакетних читань
 - [SRC-29](SRC-29-relation-settings.md) — Налаштування зв'язку
 - [HC-05](HC-05-greendonut-data.md) — `Page<T>` і `PagingArguments` для сторінок верхнього рівня й завантажувачів
+- [MIX-08](MIX-08-nested-sort-cursors.md) — Курсорні сторінки за полем рядка: з'єднання рядків кожного батька
 
 ---
 

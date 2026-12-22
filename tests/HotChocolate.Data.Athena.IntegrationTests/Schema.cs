@@ -287,6 +287,17 @@ public class Query
     public IExecutable<Route> GetRoutes(IResolverContext context)
         => context.AthenaQuery<Route>("memory.default.routes");
 
+    // MIX-08: pages ordered by the fields of a row, of two rows, and of a table that the tests write to.
+    [UsePaging]
+    [UseSorting]
+    public Task<Connection<Route>> GetRouteConnection(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<Route>("memory.default.routes").ToConnectionAsync(context, r => r.Id, ct);
+
+    [UsePaging(IncludeTotalCount = true)]
+    [UseSorting]
+    public Task<Connection<NestPin>> GetNestPins(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<NestPin>("iceberg.lake.nest_pins").ToConnectionAsync(context, p => p.Id, ct);
+
     // MIX-02
     [UseAthenaAggregation<Route>]
     public Task<IReadOnlyList<AthenaAggregateRow>> GetRoutesAggregate(IResolverContext context, CancellationToken ct)
@@ -819,6 +830,12 @@ public class Customer
     [UseFiltering]
     [UseSorting]
     public List<Order> Orders { get; set; } = [];
+
+    // MIX-08: the connection of the orders of the customer, ordered by a field of the address.
+    [AthenaRelation("memory.default.orders", nameof(Id), nameof(Order.Customer))]
+    [UsePaging]
+    [UseSorting]
+    public Connection<Order> OrderConnection { get; set; } = null!;
 
     // SRC-29: only the orders above 15 are related.
     [AthenaRelation("memory.default.orders", nameof(Id), nameof(Order.Customer), Predicate = "\"amount\" > 15")]
@@ -1382,13 +1399,28 @@ public class DirtyRow
 
     [AthenaColumn(TryCast = true)]
     public DateOnly? Day { get; set; }
-}
-
-public class Pin
-{
-    public string Id { get; set; } = string.Empty;
-
-    public string? Zone { get; set; }
-
-    public int N { get; set; }
-}
+}
+
+// MIX-08
+public class NestPin
+{
+    public string Id { get; set; } = string.Empty;
+
+    public NestLoc? Loc { get; set; }
+}
+
+public class NestLoc
+{
+    public string? City { get; set; }
+
+    public int Zip { get; set; }
+}
+
+public class Pin
+{
+    public string Id { get; set; } = string.Empty;
+
+    public string? Zone { get; set; }
+
+    public int N { get; set; }
+}

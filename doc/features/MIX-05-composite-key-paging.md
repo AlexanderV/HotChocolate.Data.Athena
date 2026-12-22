@@ -76,6 +76,7 @@ SELECT "name", "tenant", "number" FROM "lines" WHERE ("tenant" > 't1' OR ("tenan
 - [HC-02](HC-02-schema-without-code.md) — поля сутності без коду
 - [MIX-04](MIX-04-aggregate-cursor-paging.md) — сторінки груп агрегації, курсор тих самих значень
 - [MIX-06](MIX-06-snapshot-cursors.md) — Знімок Iceberg у курсорі: версія таблиці в курсорі
+- [MIX-08](MIX-08-nested-sort-cursors.md) — Курсорні сторінки за полем рядка: поле рядка поряд із ключем із кількох колонок
 
 ---
 

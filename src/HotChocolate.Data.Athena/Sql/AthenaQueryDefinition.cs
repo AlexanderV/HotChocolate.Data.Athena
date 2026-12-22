@@ -1080,6 +1080,46 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
 
     public bool IsNullable => Column.IsNullable || NonFiniteAsNull;
 
+    /// <summary>
+    /// The type the value of the key has in a cursor: the type of the property, and for a field of a row (MIX-08) one that may be
+    /// <c>null</c>, because the row may be.
+    /// </summary>
+    internal Type ValueType
+        => Path is null || Column.Property.PropertyType is not { IsValueType: true } type || Nullable.GetUnderlyingType(type) is not null
+            ? Column.Property.PropertyType
+            : typeof(Nullable<>).MakeGenericType(type);
+
+    /// <summary>
+    /// The value of the key of <paramref name="row"/>, the entity a cursor points at. A field of a row (MIX-08) is the one read from
+    /// the select item of the query (<see cref="AthenaPathKeys"/>), else the one the properties from the column down to the field lead to.
+    /// </summary>
+    internal object? ReadValue(object row)
+    {
+        if (Path is null)
+        {
+            return Column.Property.GetValue(row);
+        }
+
+        if (AthenaPathKeys.TryGet(row, Column.Name, out var value))
+        {
+            return value;
+        }
+
+        object? current = row;
+
+        foreach (var property in Path)
+        {
+            if (current is null)
+            {
+                return null;
+            }
+
+            current = property.GetValue(current);
+        }
+
+        return current;
+    }
+
     /// <summary>The key may be <c>NaN</c>, which the engine sorts after every number and compares to nothing.</summary>
     public bool MayBeNan
         => !NonFiniteAsNull

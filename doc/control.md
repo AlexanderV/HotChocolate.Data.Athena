@@ -381,6 +381,7 @@
 | [GQL-09](features/GQL-09-entity-key.md) ключ сутності | курсори й рядки зв'язку впорядковані за ключем; клієнт ключа не вибирає | `[AthenaKey]` на властивості (на кількох — складений ключ), інакше `Id`; лямбда в `ToConnectionAsync` має перевагу | запис за ключем (SRC-18), поле «за ключем» (HC-13) |
 | [MIX-05](features/MIX-05-composite-key-paging.md) складений ключ курсорної пагінації | сторінки й курсори йдуть за всіма колонками ключа; клієнт ключа не бачить | кілька `[AthenaKey]` (`Order`) або `new { l.Tenant, l.Number }` у `ToConnectionAsync`; маска колонки ключа відхиляє сторінки | поле «за ключем» і глобальні ID зі складеним ключем, складений ключ у таблиці з каталогу (HC-10 – HC-12) |
 | [MIX-06](features/MIX-06-snapshot-cursors.md) знімок Iceberg у курсорі | клієнт нічого не вибирає: курсор несе знімок, а обхід з першої сторінки читає тоді нинішній | `SnapshotCursors` (глобально, сутність, поле: `[AthenaSettings(SnapshotCursors = true)]`), потрібен `CursorSigningKey`; налаштування користувача | сторінки зв'язку (HC-06) і інші таблиці запиту знімка не мають |
+| [MIX-08](features/MIX-08-nested-sort-cursors.md) курсорні сторінки за полем рядка | `order` за полем рядка на сторінках з `first` / `after` / `last` / `before`: курсор несе значення поля | нічого окремо: поля в `order` обмежує тип сортування ([MIX-01](features/MIX-01-nested-row-sorting.md)) | `distinct` і групи агрегації за вкладеним об'єктом не упорядковуються |
 | [GQL-10](features/GQL-10-interfaces-and-unions.md) інтерфейси та union | фрагменти за типом: `... on Click { url }` | `[AthenaDiscriminator]`, `[AthenaSubtype]`, `[InterfaceType]` / `[UnionType]`; які види рядків є, вирішує сервер | фільтр базового типу за колонками підтипів |
 | [GQL-11](features/GQL-11-defer.md) `@defer` | `... @defer { totalCount }`, агрегації, зв'язки | `AddAthenaDefer()` вмикає директиву (типово немає); `DeferTotalCount` — глобально, сутність, поле | `@stream` (API-12) |
 | [GQL-12](features/GQL-12-partition-contract-in-the-schema.md) партиції у схемі | не потрібно: клієнт читає контракт в інтроспекції | `[UseAthenaRequiredFiltering<T>]` на полі, `RequiredFiltering` агрегації й згенерованих полів; описи — з атрибутів партицій | |
@@ -462,7 +463,7 @@
 
 | Пункти | З GraphQL | На сервері |
 | --- | --- | --- |
-| FLT-20, MIX-08 | значення й поля в `order`: без урахування регістру, вкладені поля | тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) |
+| FLT-20 | значення й поля в `order`: без урахування регістру | тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) |
 | FLT-11, FLT-13 – FLT-19, FLT-22 | нові оператори у `where` | конвенція фільтра; вимкнення — [FLT-23](features/FLT-23-disable-filter-operators.md); складність — SEC-05 |
 | SRC-24, SRC-27 | аргументи на полі сутності: ключ `map`, шлях JSON, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |

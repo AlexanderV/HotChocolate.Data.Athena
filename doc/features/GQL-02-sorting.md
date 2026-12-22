@@ -42,6 +42,7 @@ SELECT "id" FROM "zoo_db"."analytics_logs" ORDER BY "age" DESC, "id" ASC LIMIT 1
 - [GQL-15](GQL-15-null-placement.md) — Порядок `NULL` у сортуванні
 - [MIX-01](MIX-01-nested-row-sorting.md) — Сортування за вкладеними полями `row`
 - [SRC-07](SRC-07-computed-and-pseudo-columns.md) — Обчислювані колонки і псевдоколонки
+- [MIX-08](MIX-08-nested-sort-cursors.md) — Курсорні сторінки за полем рядка
 
 ---
 

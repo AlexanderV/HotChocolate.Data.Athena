@@ -25,6 +25,7 @@ builder.Services.AddAthenaGateway(o => o.CursorSigningKey = Convert.FromBase64St
 - [SEC-13](SEC-13-cursor-encryption.md) — Шифрування вмісту курсора
 - [SEC-18](SEC-18-cursor-key-rotation.md) — Ротація ключа підпису курсорів
 - [MIX-06](MIX-06-snapshot-cursors.md) — Знімок Iceberg у курсорі: знімок у курсорі потребує підпису
+- [MIX-08](MIX-08-nested-sort-cursors.md) — Курсорні сторінки за полем рядка: підпис прив'язаний до поля рядка
 
 ---
 

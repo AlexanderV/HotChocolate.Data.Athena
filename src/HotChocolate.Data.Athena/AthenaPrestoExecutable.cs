@@ -1067,7 +1067,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         {
             if (pinned)
             {
-                var (values, id) = AthenaCursor.DecodePinned(cursor, orderBy.Select(o => o.Column.Property.PropertyType).ToArray(), signingKey, binding);
+                var (values, id) = AthenaCursor.DecodePinned(cursor, orderBy.Select(o => o.ValueType).ToArray(), signingKey, binding);
                 (position, snapshot) = (values, id);
             }
             else
@@ -1152,15 +1152,6 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             throw new GraphQLException(ErrorBuilder.New()
                 .SetMessage($"The pages cannot be read: `{maskedKey.Property.Name}`, the key they are ordered by, is masked.")
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
-                .Build());
-        }
-
-        if (_query.SortOrder.FirstOrDefault(item => item.Path is not null) is { } row)
-        {
-            // The cursor holds the values of the columns of the entity, read from the property of the row it points at.
-            throw new GraphQLException(ErrorBuilder.New()
-                .SetMessage($"Pages cannot be ordered by `{row.Column.Name}`, a field of a row: the cursor holds the columns of the entity.")
-                .SetCode(AthenaErrorCodes.InvalidCursor)
                 .Build());
         }
 
@@ -1731,7 +1722,13 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         EnsurePartitionFilter();
         EnsureDistinct(query);
 
-        return AthenaRowMapper.Map<T>(await RunAsync(BoundOffset(query), count: false, cancellationToken), _options, query.Joins);
+        var result = await RunAsync(BoundOffset(query), count: false, cancellationToken);
+        var items = AthenaRowMapper.Map<T>(result, _options, query.Joins);
+
+        // The cursors of a page ordered by a field of a row hold the values the rows were ordered by (MIX-08).
+        AthenaPathKeys.Attach(items, result, query.OrderBy);
+
+        return items;
     }
 
     private Task<AthenaResultSet> RunAsync(AthenaStatement statement, CancellationToken cancellationToken)
