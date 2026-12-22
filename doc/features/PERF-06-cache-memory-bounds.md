@@ -37,6 +37,7 @@ builder.Services.AddAthenaGateway(o =>
 - [COST-16](COST-16-result-size-limit.md) — Межа розміру результату в пам'яті
 - [PERF-03](PERF-03-bounded-queue.md) — Обмежена черга шлюзу
 - [MIX-07](MIX-07-snapshot-cache.md) — Кеш, прив'язаний до знімка Iceberg: результати без строку витісняються лише цими межами
+- [PERF-07](PERF-07-distributed-cache.md) — Розподілений кеш: межі пам'яті діють і на те, що прочитано зі сховища
 
 ---
 

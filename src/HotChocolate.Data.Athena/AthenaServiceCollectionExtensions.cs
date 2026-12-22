@@ -3,6 +3,7 @@ using Amazon.S3;
 using HotChocolate.Data.Athena;
 using HotChocolate.Data.Athena.Sql;
 using HotChocolate.Resolvers;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -16,6 +17,21 @@ public static class AthenaServiceCollectionExtensions
     // A service that runs queries is made with the scope of the GraphQL request, not with that of the field it is made for.
     private static T Joined<T>(IServiceProvider services)
         => ActivatorUtilities.CreateInstance<T>(services, services.GetRequiredService<AthenaScopeLink>().Scope);
+
+    /// <summary>
+    /// Shares the cache of results between the instances of the gateway through the <see cref="IDistributedCache"/> of the
+    /// application (PERF-07, <see cref="AthenaOptions.DistributedCache"/>). The cache has to be registered too, and is trusted
+    /// as the database of the application is: the results are kept in it as they are.
+    /// </summary>
+    public static IServiceCollection AddAthenaDistributedCache(this IServiceCollection services)
+    {
+        services.TryAddSingleton<IAthenaResultStore>(sp => new DistributedAthenaResultStore(
+            sp.GetRequiredService<IDistributedCache>(),
+            sp.GetRequiredService<IOptions<AthenaOptions>>(),
+            sp.GetService<ILogger<DistributedAthenaResultStore>>()));
+
+        return services;
+    }
 
     /// <summary>
     /// Registers the Athena gateway. Unless an <see cref="IAmazonAthena"/> is registered,
@@ -51,7 +67,8 @@ public static class AthenaServiceCollectionExtensions
             sp.GetRequiredService<IOptions<AthenaOptions>>(),
             sp.GetService<TimeProvider>(),
             sp.GetServices<IAthenaDiagnosticEventListener>(),
-            sp.GetService<ILogger<CachingAthenaQueryRunner>>()));
+            sp.GetService<ILogger<CachingAthenaQueryRunner>>(),
+            sp.GetService<IAthenaResultStore>()));
         services.TryAddSingleton<AthenaWorkGroupChecker>();
         services.TryAddSingleton<AthenaTableChecker>();
         services.TryAddSingleton<IAthenaTableSizes>(sp => new AthenaTableSizes(

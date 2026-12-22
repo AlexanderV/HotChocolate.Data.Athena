@@ -422,6 +422,7 @@
 | [PERF-03](features/PERF-03-bounded-queue.md) черга | нічого | `MaxQueuedQueries` (типово 100), `QueueTimeout` (типово 30 с) — глобально; `null` знімає межу | класи пріоритету, які клієнт обирає в межах сервера (PERF-14) |
 | [PERF-04](features/PERF-04-jitter.md) випадкове відхилення в паузах | нічого | `Jitter` (типово 0,25; `0` — точні паузи) — глобально | окремі значення для повторів і опитування |
 | [PERF-05](features/PERF-05-circuit-breaker.md) circuit breaker | нічого | `CircuitBreaker` (`FailureThreshold`, `BreakDuration`) — глобально; типово вимкнено | коло на робочу групу; стан у health check |
+| [PERF-07](features/PERF-07-distributed-cache.md) розподілений кеш | нічого | `AddAthenaDistributedCache()` і `DistributedCache` (`MaxBytes`, `Timeout`, `KeyPrefix`, `ImmutableLifetime`) — глобально; строк — `CacheDuration` шарів | `HybridCache`; скидання записів (PERF-11) |
 
 ### Спостережуваність і аудит
 
@@ -499,7 +500,7 @@
 | Безпека, орендарі | SEC-16 |
 | Джерела й типи | SRC-21, FLT-12, AGG-18, TYPE-10 – TYPE-18 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-14 |
-| Стійкість, спостережуваність, DX | PERF-07, PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
+| Стійкість, спостережуваність, DX | PERF-08, PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
 
 ## Свідомо лише сервер

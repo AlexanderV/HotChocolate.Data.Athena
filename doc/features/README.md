@@ -263,6 +263,7 @@
 | [PERF-04](PERF-04-jitter.md) | Випадкове відхилення в паузах повторів і опитування | сервер |
 | [PERF-05](PERF-05-circuit-breaker.md) | Circuit breaker на збої Athena | сервер |
 | [PERF-06](PERF-06-cache-memory-bounds.md) | Кеш шлюзу: межа пам'яті й витіснення | сервер |
+| [PERF-07](PERF-07-distributed-cache.md) | Розподілений кеш результатів | сервер |
 | [MIX-07](MIX-07-snapshot-cache.md) | Кеш, прив'язаний до знімка Iceberg: результат живе, доки таблиця має знімок | сервер |
 
 ### Спостережуваність і аудит

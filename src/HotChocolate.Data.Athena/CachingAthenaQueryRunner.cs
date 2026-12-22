@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using HotChocolate.Data.Athena.Antlr;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -10,20 +13,24 @@ namespace HotChocolate.Data.Athena;
 /// <see cref="AthenaOptions.CacheDuration"/> is set, keeps the results in memory: at most
 /// <see cref="AthenaOptions.CacheMaxEntries"/> results and <see cref="AthenaOptions.CacheMaxBytes"/> of values,
 /// the one used longest ago is evicted first, an expired one is removed. The result of a statement that cannot change
-/// (<see cref="AthenaStatement.Immutable"/>) does not expire: only the limits push it out (MIX-07).
+/// (<see cref="AthenaStatement.Immutable"/>) does not expire: only the limits push it out (MIX-07). With an
+/// <see cref="IAthenaResultStore"/> the results are shared with the other instances of the gateway too (PERF-07): a result that is
+/// not in the memory is looked for there before the query runs, and a result that was run is written there.
 /// </summary>
 public sealed class CachingAthenaQueryRunner(
     IAthenaQueryRunner inner,
     IOptions<AthenaOptions> options,
     TimeProvider? time = null,
     IEnumerable<IAthenaDiagnosticEventListener>? listeners = null,
-    ILogger<CachingAthenaQueryRunner>? logger = null)
+    ILogger<CachingAthenaQueryRunner>? logger = null,
+    IAthenaResultStore? store = null)
     : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IAthenaHistoryRunner, IAthenaPartitionRunner
 {
     // Expired results are looked for at most this often: every call would walk the whole cache.
     private static readonly TimeSpan s_sweepInterval = TimeSpan.FromSeconds(1);
 
     private readonly AthenaOptions _options = options.Value;
+    private readonly ILogger _logger = logger ?? NullLogger<CachingAthenaQueryRunner>.Instance;
     private readonly AthenaDiagnosticEvents _events = new(listeners, logger ?? NullLogger<CachingAthenaQueryRunner>.Instance);
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly object _sync = new();
@@ -213,6 +220,14 @@ public sealed class CachingAthenaQueryRunner(
 
         try
         {
+            // The cache the instances share is asked once for the statements that are cached at all.
+            var shared = store is not null && (immutable || duration > TimeSpan.Zero);
+
+            if (shared && await ReadSharedAsync(key, statement, duration, immutable, flight.Cancellation.Token) is { } found)
+            {
+                return found;
+            }
+
             var result = await inner.ExecuteAsync(statement, flight.Cancellation.Token);
 
             if (immutable)
@@ -222,6 +237,11 @@ public sealed class CachingAthenaQueryRunner(
             else if (duration is { } keep && keep > TimeSpan.Zero)
             {
                 Store(key, result, keep, immutable: false);
+            }
+
+            if (shared)
+            {
+                await WriteSharedAsync(key, result, duration, immutable, flight.Cancellation.Token);
             }
 
             return result;
@@ -236,6 +256,99 @@ public sealed class CachingAthenaQueryRunner(
         }
     }
 
+    // A store that fails or does not answer in time is no reason to fail a query: the result is read from Athena as before.
+    private async Task<AthenaResultSet?> ReadSharedAsync(Key key, AthenaStatement statement, TimeSpan? duration, bool immutable, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var limit = SharedLimit(cancellationToken);
+            var entry = await store!.GetAsync(SharedKey(key), limit.Token);
+
+            if (entry is null)
+            {
+                return null;
+            }
+
+            var stored = entry.StoredAt.UtcDateTime;
+
+            // The same freshness as of the cache of the memory: as the reader asks for, whoever stored it.
+            if (!(immutable && entry.Immutable || duration > TimeSpan.Zero && stored + duration > Now))
+            {
+                return null;
+            }
+
+            Store(key, entry.Result, duration ?? TimeSpan.Zero, entry.Immutable && immutable, stored);
+
+            var age = Now - stored;
+
+            _events.Raise(
+                () => new AthenaCacheHitEvent(Describe(statement), statement.Principal, entry.StoredAt, age, Distributed: true),
+                static (listener, e) => listener.CacheHit(e));
+
+            return entry.Result with { FromCache = true, CachedAt = entry.StoredAt };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "The cache the instances share could not be read, the query runs");
+
+            return null;
+        }
+    }
+
+    private async Task WriteSharedAsync(Key key, AthenaResultSet result, TimeSpan? duration, bool immutable, CancellationToken cancellationToken)
+    {
+        var shared = _options.DistributedCache;
+
+        if (AthenaResultSize.Of(result) > (shared.MaxBytes ?? long.MaxValue))
+        {
+            return;
+        }
+
+        try
+        {
+            using var limit = SharedLimit(cancellationToken);
+
+            await store!.SetAsync(
+                SharedKey(key),
+                new AthenaStoredResult(result with { FromCache = false, CachedAt = null }, new DateTimeOffset(Now, TimeSpan.Zero), immutable),
+                immutable ? null : duration,
+                limit.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "The result could not be written to the cache the instances share");
+        }
+    }
+
+    private CancellationTokenSource SharedLimit(CancellationToken cancellationToken)
+    {
+        var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var timeout = _options.DistributedCache.Timeout;
+
+        if (timeout != Timeout.InfiniteTimeSpan)
+        {
+            limit.CancelAfter(timeout);
+        }
+
+        return limit;
+    }
+
+    // What makes a statement the same one for every instance is what makes it the same one for this one; the principal is part of it.
+    private static string SharedKey(Key key)
+        => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(
+            '\u001e',
+            "v1",
+            key.Principal ?? "\u0000",
+            key.Sql,
+            key.Parameters,
+            key.WorkGroup ?? "\u0000",
+            key.OutputLocation ?? "\u0000",
+            key.Timeout?.Ticks.ToString(CultureInfo.InvariantCulture) ?? "\u0000",
+            key.QueryTimeout?.Ticks.ToString(CultureInfo.InvariantCulture) ?? "\u0000",
+            key.MaxRetries?.ToString(CultureInfo.InvariantCulture) ?? "\u0000",
+            key.ResultReuseMaxAge?.Ticks.ToString(CultureInfo.InvariantCulture) ?? "\u0000",
+            key.MaxResultBytes?.ToString(CultureInfo.InvariantCulture) ?? "\u0000"))));
+
     // A cancelled flight may already have been replaced by the flight of a later caller.
     private void Unregister(Key key, Flight flight)
     {
@@ -245,7 +358,7 @@ public sealed class CachingAthenaQueryRunner(
         }
     }
 
-    private void Store(Key key, AthenaResultSet result, TimeSpan duration, bool immutable)
+    private void Store(Key key, AthenaResultSet result, TimeSpan duration, bool immutable, DateTime? stored = null)
     {
         var size = AthenaResultSize.Of(result);
 
@@ -270,7 +383,7 @@ public sealed class CachingAthenaQueryRunner(
                 return;
             }
 
-            _cache[key] = _recent.AddFirst(new Entry(key, result, now, size, immutable));
+            _cache[key] = _recent.AddFirst(new Entry(key, result, stored ?? now, size, immutable));
             _cachedBytes += size;
 
             Sweep(now);

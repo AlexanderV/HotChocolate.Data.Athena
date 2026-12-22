@@ -41,6 +41,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 | `RetryDelay`, `RelationBatchWindow`, `CacheDuration` | не від'ємні |
 | `Jitter` | число від 0 до 1 ([PERF-04](PERF-04-jitter.md)) |
 | `CircuitBreaker` | `FailureThreshold` не менше 1, `BreakDuration` додатний ([PERF-05](PERF-05-circuit-breaker.md)) |
+| `DistributedCache` | не `null`; `MaxBytes`, `ImmutableLifetime` додатні; `Timeout` додатний або `Timeout.InfiniteTimeSpan`; `KeyPrefix` не порожній ([PERF-07](PERF-07-distributed-cache.md)) |
 | `ResultReuseMaxAge` | нуль (вимкнено) або цілі хвилини від 1 хвилини до 7 днів — Athena рахує цілі хвилини |
 | `OutputLocation` | починається з `s3://` |
 | `AddAthenaTableSet` | ключ — ім'я значення GraphQL, без повторів; у наборі є таблиця; типовий ключ — один із ключів; ім'я набору годиться для імені типу ([TEN-05](TEN-05-table-sets.md)); перевіряється під час оголошення, не запитом |
@@ -71,6 +72,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 - [SRC-26](SRC-26-client-argument-policy.md) — Політика аргументів клієнта
 - [PERF-04](PERF-04-jitter.md) — `Jitter` має бути числом від 0 до 1
 - [PERF-05](PERF-05-circuit-breaker.md) — `CircuitBreaker.FailureThreshold` і `BreakDuration` перевіряються під час старту
+- [PERF-07](PERF-07-distributed-cache.md) — `DistributedCache` перевіряється під час старту
 
 ---
 

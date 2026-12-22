@@ -638,6 +638,13 @@ public sealed class AthenaOptions
     public AthenaCircuitBreakerOptions? CircuitBreaker { get; set; }
 
     /// <summary>
+    /// The settings of the cache that the instances of the gateway share (PERF-07). It works once an
+    /// <see cref="IAthenaResultStore"/> is registered (<c>AddAthenaDistributedCache</c>) and, as the cache of the memory,
+    /// only for statements that are cached at all (<see cref="CacheDuration"/>).
+    /// </summary>
+    public AthenaDistributedCacheOptions DistributedCache { get; set; } = new();
+
+    /// <summary>
     /// Lets Athena return the result of an identical query that is not older than this, without scanning data again.
     /// </summary>
     public TimeSpan? ResultReuseMaxAge { get; set; }
@@ -710,4 +717,31 @@ public sealed class AthenaCircuitBreakerOptions
     /// How long new queries are refused once the circuit has opened; then one query is let through to try Athena again.
     /// </summary>
     public TimeSpan BreakDuration { get; set; } = TimeSpan.FromSeconds(30);
+}
+
+/// <summary>
+/// The settings of the cache of results that the instances of the gateway share (<see cref="AthenaOptions.DistributedCache"/>, PERF-07).
+/// </summary>
+public sealed class AthenaDistributedCacheOptions
+{
+    /// <summary>
+    /// The most memory the values of a result may take to be shared (counted as <see cref="AthenaOptions.MaxResultBytes"/>);
+    /// a bigger one stays in the memory of the instance that ran the query. <c>null</c> lifts the limit.
+    /// </summary>
+    public long? MaxBytes { get; set; } = 4 * 1024 * 1024;
+
+    /// <summary>
+    /// How long a call to the store may take: a store that does not answer in time is a miss when reading, and a result that
+    /// is not written when writing; the query is never held longer. <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> lifts the limit.
+    /// </summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>The prefix of every key the gateway writes, so that it does not meet the keys of the application.</summary>
+    public string KeyPrefix { get; set; } = "athena:result:";
+
+    /// <summary>
+    /// How long the store keeps a result that cannot change (<see cref="AthenaStatement.Immutable"/>): the memory of the
+    /// instance keeps it without a term, a store should not.
+    /// </summary>
+    public TimeSpan ImmutableLifetime { get; set; } = TimeSpan.FromDays(1);
 }

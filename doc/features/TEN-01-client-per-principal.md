@@ -125,6 +125,7 @@ throw new GraphQLException(ErrorBuilder.New().SetMessage("Unknown tenant.").SetC
 - [TEN-03](TEN-03-output-location-per-principal.md) — Місце результатів на орендаря чи користувача
 - [TEN-04](TEN-04-user-settings.md) — Шар користувача в налаштуваннях
 - [TEN-05](TEN-05-table-sets.md) — Безпечний вибір таблиці: набір таблиць із білим списком
+- [PERF-07](PERF-07-distributed-cache.md) — Суб'єкт входить у ключ розподіленого кешу
 
 ---
 

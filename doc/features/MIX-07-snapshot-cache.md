@@ -69,6 +69,7 @@ SELECT "id" FROM "lake"."events" FOR VERSION AS OF 4001 LIMIT 100
 - [GQL-25](GQL-25-request-directive.md) — директива `@athena(maxAge: …)`
 - [API-02](API-02-idempotent-start-and-result-reuse.md) — повторне використання результатів Athena
 - [MIX-06](MIX-06-snapshot-cursors.md) — знімок Iceberg у курсорі
+- [PERF-07](PERF-07-distributed-cache.md) — Результати, що не можуть змінитися, діляться між екземплярами теж
 
 ---
 

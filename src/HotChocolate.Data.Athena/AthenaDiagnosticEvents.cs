@@ -158,7 +158,8 @@ public sealed record AthenaCircuitStateChangedEvent(AthenaCircuitState State, At
 /// <param name="Principal">The principal that asked.</param>
 /// <param name="CachedAt">When the result was stored.</param>
 /// <param name="Age">How old the result is.</param>
-public sealed record AthenaCacheHitEvent(string Sql, string? Principal, DateTimeOffset CachedAt, TimeSpan Age);
+/// <param name="Distributed">The result came from the cache the instances share (<see cref="IAthenaResultStore"/>), not from the memory of this instance.</param>
+public sealed record AthenaCacheHitEvent(string Sql, string? Principal, DateTimeOffset CachedAt, TimeSpan Age, bool Distributed = false);
 
 /// <summary>A statement joined a query that was running already.</summary>
 /// <param name="Sql">The statement, see <see cref="AthenaQueryStartedEvent.Sql"/>.</param>

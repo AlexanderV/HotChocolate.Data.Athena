@@ -74,6 +74,22 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
 
         check.NotNegative(nameof(options.RelationBatchWindow), options.RelationBatchWindow);
 
+        if (options.DistributedCache is not { } shared)
+        {
+            check.Fail($"{nameof(options.DistributedCache)} must not be null.");
+        }
+        else
+        {
+            check.Positive($"{nameof(options.DistributedCache)}.{nameof(shared.MaxBytes)}", shared.MaxBytes);
+            check.Timeout($"{nameof(options.DistributedCache)}.{nameof(shared.Timeout)}", shared.Timeout);
+            check.Positive($"{nameof(options.DistributedCache)}.{nameof(shared.ImmutableLifetime)}", shared.ImmutableLifetime);
+
+            if (string.IsNullOrWhiteSpace(shared.KeyPrefix))
+            {
+                check.Fail($"{nameof(options.DistributedCache)}.{nameof(shared.KeyPrefix)} must not be empty.");
+            }
+        }
+
         if (options.CircuitBreaker is { } breaker)
         {
             if (breaker.FailureThreshold < 1)
