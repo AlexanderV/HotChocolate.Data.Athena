@@ -556,6 +556,8 @@ public class DiagnosticEventTests
 
         public void CircuitStateChanged(AthenaCircuitStateChangedEvent e) => Add(e);
 
+        public void CacheInvalidated(AthenaCacheInvalidatedEvent e) => Add(e);
+
         private void Add(object e)
         {
             lock (_sync)

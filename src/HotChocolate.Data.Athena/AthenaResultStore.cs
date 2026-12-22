@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
@@ -166,4 +169,65 @@ public sealed class DistributedAthenaExecutionIndex(
             cancellationToken);
 
     private sealed record Envelope(int Version, string QueryExecutionId, DateTimeOffset StoredAt, bool Immutable);
+}
+
+/// <summary>
+/// What the shared layers of the cache (<see cref="IAthenaResultStore"/>, <see cref="IAthenaExecutionIndex"/>) are told when
+/// <see cref="IAthenaCacheInvalidator"/> is called (PERF-11): they cannot be searched by a table, so a call leaves a mark with
+/// the time, and what a layer finds that was stored before the mark of one of the tables of the statement is a miss.
+/// </summary>
+public interface IAthenaInvalidationMarks
+{
+    /// <summary>Remembers that the results stored up to <paramref name="at"/> for <paramref name="name"/> are out of date.</summary>
+    /// <param name="name">The name of a table, normalized, or <c>*</c> for every table.</param>
+    /// <param name="at">The moment of the invalidation.</param>
+    Task MarkAsync(string name, DateTimeOffset at, CancellationToken cancellationToken = default);
+
+    /// <summary>The latest of the marks of <paramref name="names"/>, <c>null</c> when none of them has a mark.</summary>
+    Task<DateTimeOffset?> LatestAsync(IReadOnlyCollection<string> names, CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// <see cref="IAthenaInvalidationMarks"/> over an <see cref="IDistributedCache"/>: a mark is the time in ticks, the key is a SHA-256 of the
+/// name of the table prefixed with <see cref="AthenaCacheInvalidationOptions.KeyPrefix"/>, so the key shows no table.
+/// </summary>
+public sealed class DistributedAthenaInvalidationMarks(IDistributedCache cache, IOptions<AthenaOptions> options) : IAthenaInvalidationMarks
+{
+    private readonly AthenaCacheInvalidationOptions _options = options.Value.Invalidation;
+
+    public async Task MarkAsync(string name, DateTimeOffset at, CancellationToken cancellationToken = default)
+    {
+        // A later mark stays: an instance with a slow clock must not take back what another one said.
+        if (await ReadAsync(name, whenUnreadable: null, cancellationToken) is { } known && known >= at)
+        {
+            return;
+        }
+
+        await cache.SetAsync(
+            Key(name),
+            Encoding.ASCII.GetBytes(at.UtcTicks.ToString(CultureInfo.InvariantCulture)),
+            // The mark of every table does not expire: it is what Clear says, whatever stays in the cache.
+            name == AthenaTableNames.All ? new DistributedCacheEntryOptions() : new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = _options.MarkLifetime },
+            cancellationToken);
+    }
+
+    public async Task<DateTimeOffset?> LatestAsync(IReadOnlyCollection<string> names, CancellationToken cancellationToken = default)
+    {
+        var marks = await Task.WhenAll(names.Select(name => ReadAsync(name, DateTimeOffset.MaxValue, cancellationToken)));
+
+        return marks.Where(mark => mark is not null).Max();
+    }
+
+    private async Task<DateTimeOffset?> ReadAsync(string name, DateTimeOffset? whenUnreadable, CancellationToken cancellationToken)
+    {
+        var bytes = await cache.GetAsync(Key(name), cancellationToken);
+
+        // A mark that cannot be read says nothing about when: a reader takes the newest moment, which is the safe one, and a writer replaces it.
+        return bytes is null ? null
+            : long.TryParse(Encoding.ASCII.GetString(bytes), NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) && ticks is >= 0 && ticks <= DateTime.MaxValue.Ticks
+                ? new DateTimeOffset(ticks, TimeSpan.Zero)
+                : whenUnreadable;
+    }
+
+    private string Key(string name) => _options.KeyPrefix + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name)));
 }

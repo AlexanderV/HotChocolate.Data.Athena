@@ -11,6 +11,7 @@ public static class AthenaErrorCodes
     public const string DatasetNotAvailable = "ATHENA_DATASET_NOT_AVAILABLE";
     public const string FilterOperatorDisabled = "ATHENA_FILTER_OPERATOR_DISABLED";
     public const string FilterTooComplex = "ATHENA_FILTER_TOO_COMPLEX";
+    public const string Forbidden = "ATHENA_FORBIDDEN";
     public const string InvalidCursor = "ATHENA_INVALID_CURSOR";
     public const string InvalidDistinct = "ATHENA_INVALID_DISTINCT";
     public const string InvalidJob = "ATHENA_INVALID_JOB";

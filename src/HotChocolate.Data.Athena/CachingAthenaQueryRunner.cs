@@ -17,7 +17,8 @@ namespace HotChocolate.Data.Athena;
 /// <see cref="IAthenaResultStore"/> the results are shared with the other instances of the gateway too (PERF-07): a result that is
 /// not in the memory is looked for there before the query runs, and a result that was run is written there. With an
 /// <see cref="IAthenaExecutionIndex"/> an instance that has no result reads it from the query another instance ran
-/// (PERF-08) instead of starting one.
+/// (PERF-08) instead of starting one. <see cref="IAthenaCacheInvalidator"/> drops what a table or everything holds (PERF-11): the
+/// results in the memory at once, the shared layers by the marks of <see cref="IAthenaInvalidationMarks"/>.
 /// </summary>
 public sealed class CachingAthenaQueryRunner(
     IAthenaQueryRunner inner,
@@ -26,8 +27,9 @@ public sealed class CachingAthenaQueryRunner(
     IEnumerable<IAthenaDiagnosticEventListener>? listeners = null,
     ILogger<CachingAthenaQueryRunner>? logger = null,
     IAthenaResultStore? store = null,
-    IAthenaExecutionIndex? index = null)
-    : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IAthenaHistoryRunner, IAthenaPartitionRunner
+    IAthenaExecutionIndex? index = null,
+    IAthenaInvalidationMarks? marks = null)
+    : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IAthenaHistoryRunner, IAthenaPartitionRunner, IAthenaCacheInvalidator
 {
     // Expired results are looked for at most this often: every call would walk the whole cache.
     private static readonly TimeSpan s_sweepInterval = TimeSpan.FromSeconds(1);
@@ -39,6 +41,10 @@ public sealed class CachingAthenaQueryRunner(
     private readonly object _sync = new();
     private readonly Dictionary<Key, Flight> _flights = [];
     private readonly Dictionary<Key, LinkedListNode<Entry>> _cache = [];
+
+    // When a table was invalidated, and when everything was cleared (PERF-11): what was stored or started before is out of date.
+    private readonly Dictionary<string, DateTime> _invalidated = [];
+    private DateTime? _clearedAt;
 
     // The results used most recently first.
     private readonly LinkedList<Entry> _recent = new();
@@ -57,6 +63,18 @@ public sealed class CachingAthenaQueryRunner(
             lock (_sync)
             {
                 return _cache.Count;
+            }
+        }
+    }
+
+    /// <summary>The invalidations of tables that are still remembered, see <see cref="AthenaCacheInvalidationOptions.MarkLifetime"/>.</summary>
+    internal int InvalidationCount
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _invalidated.Count;
             }
         }
     }
@@ -117,9 +135,9 @@ public sealed class CachingAthenaQueryRunner(
                 if (!joined)
                 {
                     // The flight is registered before it starts: it removes itself when it is done.
-                    flight = new Flight();
+                    flight = new Flight { Tables = statement.Tables, Immutable = statement.Immutable };
                     _flights.Add(key, flight);
-                    flight.Task = RunAsync(key, statement, flight, duration, statement.Immutable);
+                    flight.Task = RunAsync(key, statement, flight, duration, statement.Immutable, now);
                 }
 
                 waiters = ++flight.Waiters;
@@ -216,7 +234,7 @@ public sealed class CachingAthenaQueryRunner(
         => inner as IAthenaStoredResultRunner
             ?? throw new NotSupportedException($"{inner.GetType().Name} cannot read stored results: it does not implement {nameof(IAthenaStoredResultRunner)}.");
 
-    private async Task<AthenaResultSet> RunAsync(Key key, AthenaStatement statement, Flight flight, TimeSpan? duration, bool immutable)
+    private async Task<AthenaResultSet> RunAsync(Key key, AthenaStatement statement, Flight flight, TimeSpan? duration, bool immutable, DateTime started)
     {
         // Leaves the lock of the caller before the query starts.
         await Task.Yield();
@@ -246,13 +264,19 @@ public sealed class CachingAthenaQueryRunner(
 
             var result = await inner.ExecuteAsync(statement, flight.Cancellation.Token);
 
+            // The data may have changed while the query ran: what it read is for the callers that waited for it, no one else.
+            if (IsInvalidated(statement.Tables, immutable, started))
+            {
+                return result;
+            }
+
             if (immutable)
             {
-                Store(key, result, TimeSpan.Zero, immutable: true);
+                Store(key, result, TimeSpan.Zero, immutable: true, tables: statement.Tables);
             }
             else if (duration is { } keep && keep > TimeSpan.Zero)
             {
-                Store(key, result, keep, immutable: false);
+                Store(key, result, keep, immutable: false, tables: statement.Tables);
             }
 
             if (shared)
@@ -298,7 +322,13 @@ public sealed class CachingAthenaQueryRunner(
                 return null;
             }
 
-            Store(key, entry.Result, duration ?? TimeSpan.Zero, entry.Immutable && immutable, stored);
+            // What was stored before the table was invalidated is out of date, whoever stored it.
+            if (await IsInvalidatedSharedAsync(statement.Tables, entry.Immutable && immutable, stored, cancellationToken))
+            {
+                return null;
+            }
+
+            Store(key, entry.Result, duration ?? TimeSpan.Zero, entry.Immutable && immutable, stored, statement.Tables);
 
             var age = Now - stored;
 
@@ -366,6 +396,11 @@ public sealed class CachingAthenaQueryRunner(
                 return null;
             }
 
+            if (await IsInvalidatedSharedAsync(statement.Tables, pointer.Immutable && immutable, stored, cancellationToken))
+            {
+                return null;
+            }
+
             var reader = (IAthenaStoredResultRunner)inner;
             var maxBytes = statement.MaxResultBytes ?? _options.MaxResultBytes ?? long.MaxValue;
             var rows = new List<IReadOnlyList<string?>>();
@@ -398,7 +433,7 @@ public sealed class CachingAthenaQueryRunner(
 
             var result = new AthenaResultSet(columns ?? [], rows) { ColumnInfo = columnInfo };
 
-            Store(key, result, duration ?? TimeSpan.Zero, pointer.Immutable && immutable, stored);
+            Store(key, result, duration ?? TimeSpan.Zero, pointer.Immutable && immutable, stored, statement.Tables);
 
             var age = Now - stored;
 
@@ -477,7 +512,7 @@ public sealed class CachingAthenaQueryRunner(
         }
     }
 
-    private void Store(Key key, AthenaResultSet result, TimeSpan duration, bool immutable, DateTime? stored = null)
+    private void Store(Key key, AthenaResultSet result, TimeSpan duration, bool immutable, DateTime? stored = null, IReadOnlyList<string>? tables = null)
     {
         var size = AthenaResultSize.Of(result);
 
@@ -502,7 +537,7 @@ public sealed class CachingAthenaQueryRunner(
                 return;
             }
 
-            _cache[key] = _recent.AddFirst(new Entry(key, result, stored ?? now, size, immutable));
+            _cache[key] = _recent.AddFirst(new Entry(key, result, stored ?? now, size, immutable, tables));
             _cachedBytes += size;
 
             Sweep(now);
@@ -512,6 +547,127 @@ public sealed class CachingAthenaQueryRunner(
                 Remove(_recent.Last!);
             }
         }
+    }
+
+    public async Task<AthenaCacheInvalidation> InvalidateTableAsync(string table, CancellationToken cancellationToken = default)
+    {
+        var name = AthenaTableNames.Normalize(table);
+        int dropped;
+        DateTime at;
+
+        lock (_sync)
+        {
+            at = Now;
+            _invalidated[name] = at;
+
+            // A statement that comes now must not join a run that began before: it would read what the table held then.
+            foreach (var flight in _flights.Where(f => !f.Value.Immutable && Reads(f.Value.Tables, name)).ToList())
+            {
+                _flights.Remove(flight.Key);
+            }
+
+            dropped = 0;
+
+            for (var node = _recent.Last; node is not null;)
+            {
+                var previous = node.Previous;
+
+                if (!node.Value.Immutable && Reads(node.Value.Tables, name))
+                {
+                    Remove(node);
+                    dropped++;
+                }
+
+                node = previous;
+            }
+        }
+
+        var shared = await MarkSharedAsync(name, at, cancellationToken);
+
+        _events.Raise(() => new AthenaCacheInvalidatedEvent(name, dropped, shared), static (listener, e) => listener.CacheInvalidated(e));
+
+        return new AthenaCacheInvalidation(dropped, shared);
+    }
+
+    public async Task<AthenaCacheInvalidation> ClearAsync(CancellationToken cancellationToken = default)
+    {
+        int dropped;
+        DateTime at;
+
+        lock (_sync)
+        {
+            at = Now;
+            _clearedAt = at;
+            dropped = _cache.Count;
+            _cache.Clear();
+            _recent.Clear();
+            _cachedBytes = 0;
+            _flights.Clear();
+        }
+
+        var shared = await MarkSharedAsync(AthenaTableNames.All, at, cancellationToken);
+
+        _events.Raise(() => new AthenaCacheInvalidatedEvent(null, dropped, shared), static (listener, e) => listener.CacheInvalidated(e));
+
+        return new AthenaCacheInvalidation(dropped, shared);
+    }
+
+    // The shared layers cannot be searched by a table: they are told when, and what they stored before is not read. A mark that
+    // cannot be written fails the call, so that the one who invalidates knows the shared layers may still hold the old results.
+    private async Task<bool> MarkSharedAsync(string name, DateTime at, CancellationToken cancellationToken)
+    {
+        if (marks is null)
+        {
+            return false;
+        }
+
+        using var limit = Limit(cancellationToken, _options.Invalidation.Timeout);
+
+        await marks.MarkAsync(name, new DateTimeOffset(at, TimeSpan.Zero), limit.Token);
+
+        return true;
+    }
+
+    private static bool Reads(IReadOnlyList<string>? tables, string name)
+        => tables is null || tables.Any(table => AthenaTableNames.Matches(name, table));
+
+    // Whether something that was stored or started at `since` is out of date: the cache was cleared, or a table it reads was
+    // invalidated, since. A result that cannot change is out of date only after the whole cache was cleared.
+    private bool IsInvalidated(IReadOnlyList<string>? tables, bool immutable, DateTime since)
+    {
+        lock (_sync)
+        {
+            if (_clearedAt >= since)
+            {
+                return true;
+            }
+
+            return !immutable && _invalidated.Any(mark => mark.Value >= since && Reads(tables, mark.Key));
+        }
+    }
+
+    // The same for what a shared layer holds: the marks of the other instances count too. Whatever goes wrong with the marks makes
+    // the result a miss: a result that may be out of date is not served.
+    private async Task<bool> IsInvalidatedSharedAsync(IReadOnlyList<string>? tables, bool immutable, DateTime stored, CancellationToken cancellationToken)
+    {
+        if (IsInvalidated(tables, immutable, stored))
+        {
+            return true;
+        }
+
+        if (marks is null)
+        {
+            return false;
+        }
+
+        // The tables of a result that cannot change do not matter; a statement that does not know its tables answers to the whole cache only.
+        var names = immutable || tables is null
+            ? [AthenaTableNames.All]
+            : tables.SelectMany(AthenaTableNames.Names).Append(AthenaTableNames.All).Distinct().ToList();
+
+        using var limit = Limit(cancellationToken, _options.Invalidation.Timeout);
+
+        return await marks.LatestAsync(names, limit.Token) is { } mark && mark.UtcDateTime >= stored;
     }
 
     private DateTime Now => _time.GetUtcNow().UtcDateTime;
@@ -525,6 +681,12 @@ public sealed class CachingAthenaQueryRunner(
         }
 
         _lastSweep = now;
+
+        // A mark is of use for as long as something older than it may be stored.
+        foreach (var mark in _invalidated.Where(mark => mark.Value + _options.Invalidation.MarkLifetime <= now).ToList())
+        {
+            _invalidated.Remove(mark.Key);
+        }
 
         for (var node = _recent.Last; node is not null;)
         {
@@ -547,7 +709,7 @@ public sealed class CachingAthenaQueryRunner(
         _cachedBytes -= node.Value.Size;
     }
 
-    private sealed record Entry(Key Key, AthenaResultSet Result, DateTime Stored, long Size, bool Immutable);
+    private sealed record Entry(Key Key, AthenaResultSet Result, DateTime Stored, long Size, bool Immutable, IReadOnlyList<string>? Tables);
 
     private sealed record Key(
         string? Principal,
@@ -568,6 +730,11 @@ public sealed class CachingAthenaQueryRunner(
         public CancellationTokenSource Cancellation { get; } = new();
 
         public int Waiters { get; set; }
+
+        // What the statement reads, to tell whether an invalidation concerns the run (PERF-11).
+        public IReadOnlyList<string>? Tables { get; init; }
+
+        public bool Immutable { get; init; }
 
         private bool _disposed;
 

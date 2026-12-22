@@ -1,3 +1,4 @@
+using HotChocolate;
 using HotChocolate.Collections.Immutable;
 using HotChocolate.Data;
 using HotChocolate.Data.Athena;
@@ -228,6 +229,38 @@ public static class AthenaRequestExecutorBuilderExtensions
         }
 
         return builder.AddDirectiveType(new AthenaDirectiveType(options));
+    }
+
+    /// <summary>
+    /// Adds the mutations <c>invalidateAthenaTable(table: "sales.orders")</c> and <c>clearAthenaCache</c>, which drop the results of
+    /// a table or everything from the cache of the gateway (PERF-11, <see cref="IAthenaCacheInvalidator"/>). The mutations go to the
+    /// type named <c>Mutation</c>, which this call creates when the schema has none; an application that has its own
+    /// (<c>AddMutationType</c>) registers it before this call. The schema has them only after this call. The server says for every request whether it may
+    /// invalidate (the user, the principal and the table are in <see cref="AthenaCacheAdminRequest"/>); a request that may not gets
+    /// <see cref="AthenaErrorCodes.Forbidden"/>.
+    /// </summary>
+    /// <param name="builder">The schema builder.</param>
+    /// <param name="allow">Whether the request may invalidate; there is no default: nobody may unless it says so.</param>
+    public static IRequestExecutorBuilder AddAthenaCacheAdmin(this IRequestExecutorBuilder builder, Func<AthenaCacheAdminRequest, bool> allow)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(allow);
+
+        builder.Services.AddSingleton(new AthenaCacheAdminPolicy(allow));
+
+        return builder
+            .ConfigureSchema(schema =>
+            {
+                try
+                {
+                    schema.AddMutationType(d => d.Name(OperationTypeNames.Mutation));
+                }
+                catch (ArgumentException)
+                {
+                    // The application has a Mutation type of its own, registered before: the mutations come beside its fields.
+                }
+            })
+            .AddTypeExtension<AthenaCacheMutations>();
     }
 
     /// <summary>

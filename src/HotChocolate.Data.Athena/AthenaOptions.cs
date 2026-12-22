@@ -652,6 +652,13 @@ public sealed class AthenaOptions
     public AthenaExecutionIndexOptions ExecutionIndex { get; set; } = new();
 
     /// <summary>
+    /// The settings of the marks that tell the shared layers of the cache (<see cref="DistributedCache"/>, <see cref="ExecutionIndex"/>)
+    /// which results are out of date after <see cref="IAthenaCacheInvalidator"/> was called (PERF-11). They are used once one of
+    /// those layers is registered.
+    /// </summary>
+    public AthenaCacheInvalidationOptions Invalidation { get; set; } = new();
+
+    /// <summary>
     /// Lets Athena return the result of an identical query that is not older than this, without scanning data again.
     /// </summary>
     public TimeSpan? ResultReuseMaxAge { get; set; }
@@ -772,4 +779,27 @@ public sealed class AthenaExecutionIndexOptions
     /// Athena keeps the files of a result as long as the lifecycle rules of the bucket allow: a result that is gone is read again.
     /// </summary>
     public TimeSpan ImmutableLifetime { get; set; } = TimeSpan.FromDays(1);
+}
+
+/// <summary>
+/// The settings of the marks of the invalidation of the shared cache (<see cref="AthenaOptions.Invalidation"/>, PERF-11).
+/// </summary>
+public sealed class AthenaCacheInvalidationOptions
+{
+    /// <summary>
+    /// How long a call that reads or writes a mark may take. A mark that cannot be read in time makes the result that is
+    /// being read a miss (a result that may be out of date is not served); a mark that cannot be written fails the invalidation.
+    /// <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> lifts the limit.
+    /// </summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>The prefix of every key the gateway writes, so that it does not meet the keys of the application.</summary>
+    public string KeyPrefix { get; set; } = "athena:invalidated:";
+
+    /// <summary>
+    /// How long the mark of a table is kept. A result older than the mark is out of date, and no result of a table stays in the
+    /// shared cache longer than <see cref="AthenaOptions.CacheDuration"/>, so a mark has to live at least as long as the longest
+    /// duration a result is kept for. The mark of <c>Clear</c> does not expire.
+    /// </summary>
+    public TimeSpan MarkLifetime { get; set; } = TimeSpan.FromDays(1);
 }

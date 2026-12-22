@@ -38,7 +38,7 @@ builder.Services.AddAthenaExecutionIndex();         // без цього ряд�
 - **Подія** `CacheHit` ([HC-09](HC-09-diagnostic-event-listener.md)) має `Distributed = true`.
 - Індекс працює, коли виконавець запитів уміє читати збережені результати (`AthenaQueryRunner` уміє); інакше він не використовується.
 - `ExecutionIndex.Timeout` додатний або `Timeout.InfiniteTimeSpan`, `ImmutableLifetime` додатний, `KeyPrefix` (типово `athena:execution:`) не порожній, інакше застосунок не стартує — [DX-01](DX-01-options-validation.md).
-- Не зроблено: повторне використання результату запиту, що ще виконується в іншому екземплярі (очікування чужого запиту); скидання записів (PERF-11); перевірка на справжній Athena й справжньому Redis.
+- Не зроблено: повторне використання результату запиту, що ще виконується в іншому екземплярі (очікування чужого запиту); скидання за таблицею діє мітками ([PERF-11](PERF-11-cache-invalidation.md)); перевірка на справжній Athena й справжньому Redis.
 
 ## Пов'язані пункти
 
@@ -48,6 +48,7 @@ builder.Services.AddAthenaExecutionIndex();         // без цього ряд�
 - [MIX-07](MIX-07-snapshot-cache.md) — Результати, що не можуть змінитися
 - [TEN-01](TEN-01-client-per-principal.md) — Результат читається клієнтом суб'єкта
 - [HC-09](HC-09-diagnostic-event-listener.md) — `CacheHit.Distributed`
+- [PERF-11](PERF-11-cache-invalidation.md) — Скидання за таблицею: читання з індексу перевіряє мітки
 - [DX-01](DX-01-options-validation.md) — Перевірка `ExecutionIndex`
 
 ---

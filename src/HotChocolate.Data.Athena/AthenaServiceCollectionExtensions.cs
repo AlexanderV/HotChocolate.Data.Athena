@@ -21,7 +21,8 @@ public static class AthenaServiceCollectionExtensions
     /// <summary>
     /// Shares the cache of results between the instances of the gateway through the <see cref="IDistributedCache"/> of the
     /// application (PERF-07, <see cref="AthenaOptions.DistributedCache"/>). The cache has to be registered too, and is trusted
-    /// as the database of the application is: the results are kept in it as they are.
+    /// as the database of the application is: the results are kept in it as they are. It also registers the marks that
+    /// <see cref="IAthenaCacheInvalidator"/> leaves in it (PERF-11).
     /// </summary>
     public static IServiceCollection AddAthenaDistributedCache(this IServiceCollection services)
     {
@@ -29,6 +30,9 @@ public static class AthenaServiceCollectionExtensions
             sp.GetRequiredService<IDistributedCache>(),
             sp.GetRequiredService<IOptions<AthenaOptions>>(),
             sp.GetService<ILogger<DistributedAthenaResultStore>>()));
+        services.TryAddSingleton<IAthenaInvalidationMarks>(sp => new DistributedAthenaInvalidationMarks(
+            sp.GetRequiredService<IDistributedCache>(),
+            sp.GetRequiredService<IOptions<AthenaOptions>>()));
 
         return services;
     }
@@ -44,6 +48,9 @@ public static class AthenaServiceCollectionExtensions
             sp.GetRequiredService<IDistributedCache>(),
             sp.GetRequiredService<IOptions<AthenaOptions>>(),
             sp.GetService<ILogger<DistributedAthenaExecutionIndex>>()));
+        services.TryAddSingleton<IAthenaInvalidationMarks>(sp => new DistributedAthenaInvalidationMarks(
+            sp.GetRequiredService<IDistributedCache>(),
+            sp.GetRequiredService<IOptions<AthenaOptions>>()));
 
         return services;
     }
@@ -84,7 +91,11 @@ public static class AthenaServiceCollectionExtensions
             sp.GetServices<IAthenaDiagnosticEventListener>(),
             sp.GetService<ILogger<CachingAthenaQueryRunner>>(),
             sp.GetService<IAthenaResultStore>(),
-            sp.GetService<IAthenaExecutionIndex>()));
+            sp.GetService<IAthenaExecutionIndex>(),
+            sp.GetService<IAthenaInvalidationMarks>()));
+        services.TryAddSingleton<IAthenaCacheInvalidator>(sp => sp.GetRequiredService<IAthenaQueryRunner>() as IAthenaCacheInvalidator
+            ?? throw new InvalidOperationException(
+                $"The registered {nameof(IAthenaQueryRunner)} ({sp.GetRequiredService<IAthenaQueryRunner>().GetType().Name}) is not the cache of the gateway: it cannot be invalidated."));
         services.TryAddSingleton<AthenaWorkGroupChecker>();
         services.TryAddSingleton<AthenaTableChecker>();
         services.TryAddSingleton<IAthenaTableSizes>(sp => new AthenaTableSizes(

@@ -105,6 +105,21 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             }
         }
 
+        if (options.Invalidation is not { } invalidation)
+        {
+            check.Fail($"{nameof(options.Invalidation)} must not be null.");
+        }
+        else
+        {
+            check.Timeout($"{nameof(options.Invalidation)}.{nameof(invalidation.Timeout)}", invalidation.Timeout);
+            check.Positive($"{nameof(options.Invalidation)}.{nameof(invalidation.MarkLifetime)}", invalidation.MarkLifetime);
+
+            if (string.IsNullOrWhiteSpace(invalidation.KeyPrefix))
+            {
+                check.Fail($"{nameof(options.Invalidation)}.{nameof(invalidation.KeyPrefix)} must not be empty.");
+            }
+        }
+
         if (options.CircuitBreaker is { } breaker)
         {
             if (breaker.FailureThreshold < 1)

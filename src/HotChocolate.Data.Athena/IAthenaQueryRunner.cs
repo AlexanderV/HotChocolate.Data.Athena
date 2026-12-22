@@ -70,6 +70,13 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     /// </summary>
     public bool Immutable { get; init; }
 
+    /// <summary>
+    /// The tables the statement reads, without quotes and in lower case (<c>sales.orders</c>), for the invalidation of the cache
+    /// by a table (PERF-11). Set for a statement that may be kept, like <see cref="Immutable"/>; <c>null</c> when they are not known,
+    /// and then the statement is taken for one that reads every table.
+    /// </summary>
+    public IReadOnlyList<string>? Tables { get; init; }
+
     /// <summary>Where the rows are read from instead of <see cref="AthenaOptions.ResultReader"/>.</summary>
     public AthenaResultReader? ResultReader { get; init; }
 

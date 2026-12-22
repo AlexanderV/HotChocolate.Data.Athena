@@ -35,6 +35,9 @@ public interface IAthenaDiagnosticEventListener
 
     /// <summary>The circuit breaker (<see cref="AthenaOptions.CircuitBreaker"/>) changed its state.</summary>
     void CircuitStateChanged(AthenaCircuitStateChangedEvent e);
+
+    /// <summary>The cache was invalidated by a table or cleared (<see cref="IAthenaCacheInvalidator"/>).</summary>
+    void CacheInvalidated(AthenaCacheInvalidatedEvent e);
 }
 
 /// <summary>A listener of which an override of the events it needs is enough.</summary>
@@ -72,6 +75,11 @@ public abstract class AthenaDiagnosticEventListener : IAthenaDiagnosticEventList
 
     /// <inheritdoc />
     public virtual void FlightJoined(AthenaFlightJoinedEvent e)
+    {
+    }
+
+    /// <inheritdoc />
+    public virtual void CacheInvalidated(AthenaCacheInvalidatedEvent e)
     {
     }
 }
@@ -152,6 +160,12 @@ public sealed record AthenaApiThrottledEvent(string Call, AthenaThrottleSource S
 /// <param name="Failures">The queries in a row that failed to bring it to <see cref="AthenaCircuitState.Open"/>; 0 when it closed.</param>
 /// <param name="OpenFor">How long the circuit stays open, <c>null</c> when it does not open.</param>
 public sealed record AthenaCircuitStateChangedEvent(AthenaCircuitState State, AthenaCircuitState PreviousState, int Failures, TimeSpan? OpenFor);
+
+/// <summary>The cache was invalidated by a table or cleared.</summary>
+/// <param name="Table">The table, as it was normalized (<c>sales.orders</c>); <c>null</c> when the whole cache was cleared.</param>
+/// <param name="Entries">The results that were dropped from the memory of this instance.</param>
+/// <param name="Shared">The shared layers were told (a mark was written, see <see cref="IAthenaInvalidationMarks"/>).</param>
+public sealed record AthenaCacheInvalidatedEvent(string? Table, int Entries, bool Shared);
 
 /// <summary>A result came from the cache.</summary>
 /// <param name="Sql">The statement, see <see cref="AthenaQueryStartedEvent.Sql"/>.</param>

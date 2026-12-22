@@ -1520,6 +1520,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         var mayKeep = _options.CacheDuration > TimeSpan.Zero || _options.ResultReuseMaxAge > TimeSpan.Zero || _options.SnapshotCache;
         string? changing = null;
         var fixedSnapshots = false;
+        IReadOnlyList<string>? tables = null;
 
         void Inspect(Antlr4.Runtime.Tree.IParseTree tree)
         {
@@ -1531,6 +1532,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
 
                 changing = sources.Functions.FirstOrDefault(_options.NondeterministicFunctions.Contains);
                 fixedSnapshots = sources.ReadsFixedSnapshots;
+                tables = [.. sources.Tables.Order(StringComparer.Ordinal)];
             }
         }
 
@@ -1584,6 +1586,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             CacheDuration = cacheDuration,
             // Every table is read at a snapshot that was named: the result is the same whenever the statement runs (MIX-07).
             Immutable = changing is null && fixedSnapshots && (_options.SnapshotCache || cacheDuration > TimeSpan.Zero),
+            Tables = tables,
             MaxScannedBytes = Smaller(_options.MaxScannedBytesPerQuery, _scope?.RemainingScanBudget),
             ScanEstimate = AthenaScanEstimate.For(query ?? _query, _options),
             // A layer may have lifted the limit.
