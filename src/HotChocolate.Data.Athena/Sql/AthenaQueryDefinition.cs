@@ -29,6 +29,13 @@ public sealed partial record AthenaQueryDefinition
     /// <summary>The time the query may take altogether, see <see cref="AthenaOptions.TotalTimeout"/>.</summary>
     public TimeSpan? Timeout { get; init; }
 
+    /// <summary>
+    /// The age of a result the query accepts (PERF-09), <c>null</c> for no say. It only shortens how long the gateway keeps
+    /// the result (<see cref="AthenaOptions.CacheDuration"/>) and how old a result Athena may reuse
+    /// (<see cref="AthenaOptions.ResultReuseMaxAge"/>); zero asks for fresh data.
+    /// </summary>
+    public TimeSpan? MaxAge { get; init; }
+
     /// <summary>The select items.</summary>
     public required IReadOnlyList<string> Columns { get; init; }
 

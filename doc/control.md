@@ -114,7 +114,7 @@
 - Заголовки й `extensions` (Ґ, Д) клієнтові не пропонуються, але сервер може сам заповнити ті самі запитові налаштування з будь-якого джерела — наприклад, із заголовка, якщо перед ним стоїть шлюз федерації. Це частина правила 2, а не ще один клієнтський спосіб.
 - Усі запитові значення клієнта лише звужують серверні: береться менше з двох.
 
-Пункти чекліста: GQL-25 і GQL-14 (зроблено: директива, SQL і холостий прогін), SRC-26 (зроблено: аргументи поля і їхні межі), GQL-26 (зроблено: `fullScan`), PERF-09, OBS-12, PERF-14.
+Пункти чекліста: GQL-25 і GQL-14 (зроблено: директива, SQL і холостий прогін), SRC-26 (зроблено: аргументи поля і їхні межі), GQL-26 (зроблено: `fullScan`), PERF-09 (зроблено: `maxAge`), OBS-12, PERF-14.
 
 ### 3. Що лишається лише за сервером
 
@@ -198,7 +198,7 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [API-01](features/API-01-query-lifecycle.md) життєвий цикл | нічого | `QueryTimeout`, `PollInterval`, `MaxPollInterval` — глобально; загальний дедлайн `TotalTimeout` і `.WithTimeout()` на поле ([BUG-12](features/BUG-12-total-timeout.md)) | `@athena(timeout:)` скорочує час усієї операції ([GQL-25](features/GQL-25-request-directive.md)) |
-| [API-02](features/API-02-idempotent-start-and-result-reuse.md) повторне використання результатів | нічого | `ResultReuseMaxAge` — глобально | `maxAge` клієнта і строк на поле (PERF-09) |
+| [API-02](features/API-02-idempotent-start-and-result-reuse.md) повторне використання результатів | `maxAge` на полі ([PERF-09](features/PERF-09-max-age-argument.md)) і в директиві ([GQL-25](features/GQL-25-request-directive.md)) — лише звужує | `ResultReuseMaxAge` — глобально, для сутності й поля (API-20); `.WithMaxAge()` | — |
 | [API-03](features/API-03-execution-parameters.md) параметри виконання | не потрібно: на відповідь не впливає | `UseExecutionParameters` — глобально, на сутність і поле ([API-20](features/API-20-settings-layers.md)) | — |
 | [API-04](features/API-04-stored-result-paging.md) сторінки зі збереженого результату | `first`, `after`, вибір `totalCount` | вмикає метод у резолвері; `StoredResultMaxRows` — глобально, на сутність і поле; `StoredResultLifetime`, `CursorSigningKey` — глобально | прив'язка курсора до користувача (TEN-01) |
 | [API-05](features/API-05-stop-queries-on-shutdown.md) зупинка при зупинці хоста | не потрібно | завжди ввімкнено | вимикач (DX-09) |
@@ -334,7 +334,7 @@
 | [SRC-04](features/SRC-04-relation-projection-filter-sort.md) фільтр і сортування дочірніх | selection set, `where`, `order` поля зв'язку | `[UseFiltering]`, `[UseSorting]` на властивості | |
 | [SRC-05](features/SRC-05-resolver-field-columns.md) колонки поля-резолвера | вибірка полів | `[AthenaRequires]` на полі; оголошені колонки проходять перевірку доступу SEC-04 | |
 | [SRC-06](features/SRC-06-time-travel-and-sampling.md) time travel і вибірка | `asOf`, `asOfVersion`, `sample` — де сервер увімкнув | `.AsOf()`, `.AsOfVersion()`, `.Sample()` — значення сервера заміняє те саме налаштування клієнта; time travel і вибірка поєднуються ([BUG-22](features/BUG-22-time-travel-with-sampling.md)); `Allow…`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample`, `DefaultSample` ([SRC-26](features/SRC-26-client-argument-policy.md)) | метод вибірки (SRC-28) |
-| [SRC-26](features/SRC-26-client-argument-policy.md) політика аргументів клієнта | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` — у межах політики | `AthenaArgumentPolicy`: `Allow…`, `DefaultDistinct`, `DefaultSample`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample` — глобально, для сутності й поля | `sampleMethod` (SRC-28), `maxAge` (PERF-09) |
+| [SRC-26](features/SRC-26-client-argument-policy.md) політика аргументів клієнта | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample`, `maxAge` — у межах політики | `AthenaArgumentPolicy`: `Allow…`, `DefaultDistinct`, `DefaultSample`, `MinAsOf`, `MaxAsOfAge`, `MinSample`, `MaxSample`, `MinMaxAge`, `DefaultMaxAge` — глобально, для сутності й поля | `sampleMethod` (SRC-28) |
 | [SRC-07](features/SRC-07-computed-and-pseudo-columns.md) обчислювані колонки | вибір, фільтр і сортування за колонкою | вираз задає `[AthenaExpression]` | фільтр і сортування за колонкою з аргументами ([SRC-14](features/SRC-14-expression-arguments.md)) |
 | [SRC-08](features/SRC-08-filter-by-related-rows.md) фільтр батьків за пов'язаною таблицею | `where: { logs: { some / none / all / any } }`, `keeper: { … }` | `[AthenaRelation(Filterable = false)]`; `MaxRelationFilters` (глобально, для сутності й поля, `0` вимикає); `WhereRelated` і `WhereRelatedOne` у C# | умова за агрегатом дочірніх рядків (FLT-22), порядок за пов'язаною таблицею (SRC-13) |
 | [SRC-09](features/SRC-09-join-for-to-one-relations.md) `JOIN` для зв'язків «до одного» | немає: відповідь від вибору не залежить | `[AthenaRelation(Join = true)]`, `UniqueKey`; `JoinRelations` глобально, для сутності й поля | з'єднання вкладених і «до багатьох» зв'язків |
@@ -374,7 +374,7 @@
 | [GQL-04](features/GQL-04-offset-paging.md) offset-пагінація | `skip`, `take`, вибір `totalCount` | `[UseOffsetPaging]`: `IncludeTotalCount` прибирає поле | стеля для `totalCount` (COST-14); розмір сторінки Hot Chocolate з `MaxLimit` звіряє [HC-01](features/HC-01-settings-consistency-check.md) |
 | [GQL-05](features/GQL-05-cursor-paging.md) курсорна пагінація | `first`, `after`, вибір `totalCount` | ключ задає `[AthenaKey]` ([GQL-09](features/GQL-09-entity-key.md), складений — [MIX-05](features/MIX-05-composite-key-paging.md)) або вираз у резолвері | |
 | [GQL-06](features/GQL-06-distinct.md) `DISTINCT` | `distinct: true` — де сервер увімкнув | `.Distinct()` примусово | |
-| [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample` | прапорці `[UseAthenaArguments]` на поле; дозвіл, типові значення й межі в `AthenaArgumentPolicy` ([SRC-26](features/SRC-26-client-argument-policy.md)) | `maxAge` (PERF-09), `sampleMethod` (SRC-28) |
+| [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample`, `maxAge` | прапорці `[UseAthenaArguments]` на поле; дозвіл, типові значення й межі в `AthenaArgumentPolicy` ([SRC-26](features/SRC-26-client-argument-policy.md)) | `sampleMethod` (SRC-28) |
 | [GQL-08](features/GQL-08-backward-cursor-paging.md) пагінація назад | `last`, `before` | `[UsePaging(AllowBackwardPagination = false)]` прибирає аргументи | |
 | [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | |
 | [GQL-16](features/GQL-16-server-sort-order.md) сортування з боку сервера | `order` діє, коли сервер не задав примусового порядку, і впорядковує рівні за ним рядки; колонку примусового порядку клієнт не змінить | `DefaultOrder` / `ForcedOrder` в `AthenaSettings` (глобально, сутність, поле, конфігурація); `.OrderBy` / `.ThenBy`, `.OrderByDefault` / `.ThenByDefault` у резолвері; сторінки за `skip` без порядку — за ключем | |
@@ -417,13 +417,14 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [PERF-01](features/PERF-01-throttling-and-retries.md) тротлінг і повтори | не потрібно | `MaxRetries`, `RetryDelay`, `MaxConcurrentQueries` — глобально | політика ззовні (PERF-15) |
-| [PERF-02](features/PERF-02-single-flight-and-cache.md) single-flight і кеш | нічого | `CacheDuration`, `CacheMaxEntries`, `CacheMaxBytes` ([PERF-06](features/PERF-06-cache-memory-bounds.md)) — глобально | `maxAge` клієнта і строк кешу на поле (PERF-09); вимикач single-flight (DX-09) |
+| [PERF-02](features/PERF-02-single-flight-and-cache.md) single-flight і кеш | `maxAge` на полі ([PERF-09](features/PERF-09-max-age-argument.md)) і в директиві ([GQL-25](features/GQL-25-request-directive.md)) — лише звужує | `CacheDuration`, `CacheMaxEntries`, `CacheMaxBytes` ([PERF-06](features/PERF-06-cache-memory-bounds.md)) — глобально, для сутності й поля (API-20); `.WithMaxAge()` | вимикач single-flight (DX-09) |
 | [MIX-07](features/MIX-07-snapshot-cache.md) кеш за знімком Iceberg | нічого | `SnapshotCache` (глобально, сутність, поле: `[AthenaSettings(SnapshotCache = true)]`), `CacheDuration` — вік відповіді «який знімок поточний» | запити з кількома таблицями й `asOf` лишаються на `CacheDuration`; кеш між екземплярами (PERF-02) |
 | [PERF-03](features/PERF-03-bounded-queue.md) черга | нічого | `MaxQueuedQueries` (типово 100), `QueueTimeout` (типово 30 с) — глобально; `null` знімає межу | класи пріоритету, які клієнт обирає в межах сервера (PERF-14) |
 | [PERF-04](features/PERF-04-jitter.md) випадкове відхилення в паузах | нічого | `Jitter` (типово 0,25; `0` — точні паузи) — глобально | окремі значення для повторів і опитування |
 | [PERF-05](features/PERF-05-circuit-breaker.md) circuit breaker | нічого | `CircuitBreaker` (`FailureThreshold`, `BreakDuration`) — глобально; типово вимкнено | коло на робочу групу; стан у health check |
 | [PERF-07](features/PERF-07-distributed-cache.md) розподілений кеш | нічого | `AddAthenaDistributedCache()` і `DistributedCache` (`MaxBytes`, `Timeout`, `KeyPrefix`, `ImmutableLifetime`) — глобально; строк — `CacheDuration` шарів | `HybridCache`; скидання записів (PERF-11) |
 | [PERF-08](features/PERF-08-execution-index.md) індекс виконань | нічого | `AddAthenaExecutionIndex()` і `ExecutionIndex` (`Timeout`, `KeyPrefix`, `ImmutableLifetime`) — глобально; строк — `CacheDuration` шарів | очікування чужого запиту, що ще йде; скидання записів (PERF-11) |
+| [PERF-09](features/PERF-09-max-age-argument.md) вік результату на полі | `maxAge: Int` — лише звужує `CacheDuration` і `ResultReuseMaxAge`; `0` — свіжі дані | прапорець `AthenaArguments.MaxAge`; `AllowMaxAge`, `MinMaxAge`, `DefaultMaxAge` у політиці (шари API-20, `[AthenaSettings]`: `AllowMaxAge`, `MinMaxAgeSeconds`, `DefaultMaxAgeSeconds`); `.WithMaxAge()` у резолвері й у запитах фабрики | аргумент на агрегаціях і зв'язках; окремий вік для кешу й для повторного використання |
 
 ### Спостережуваність і аудит
 
@@ -479,7 +480,6 @@
 | AGG-13 – AGG-16, AGG-19, AGG-20 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
 | AGG-17, SRC-23 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
-| PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |
 | HC-16 | opt-in для дорогих полів | сервер вмикає на полі |
 | PERF-14 | клас пріоритету в директиві операції | сервер задає класи й хто який може обрати |
 | OBS-12 | клієнт просить статистику й вартість | сервер вирішує для кожного запиту (роль, середовище) |

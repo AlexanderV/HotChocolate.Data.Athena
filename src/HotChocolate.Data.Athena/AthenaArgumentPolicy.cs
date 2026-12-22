@@ -46,6 +46,24 @@ public sealed class AthenaArgumentPolicy
     /// </summary>
     public bool? AllowFullScan { get; set; }
 
+    /// <summary>
+    /// Whether the client may send <c>maxAge</c> (PERF-09), the age in seconds of a result it accepts. It can only shorten what the
+    /// server keeps (<see cref="AthenaOptions.CacheDuration"/>, <see cref="AthenaOptions.ResultReuseMaxAge"/>), never lengthen it.
+    /// </summary>
+    public bool? AllowMaxAge { get; set; }
+
+    /// <summary>
+    /// The shortest <c>maxAge</c> the client may send; a client that asks for fresher data than this is refused, because fresh data
+    /// is not served from the cache and costs a scan. <see cref="TimeSpan.Zero"/> lifts the bound.
+    /// </summary>
+    public TimeSpan? MinMaxAge { get; set; }
+
+    /// <summary>
+    /// The age applied when the client does not send <c>maxAge</c>, on the fields that have the argument; the client replaces it.
+    /// It is not checked against <see cref="MinMaxAge"/>, which binds the client. <see cref="Timeout.InfiniteTimeSpan"/> lifts it.
+    /// </summary>
+    public TimeSpan? DefaultMaxAge { get; set; }
+
     /// <summary>Removes duplicate rows when the client does not send <c>distinct</c>; <c>distinct: false</c> turns it off.</summary>
     public bool? DefaultDistinct { get; set; }
 
@@ -71,7 +89,7 @@ public sealed class AthenaArgumentPolicy
         => AllowSkip is not null || AllowTake is not null || AllowDistinct is not null || AllowAsOf is not null
             || AllowAsOfVersion is not null || AllowSample is not null || AllowFullScan is not null || DefaultDistinct is not null
             || DefaultSample is not null || MinAsOf is not null || MaxAsOfAge is not null || MinSample is not null
-            || MaxSample is not null;
+            || MaxSample is not null || AllowMaxAge is not null || MinMaxAge is not null || DefaultMaxAge is not null;
 
     /// <summary>The age bound of <c>asOf</c>, <c>null</c> when there is none.</summary>
     internal TimeSpan? AgeLimit => MaxAsOfAge is { } age && age != Timeout.InfiniteTimeSpan ? age : null;
@@ -93,6 +111,9 @@ public sealed class AthenaArgumentPolicy
         AllowAsOfVersion = layer.AllowAsOfVersion ?? AllowAsOfVersion;
         AllowSample = layer.AllowSample ?? AllowSample;
         AllowFullScan = layer.AllowFullScan ?? AllowFullScan;
+        AllowMaxAge = layer.AllowMaxAge ?? AllowMaxAge;
+        MinMaxAge = layer.MinMaxAge ?? MinMaxAge;
+        DefaultMaxAge = layer.DefaultMaxAge ?? DefaultMaxAge;
         DefaultDistinct = layer.DefaultDistinct ?? DefaultDistinct;
         DefaultSample = layer.DefaultSample ?? DefaultSample;
         MinAsOf = layer.MinAsOf ?? MinAsOf;
@@ -119,6 +140,16 @@ public sealed class AthenaArgumentPolicy
         if (MaxAsOfAge is { } age && age != Timeout.InfiniteTimeSpan && age <= TimeSpan.Zero)
         {
             throw Invalid($"{nameof(MaxAsOfAge)} has to be positive; Timeout.InfiniteTimeSpan lifts the bound.");
+        }
+
+        if (MinMaxAge is { } floor && floor < TimeSpan.Zero)
+        {
+            throw Invalid($"{nameof(MinMaxAge)} must not be negative.");
+        }
+
+        if (DefaultMaxAge is { } age0 && age0 != Timeout.InfiniteTimeSpan && age0 < TimeSpan.Zero)
+        {
+            throw Invalid($"{nameof(DefaultMaxAge)} must not be negative; Timeout.InfiniteTimeSpan lifts it.");
         }
 
         static void Percent(string name, double? value)

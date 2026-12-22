@@ -211,6 +211,17 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             : throw new ArgumentOutOfRangeException(nameof(timeout), "The timeout has to be positive.");
 
     /// <summary>
+    /// Limits the age of the result the query accepts (PERF-09): the result the gateway keeps in its cache
+    /// (<see cref="AthenaOptions.CacheDuration"/>) and the one Athena reuses (<see cref="AthenaOptions.ResultReuseMaxAge"/>) are used only
+    /// when they are not older than <paramref name="maxAge"/>. It only shortens: a cache or a reuse that is off stays off, and what
+    /// the client asked for with <c>maxAge</c> or <c>@athena(maxAge:)</c> is kept when it is shorter. Zero asks for fresh data.
+    /// </summary>
+    public AthenaPrestoExecutable<T> WithMaxAge(TimeSpan maxAge)
+        => maxAge >= TimeSpan.Zero
+            ? With(_query with { MaxAge = _query.MaxAge is { } own && own < maxAge ? own : maxAge })
+            : throw new ArgumentOutOfRangeException(nameof(maxAge), "The age must not be negative.");
+
+    /// <summary>
     /// Sets the biggest <c>skip</c> this query accepts instead of <see cref="AthenaOptions.MaxOffset"/>.
     /// </summary>
     public AthenaPrestoExecutable<T> WithMaxOffset(int maxOffset)
@@ -1554,7 +1565,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
 
         // A result of now() or rand() is right for its own run only.
         var cacheDuration = changing is not null ? TimeSpan.Zero
-            : _scope is null ? _options.CacheDuration : _scope.NarrowAge(_options.CacheDuration);
+            : AthenaMaxAge.Age(_scope is null ? _options.CacheDuration : _scope.NarrowAge(_options.CacheDuration), _query.MaxAge);
 
         // The runner has the global options only: what the layers of this query say travels with the statement.
         return statement with
@@ -1569,7 +1580,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             QueryTimeout = _options.QueryTimeout,
             MaxRetries = _options.MaxRetries,
             ResultReuseMaxAge = changing is not null || prefixed ? TimeSpan.Zero
-                : _scope is null ? _options.ResultReuseMaxAge : _scope.NarrowReuse(_options.ResultReuseMaxAge),
+                : AthenaMaxAge.Reuse(_scope is null ? _options.ResultReuseMaxAge : _scope.NarrowReuse(_options.ResultReuseMaxAge), _query.MaxAge),
             CacheDuration = cacheDuration,
             // Every table is read at a snapshot that was named: the result is the same whenever the statement runs (MIX-07).
             Immutable = changing is null && fixedSnapshots && (_options.SnapshotCache || cacheDuration > TimeSpan.Zero),

@@ -38,7 +38,13 @@ public enum AthenaArguments
     /// partitions. Having the argument on a field is the permission of the server;
     /// <see cref="AthenaArgumentPolicy.AllowFullScan"/> takes it away.
     /// </summary>
-    FullScan = 64
+    FullScan = 64,
+
+    /// <summary>
+    /// <c>maxAge: Int</c> (PERF-09): the age in seconds of a result the client accepts. It only shortens the cache of the gateway and
+    /// the reuse of results in Athena; <c>0</c> asks for fresh data. <see cref="AthenaArgumentPolicy.AllowMaxAge"/> takes it away.
+    /// </summary>
+    MaxAge = 128
 }
 
 /// <summary>
@@ -97,7 +103,17 @@ internal static class AthenaArgumentFields
         {
             descriptor.Argument(FullScan, a => a.Type<BooleanType>().Description(FullScanDescription));
         }
+
+        if (arguments.HasFlag(AthenaArguments.MaxAge))
+        {
+            descriptor.Argument(MaxAge, a => a.Type<IntType>().Description(MaxAgeDescription));
+        }
     }
+
+    public const string MaxAge = "maxAge";
+
+    public const string MaxAgeDescription =
+        "The age in seconds of a result that is good enough. A cached or reused result older than this is not used; 0 asks for fresh data.";
 
     public const string FullScan = "fullScan";
 

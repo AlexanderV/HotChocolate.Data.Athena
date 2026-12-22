@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Область | SQL: джерела, зв'язки, формати таблиць |
-| Стан | реалізовано; політика на користувача — [TEN-04](TEN-04-user-settings.md), `sampleMethod`, `maxAge` і `fullScan` отримають політику разом зі своїми аргументами |
+| Стан | реалізовано; політика на користувача — [TEN-04](TEN-04-user-settings.md), `sampleMethod` отримає політику разом зі своїм аргументом; `maxAge` — [PERF-09](PERF-09-max-age-argument.md), `fullScan` — [GQL-26](GQL-26-full-scan-consent.md) |
 | Хто керує | сервер — `AthenaArgumentPolicy` у шарах налаштувань; клієнт лише користується тим, що йому лишили |
 
 ## Призначення
@@ -81,7 +81,7 @@ builder.Services
 - **Поля зв'язку** ([SRC-03](SRC-03-rows-per-parent.md)) мають свою політику: `[AthenaSettings(AllowTake = false)]` чи `Fields["Zone.logs"]` на властивості зі зв'язком вимикає `take` саме цього зв'язку.
 - **Не стосується** полів `[UseAthenaAggregation]` (їхні `skip` і `take` та межі налаштовує [AGG-21](AGG-21-aggregation-settings.md)) і полів `[UseOffsetPaging]` (`skip` / `take` пагінації Hot Chocolate).
 - **Користувач.** Політика діє однаково для всіх, хто звертається до поля. Окремі значення для користувача чи орендаря задає шар користувача [TEN-04](TEN-04-user-settings.md): він отримує вже злиті налаштування разом із `Arguments` і повертає змінені.
-- **Ще не зроблено:** політика `sampleMethod` ([SRC-28](../checklist.md)) і `maxAge` ([PERF-09](../checklist.md)) — кожен із цих аргументів додасть свої властивості до `AthenaArgumentPolicy`. Дозвіл на `fullScan` уже є: `AllowFullScan` ([GQL-26](GQL-26-full-scan-consent.md)).
+- **Ще не зроблено:** політика `sampleMethod` ([SRC-28](../checklist.md)) додасть свої властивості до `AthenaArgumentPolicy`. Дозвіл на `fullScan` уже є: `AllowFullScan` ([GQL-26](GQL-26-full-scan-consent.md)); для `maxAge` — `AllowMaxAge`, `MinMaxAge`, `DefaultMaxAge` ([PERF-09](PERF-09-max-age-argument.md)).
 - Перевірено юнит-тестами з підміненим виконавцем запитів; політика лише вирішує, які аргументи дійдуть до SQL, тож сам SQL і Athena не змінюються.
 
 ## Пов'язані пункти
@@ -94,7 +94,8 @@ builder.Services
 - [AGG-21](AGG-21-aggregation-settings.md) — Налаштування агрегації з GraphQL
 - [HC-17](HC-17-final-query-stage.md) — рішення за користувачем над тим, що клієнт вибрав
 - [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: недозволений аргумент має запис аудиту
-- SRC-28, PERF-09, ARCH-07 — відкриті пункти [чекліста](../checklist.md)
+- SRC-28, ARCH-07 — відкриті пункти [чекліста](../checklist.md)
+- [PERF-09](PERF-09-max-age-argument.md) — `maxAge` у політиці аргументів
 - [SRC-17](SRC-17-consistent-read.md) — Єдиний момент часу: політика `asOf` діє й на момент директиви
 - [GQL-26](GQL-26-full-scan-consent.md) — `AllowFullScan` у політиці аргументів
 

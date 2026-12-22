@@ -32,6 +32,7 @@ public IExecutable<Order> GetOrders(IResolverContext context) => context.AthenaQ
 | `Distinct` | `distinct: Boolean` | `SELECT DISTINCT` по запитаних колонках |
 | `TimeTravel` (`AsOf`, `AsOfVersion`) | `asOf: DateTime`, `asOfVersion: Long` | знімок таблиці Iceberg |
 | `Sample` | `sample: Float` | `TABLESAMPLE BERNOULLI (n)` |
+| `MaxAge` | `maxAge: Int` (секунди) | SQL не змінює: звужує строк кешу шлюзу й повторного використання результату ([PERF-09](PERF-09-max-age-argument.md)) |
 
 ## Особливості й обмеження
 

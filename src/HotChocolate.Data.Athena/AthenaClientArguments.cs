@@ -21,7 +21,7 @@ internal static class AthenaClientArguments
         var field = context.Selection.Field;
         var has = (string name) => field.Arguments.ContainsField(name);
 
-        if (new[] { "skip", "take", "distinct", "asOf", "asOfVersion", "sample", AthenaArgumentFields.FullScan }.Any(has))
+        if (new[] { "skip", "take", "distinct", "asOf", "asOfVersion", "sample", AthenaArgumentFields.FullScan, AthenaArgumentFields.MaxAge }.Any(has))
         {
             query = query.ClientArgumentsRead();
         }
@@ -87,6 +87,20 @@ internal static class AthenaClientArguments
             }
 
             query = query.AsOfVersion(snapshot);
+        }
+
+        if (has(AthenaArgumentFields.MaxAge))
+        {
+            if (context.ArgumentValue<int?>(AthenaArgumentFields.MaxAge) is { } seconds)
+            {
+                Demand(policy.AllowMaxAge, AthenaArgumentFields.MaxAge);
+                CheckMaxAge(policy, seconds);
+                query = query.WithMaxAge(TimeSpan.FromSeconds(seconds));
+            }
+            else if (policy.DefaultMaxAge is { } age && age != Timeout.InfiniteTimeSpan)
+            {
+                query = query.WithMaxAge(age);
+            }
         }
 
         if (has("sample"))
@@ -158,6 +172,21 @@ internal static class AthenaClientArguments
         if (policy.AgeLimit is { } age && now - moment > age)
         {
             throw Refused(AthenaErrorCodes.ArgumentOutOfRange, $"`asOf` cannot be more than {Describe(age)} in the past.");
+        }
+    }
+
+    private static void CheckMaxAge(AthenaArgumentPolicy policy, int seconds)
+    {
+        if (seconds < 0)
+        {
+            throw Refused(AthenaErrorCodes.ArgumentOutOfRange, "`maxAge` must not be negative.");
+        }
+
+        if (policy.MinMaxAge is { } floor && seconds < floor.TotalSeconds)
+        {
+            throw Refused(
+                AthenaErrorCodes.ArgumentOutOfRange,
+                $"`maxAge` has to be at least {Math.Ceiling(floor.TotalSeconds).ToString(CultureInfo.InvariantCulture)} seconds.");
         }
     }
 

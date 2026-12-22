@@ -522,6 +522,27 @@ public sealed class AthenaSettingsAttribute : Attribute
         set => Settings.Arguments.AllowFullScan = value;
     }
 
+    /// <inheritdoc cref="AthenaArgumentPolicy.AllowMaxAge"/>
+    public bool AllowMaxAge
+    {
+        get => Settings.Arguments.AllowMaxAge ?? default;
+        set => Settings.Arguments.AllowMaxAge = value;
+    }
+
+    /// <summary><see cref="AthenaArgumentPolicy.MinMaxAge"/> in seconds; zero lifts the bound.</summary>
+    public double MinMaxAgeSeconds
+    {
+        get => Settings.Arguments.MinMaxAge?.TotalSeconds ?? default;
+        set => Settings.Arguments.MinMaxAge = TimeSpan.FromSeconds(value);
+    }
+
+    /// <summary><see cref="AthenaArgumentPolicy.DefaultMaxAge"/> in seconds; a negative number lifts the default.</summary>
+    public double DefaultMaxAgeSeconds
+    {
+        get => Settings.Arguments.DefaultMaxAge?.TotalSeconds ?? default;
+        set => Settings.Arguments.DefaultMaxAge = value < 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(value);
+    }
+
     /// <inheritdoc cref="AthenaArgumentPolicy.DefaultDistinct"/>
     public bool DefaultDistinct
     {
