@@ -615,7 +615,11 @@ public static class AthenaResolverContextExtensions
             var (descending, nullsFirst) = AthenaSortOperations.Read(field.Value, field.Field.Name);
 
             guard?.Demand(column, AthenaColumnUsage.Sort);
-            items.Add(new AthenaSortItem(guard?.Mask(column) ?? column, descending) { NullsFirst = nullsFirst });
+            items.Add(new AthenaSortItem(guard?.Mask(column) ?? column, descending)
+            {
+                NullsFirst = nullsFirst,
+                IsOfSubtype = column.Property.DeclaringType is { } owner && !owner.IsAssignableFrom(map.Type)
+            });
         }
 
         return items;

@@ -45,7 +45,7 @@ public static class AthenaRequestExecutorBuilderExtensions
         }
 
         return builder
-            .TryAddTypeInterceptor(new AthenaOperatorRemoval(disabledOperators)).TryAddTypeInterceptor<AthenaNullSafeOperations>().TryAddTypeInterceptor<AthenaJsonFields>().TryAddTypeInterceptor(new AthenaRelativeTimeOperations(removeUntranslatable)).TryAddTypeInterceptor(new AthenaDatePartOperations(removeUntranslatable)).TryAddTypeInterceptor<AthenaRelationFilterFields>().TryAddTypeInterceptor<AthenaPartitionContract>().AddFiltering(convention =>
+            .TryAddTypeInterceptor(new AthenaOperatorRemoval(disabledOperators)).TryAddTypeInterceptor<AthenaNullSafeOperations>().TryAddTypeInterceptor<AthenaJsonFields>().TryAddTypeInterceptor<AthenaHierarchyFields>().TryAddTypeInterceptor(new AthenaRelativeTimeOperations(removeUntranslatable)).TryAddTypeInterceptor(new AthenaDatePartOperations(removeUntranslatable)).TryAddTypeInterceptor<AthenaRelationFilterFields>().TryAddTypeInterceptor<AthenaPartitionContract>().AddFiltering(convention =>
         {
             convention.AddDefaults();
 
@@ -120,6 +120,8 @@ public static class AthenaRequestExecutorBuilderExtensions
         {
             builder.TryAddTypeInterceptor(new AthenaSortCleanup());
         }
+
+        builder.TryAddTypeInterceptor<AthenaHierarchyFields>();
 
         return builder.AddSorting(convention =>
         {

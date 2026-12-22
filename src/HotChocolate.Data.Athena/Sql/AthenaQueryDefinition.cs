@@ -1060,6 +1060,12 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
     /// </summary>
     internal IReadOnlyList<System.Reflection.PropertyInfo>? Path { get; init; }
 
+    /// <summary>
+    /// The column is one of a subtype of the queried type (MIX-11): the rows of the other types have no property for it and
+    /// <c>NULL</c> in it, so the key of a cursor may be <c>null</c> and is read from the row only where its type has the property.
+    /// </summary>
+    internal bool IsOfSubtype { get; init; }
+
     /// <summary>Sorts by the select item of the column instead of its expression.</summary>
     internal bool UseAlias { get; init; }
 
@@ -1078,14 +1084,14 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
     /// </summary>
     public bool IsDistinct { get; init; }
 
-    public bool IsNullable => Column.IsNullable || NonFiniteAsNull;
+    public bool IsNullable => Column.IsNullable || NonFiniteAsNull || IsOfSubtype;
 
     /// <summary>
     /// The type the value of the key has in a cursor: the type of the property, and for a field of a row (MIX-08) one that may be
     /// <c>null</c>, because the row may be.
     /// </summary>
     internal Type ValueType
-        => Path is null || Column.Property.PropertyType is not { IsValueType: true } type || Nullable.GetUnderlyingType(type) is not null
+        => (Path is null && !IsOfSubtype) || Column.Property.PropertyType is not { IsValueType: true } type || Nullable.GetUnderlyingType(type) is not null
             ? Column.Property.PropertyType
             : typeof(Nullable<>).MakeGenericType(type);
 
@@ -1097,7 +1103,8 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
     {
         if (Path is null)
         {
-            return Column.Property.GetValue(row);
+            // A column of a subtype (MIX-11): the row is of a type that has the property, or has no value there.
+            return IsOfSubtype && Column.Property.DeclaringType?.IsInstanceOfType(row) != true ? null : Column.Property.GetValue(row);
         }
 
         if (AthenaPathKeys.TryGet(row, Column.Name, out var value))

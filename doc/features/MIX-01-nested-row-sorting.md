@@ -72,5 +72,6 @@ ORDER BY ("target"."city") DESC, "level" ASC, ("origin"."zip_code") DESC, ("orig
 - [TYPE-02](TYPE-02-complex-types.md) — складні типи колонок
 - [SRC-13](SRC-13-sort-by-related-column.md) — сортування за колонкою пов'язаного рядка
 - [MIX-08](MIX-08-nested-sort-cursors.md) — Курсорні сторінки за полем рядка
+- [MIX-11](MIX-11-hierarchy-column-filters.md) — Фільтр і сортування базового типу ієрархії за колонками підтипів
 
 [Усі можливості](README.md) · [Чекліст](../checklist.md)
