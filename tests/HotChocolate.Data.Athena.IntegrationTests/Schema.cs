@@ -257,6 +257,18 @@ public class Query
     public IExecutable<Route> GetRoutes(IResolverContext context)
         => context.AthenaQuery<Route>("memory.default.routes");
 
+    // MIX-02
+    [UseAthenaAggregation<Route>]
+    public Task<IReadOnlyList<AthenaAggregateRow>> GetRoutesAggregate(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregation<Route>("memory.default.routes").ExecuteAsync(ct);
+
+    // MIX-02: the keys and the values are fields of a row.
+    public IExecutable<CityTotals> GetCityTotals(IResolverContext context)
+        => context.AthenaAggregate<Order, CityTotals>(Table, g => g
+            .Key(s => s.City, o => o.Address!.City)
+            .Sum(s => s.Zips, o => o.Address!.Zip)
+            .Count(s => s.Count));
+
     // TYPE-09
     [UseFiltering]
     [UseSorting]
@@ -1204,6 +1216,15 @@ public class Line
     public string? Sku { get; set; }
 
     public int Qty { get; set; }
+}
+
+public class CityTotals
+{
+    public string? City { get; set; }
+
+    public long? Zips { get; set; }
+
+    public long Count { get; set; }
 }
 
 public class CustomerStats

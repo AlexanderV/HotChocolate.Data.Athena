@@ -65,7 +65,7 @@ GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LI
 - Обчислюється лише те, що клієнт вибрав; `having` і `order` можуть посилатися на агрегати, яких немає у відповіді.
 - Без `groupBy` повертається один рядок із підсумками.
 - Сервер зберігає контроль: `context.AthenaAggregation<Order>("orders").Where(o => o.Tenant, tenant)` додає предикат, який клієнт не може зняти ([SEC-02](SEC-02-server-predicates.md)). Перевірка партицій ([COST-02](COST-02-partition-filter-guard.md)), ліміт рядків, бюджет сканування ([COST-04](COST-04-scan-budget.md)) і ANTLR-guard діють так само, як для звичайних запитів.
-- Складні колонки (`array`, `map`, `row`) в агрегації не беруть участі.
+- Складні колонки (`array`, `map`, `row` цілком) в агрегації не беруть участі; скалярні поля рядка — беруть, під назвою `addressCity` ([MIX-02](MIX-02-nested-row-aggregates.md)).
 - Перцентилі (`approxPercentile`), групування за часом (`timeBuckets`) і місце `NULL` в `order` — [AGG-03](AGG-03-percentiles-time-buckets-null-order.md).
 - Які функції, колонки, режими `grouping` і скільки ключів доступні клієнтові на цьому полі, задають властивості атрибута — [AGG-21](AGG-21-aggregation-settings.md). Без них доступно все.
 - `grouping: ROLLUP` / `CUBE` за обчислюваною чи маскованою колонкою пишеться через похідну таблицю ([BUG-32](BUG-32-rollup-by-expression.md)).
@@ -76,6 +76,7 @@ GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LI
 - [AGG-01](AGG-01-aggregations.md) — Агрегації
 - [AGG-03](AGG-03-percentiles-time-buckets-null-order.md) — Перцентилі, групування за часом, порядок `NULL`
 - [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
+- [MIX-02](MIX-02-nested-row-aggregates.md) — Групування й агрегати за вкладеними полями `row`
 - [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
 - [COST-04](COST-04-scan-budget.md) — Бюджет сканування на GraphQL-запит
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати

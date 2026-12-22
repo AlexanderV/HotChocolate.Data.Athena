@@ -46,51 +46,18 @@ internal static class AthenaNestedSort
         bool descending,
         bool nullsFirst)
     {
-        var current = root;
-        var sql = masked.Sql;
-        var path = new List<PropertyInfo> { root.Property };
-        var columnNames = new List<string> { root.Name };
+        var fields = AthenaRowFields.Follow(root, members, names, out var error)
+            ?? throw new GraphQLException($"Sorting by `{string.Join('.', names.Take(members.Count + 1))}` is not supported for Athena: {error}");
 
-        for (var i = 0; i < members.Count; i++)
-        {
-            var field = string.Join('.', names.Take(i + 2));
-
-            if (!AthenaTranslatable.IsRowColumn(current))
-            {
-                throw new GraphQLException($"Sorting by `{field}` is not supported for Athena: `{names[i]}` is not a row.");
-            }
-
-            var rowMap = AthenaEntityMap.For(Nullable.GetUnderlyingType(current.Property.PropertyType) ?? current.Property.PropertyType);
-            var column = rowMap.FindByMember(members[i])
-                ?? throw new GraphQLException($"The field `{field}` is not mapped to an Athena column.");
-
-            if (column.Converter is not null)
-            {
-                throw new GraphQLException($"`{field}` has a converter, which does not work on the field of a row.");
-            }
-
-            sql = rowMap.FieldSql(sql, column);
-            current = column;
-            path.Add(column.Property);
-            columnNames.Add(column.Name);
-        }
-
-        if (current.Kind == AthenaColumnKind.Json)
+        if (fields[^1].Kind == AthenaColumnKind.Json)
         {
             throw new GraphQLException($"Sorting by `{string.Join('.', names)}` is not supported for Athena: the engine does not order json, arrays and maps.");
         }
 
-        // The sort key is a select item of its own, no property is mapped to it. It reads the root column: when that is selected as
-        // something else than itself (as JSON, masked), the name means the select item in ORDER BY, see AthenaQueryDefinition.
-        var key = new AthenaColumn(current.Property, string.Join('.', columnNames), false, current.Kind)
-        {
-            Expression = sql,
-            // A row may be null, and so is every field of it.
-            IsNullable = true,
-            Reads = [new AthenaColumnRead(root, 0, 0)]
-        };
+        // The sort key is a select item of its own, no property is mapped to it.
+        var key = AthenaRowFields.Column(root, masked, fields);
 
-        return new AthenaSortItem(key, descending) { NullsFirst = nullsFirst, Path = path };
+        return new AthenaSortItem(key, descending) { NullsFirst = nullsFirst, Path = [root.Property, .. fields.Select(field => field.Property)] };
     }
 
     // The fields below a row, depth first, in the order they were written: one leaf is one value of ASC or DESC.

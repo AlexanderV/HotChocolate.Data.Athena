@@ -122,9 +122,14 @@ internal sealed class AthenaColumnGuard(
 
     /// <summary>A computed column is used the way the columns it reads are: it needs their permissions too.</summary>
     public bool IsAllowed(AthenaColumn column, AthenaColumnUsage usage)
-        => authorizer is null
+    {
+        // The field of a row is as protected as the column that holds the row.
+        column = column.RowField?.Root ?? column;
+
+        return authorizer is null
             || (Declarations(column).All(d => authorizer.IsAllowed(d.Type, d.Property, usage))
                 && column.ProtectedReads.All(read => Declarations(read.Column).All(d => authorizer.IsAllowed(d.Type, d.Property, usage))));
+    }
 
     // The types that have a say about a column, each with its property of it. In a hierarchy over one table (GQL-10) they are the
     // queried type, its base types and its subtypes: a column is as protected as the most protected of the rows that have it.
@@ -153,6 +158,12 @@ internal sealed class AthenaColumnGuard(
         if (_maskers.Length == 0 || column.IsMasked)
         {
             return column;
+        }
+
+        // The field of a row is read from the row as the user sees it.
+        if (column.RowField is { } field)
+        {
+            return Mask(field.Root) is { IsMasked: true } maskedRoot ? AthenaRowFields.Column(field.Root, maskedRoot, field.Fields) : column;
         }
 
         if (_masked.TryGetValue(column.Name, out var masked))

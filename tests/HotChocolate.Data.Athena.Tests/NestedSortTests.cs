@@ -224,6 +224,16 @@ public class NestedSortTests
     }
 
     [Fact]
+    public async Task A_field_that_is_an_expression_is_refused_when_the_schema_has_it()
+    {
+        var json = await ExecuteAsync("""{ parcels(order: [{ origin: { shout: ASC } }]) { id } }""", removeUntranslatable: false);
+
+        Assert.Contains("origin.shout", json);
+        Assert.Contains("computed by an expression", json);
+        Assert.Empty(_runner.Statements);
+    }
+
+    [Fact]
     public async Task A_field_with_a_converter_is_refused_when_the_schema_has_it()
     {
         var json = await ExecuteAsync("""{ parcels(order: [{ clock: { age: ASC } }]) { id } }""", removeUntranslatable: false);
@@ -439,6 +449,10 @@ public class NestedSortTests
 
         // Not a column: no setter.
         public string Label => City ?? string.Empty;
+
+        // Computed from the columns of the table: no field of the row.
+        [AthenaExpression("upper(1)")]
+        public string? Shout { get; set; }
     }
 
     public class Geo

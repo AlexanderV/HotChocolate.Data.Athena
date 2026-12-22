@@ -26,7 +26,7 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
     // The engine groups and aggregates what the column holds, and the result would be read as the property (TYPE-05).
     private AthenaColumn SourceColumn(LambdaExpression property)
     {
-        var column = _sourceMap.GetColumn(property);
+        var column = AthenaRowFields.FromExpression(_sourceMap, property);
 
         return !column.IsConverted
             ? column

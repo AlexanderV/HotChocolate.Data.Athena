@@ -562,6 +562,9 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
     /// <summary>The column is <c>char(n)</c>, or a collection of such values.</summary>
     public bool IsFixedLength { get; init; }
 
+    /// <summary>The column is a field of a row that another column of the entity holds (MIX-01, MIX-02), not a column of the table.</summary>
+    internal AthenaRowField? RowField { get; init; }
+
     /// <summary>The expression to compare and sort by.</summary>
     public string Sql => Expression is null ? Alias : $"({Expression})";
 

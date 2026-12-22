@@ -162,6 +162,7 @@
 | [AGG-24](AGG-24-map-aggregate.md) | `map_agg` з GraphQL | клієнт |
 | [AGG-25](AGG-25-rolled-up-marks.md) | Позначка підсумкового рядка в `ROLLUP`, `CUBE` і `GROUPING SETS` | клієнт |
 | [AGG-21](AGG-21-aggregation-settings.md) | Що сервер дозволяє в агрегації з GraphQL | сервер |
+| [MIX-02](MIX-02-nested-row-aggregates.md) | Групування й агрегати за вкладеними полями `row` | клієнт; сервер керує схемою, правами й масками |
 
 ### SQL: джерела, зв'язки, формати таблиць
 

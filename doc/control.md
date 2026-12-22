@@ -298,7 +298,7 @@
 | [FLT-23](features/FLT-23-disable-filter-operators.md) вимкнення операторів | нічого: клієнт бачить лише те, що лишилось у схемі | `AddAthenaFiltering(disabledOperators)` — зі схеми; `FilterOperators` — глобально, на сутність, поле, операцію, користувача | клієнтові не можна заборонити оператор у схемі лише на частині полів: типи фільтра спільні |
 | [FLT-06](features/FLT-06-custom-filter-operators.md) власні оператори | оператор, який додав сервер | конвенція і власний `PrestoFilterVisitor` | |
 | [FLT-07](features/FLT-07-null-safe-negation.md) заперечення з `NULL` | `neqOrNull`, `ninOrNull` — рядки без значення теж | `NegationMatchesNull` — так поводяться й `neq` / `nin`: глобально, на сутність і поле (атрибут, конфігурація) | |
-| [MIX-01](features/MIX-01-nested-row-sorting.md) сортування за полями `row` | `order`: поля рядка на всю глибину з напрямком і місцем `NULL` | `AddAthenaSorting(removeUntranslatable)` лишає в схемі рядок, у якого є поле для впорядкування; права й маски колонки, що містить рядок; ключі йдуть у порядку клієнта | курсорні сторінки (MIX-08), групи агрегації (MIX-02), `distinct` |
+| [MIX-01](features/MIX-01-nested-row-sorting.md) сортування за полями `row` | `order`: поля рядка на всю глибину з напрямком і місцем `NULL` | `AddAthenaSorting(removeUntranslatable)` лишає в схемі рядок, у якого є поле для впорядкування; права й маски колонки, що містить рядок; ключі йдуть у порядку клієнта | курсорні сторінки (MIX-08), `distinct` |
 
 ### SQL: агрегації й аналітика
 
@@ -321,6 +321,7 @@
 | [AGG-24](features/AGG-24-map-aggregate.md) словник групи | `mapAgg { колонка(key: КОЛОНКА, limit: N) { key value } }` | `MapAgg` у C# ([AGG-08](features/AGG-08-collecting-aggregates.md)); прапорець `MapAgg` у `Functions` і `MaxCollected` ([AGG-21](features/AGG-21-aggregation-settings.md)); доступ до обох колонок — `IAthenaColumnAuthorizer` | нетекстові ключі лише в C#; у `having` і `order` не називається |
 | [AGG-25](features/AGG-25-rolled-up-marks.md) позначка підсумку | `rolledUp { zone species }`: `true` у підсумку, `false` у групі, `null`, коли за колонкою не групують | `RolledUp` у C#; поле є, коли `Groupings` дозволяє `Rollup`, `Cube` або `Sets` ([AGG-21](features/AGG-21-aggregation-settings.md)) | `order` і `having` за позначкою |
 | [AGG-21](features/AGG-21-aggregation-settings.md) дозволене в агрегації | бачить дозволене у схемі: звужені enum колонок, функцій, режимів, одиниць часу | `[UseAthenaAggregation<T>(Functions, GroupByFields, AggregateFields, Groupings, MaxGroupKeys, DefaultGroupBy, TimeUnits, TimeZones, DefaultTimeZone)]`, `descriptor.UseAthenaAggregation<T>(...)`; ліміти груп — `[AthenaSettings]` на полі | на користувача — [HC-17](features/HC-17-final-query-stage.md), над текстом SQL; типові значення на сутність |
+| [MIX-02](features/MIX-02-nested-row-aggregates.md) групування й агрегати за полями `row` | `groupBy`, `groupingSets`, `ROLLUP`, `timeBuckets`, `having`, `order`, функції: поля рядка на всю глибину (`addressCity`, `ADDRESS_CITY`) | `GroupByFields`/`AggregateFields`/`DefaultGroupBy` називають поле через крапку (`Origin.City`); `AthenaAggregate` — `o => o.Address.City`; права й маски колонки, що містить рядок | масиви всередині рядка, курсорні сторінки (MIX-04) |
 
 ### SQL: джерела, зв'язки, формати таблиць
 
@@ -352,7 +353,7 @@
 | --- | --- | --- | --- |
 | [TYPE-01](features/TYPE-01-scalar-types.md) скалярні типи | не потрібно | `[AthenaColumn]`, `[AthenaIgnore]` на властивість; `[AthenaConverter]` ([TYPE-05](features/TYPE-05-value-converters.md)) | політика імен ([TYPE-09](features/TYPE-09-column-naming-policy.md)) |
 | [TYPE-02](features/TYPE-02-complex-types.md) складні типи | вибір вкладених полів; читаються лише вибрані ([TYPE-03](features/TYPE-03-row-subfield-projection.md)) | типи властивостей | — |
-| [TYPE-03](features/TYPE-03-row-subfield-projection.md) проєкція підполів `row` | вибір підполів у запиті | немає: працює завжди, зі стороною сервера нічого не пов'язано | поле з власним резолвером і `[AthenaRequires]` читають рядок цілком; сортування за підполями — [MIX-01](features/MIX-01-nested-row-sorting.md), групування — MIX-02 |
+| [TYPE-03](features/TYPE-03-row-subfield-projection.md) проєкція підполів `row` | вибір підполів у запиті | немає: працює завжди, зі стороною сервера нічого не пов'язано | поле з власним резолвером і `[AthenaRequires]` читають рядок цілком; сортування за підполями — [MIX-01](features/MIX-01-nested-row-sorting.md), групування й агрегати — [MIX-02](features/MIX-02-nested-row-aggregates.md) |
 | [TYPE-04](features/TYPE-04-bigint-as-string.md) `bigint` рядком | нічого: тип поля задано в схемі, клієнт бачить `BigInt` в інтроспекції | `AddAthenaLongAsString()` — уся схема; `[GraphQLType<AthenaBigIntType>]` — одне поле | фільтр поля з атрибутом лишається числовим |
 | [TYPE-05](features/TYPE-05-value-converters.md) конвертери значень | значення властивості (момент, `true`, дата) у фільтрі, замість значення колонки | `[AthenaConverter]` на властивості; клас від `AthenaValueConverter<TModel, TStored>` | шаблони, частини дати, агрегати, партиції, ключі зв'язків |
 | [TYPE-06](features/TYPE-06-uuid-literal.md) колонка `uuid` | звичайний GUID у фільтрі | `[AthenaColumn(Uuid = true)]` на властивості `Guid` | партиції, ключі зв'язків, мапи |
@@ -460,7 +461,7 @@
 | FLT-11, FLT-13 – FLT-19, FLT-22 | нові оператори у `where` | конвенція фільтра; вимкнення — [FLT-23](features/FLT-23-disable-filter-operators.md); складність — SEC-05 |
 | SRC-24, SRC-27 | аргументи на полі сутності: ключ `map`, шлях JSON, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
-| AGG-13 – AGG-16, AGG-19, AGG-20, MIX-02, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
+| AGG-13 – AGG-16, AGG-19, AGG-20, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
 | AGG-17, SRC-23, MIX-03, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |

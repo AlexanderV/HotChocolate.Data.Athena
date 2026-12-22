@@ -133,7 +133,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
     {
         // A masked column is grouped and aggregated by its masked value.
         var columns = AthenaAggregateSchema.Columns(typeof(T)).Select(guard.Mask).ToArray();
-        var byProperty = columns.ToDictionary(c => c.Property.Name);
+        var byProperty = columns.ToDictionary(AthenaAggregateSchema.Id);
         var byField = columns.ToDictionary(AthenaAggregateSchema.FieldName);
         var byEnum = columns.ToDictionary(AthenaAggregateSchema.EnumName);
 
@@ -167,7 +167,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
         }
 
         // An empty `groupBy` asks for the totals, only a request that names no keys at all gets the default ones.
-        var plain = (groupBy is null && buckets is null && element is null && sets is null ? model.DefaultKeys.Select(c => c.Property.Name) : groupBy ?? [])
+        var plain = (groupBy is null && buckets is null && element is null && sets is null ? model.DefaultKeys.Select(AthenaAggregateSchema.Id) : groupBy ?? [])
             .Concat((sets ?? []).SelectMany(set => set).Where(name => buckets?.Any(b => b.Field == name) != true))
             .Select(name => byProperty[name])
             .Distinct()

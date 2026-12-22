@@ -386,7 +386,7 @@ internal sealed class AthenaAggregationTypes
             descriptor.Name(name);
 
             var use = new AthenaTypeUse(descriptor.Extend().Configuration.Dependencies);
-            var byName = model.ValueColumns.ToDictionary(c => c.Property.Name);
+            var byName = model.ValueColumns.ToDictionary(AthenaAggregateSchema.Id);
 
             foreach (var column in model.Columns(function))
             {
@@ -443,7 +443,7 @@ internal sealed class AthenaAggregationTypes
         AthenaColumn column,
         Type type)
     {
-        var byName = model.ValueColumns.ToDictionary(c => c.Property.Name);
+        var byName = model.ValueColumns.ToDictionary(AthenaAggregateSchema.Id);
         var isArray = function == AthenaAggregateFunction.ArrayAgg;
 
         field
@@ -477,7 +477,7 @@ internal sealed class AthenaAggregationTypes
     // The entries of a group as pairs: the keys are text, the values have the type of the column.
     private void AddMapField(AthenaAggregationModel model, AthenaTypeUse use, IObjectFieldDescriptor field, AthenaColumn column)
     {
-        var byName = model.ValueColumns.ToDictionary(c => c.Property.Name);
+        var byName = model.ValueColumns.ToDictionary(AthenaAggregateSchema.Id);
         var type = AthenaAggregateSchema.MapType(column);
 
         field
@@ -503,7 +503,7 @@ internal sealed class AthenaAggregationTypes
 
     /// <summary>The pair of a key and a value, e.g. <c>OrderAmountMapEntry</c>.</summary>
     private AthenaTypeRef MapEntry(AthenaAggregationModel model, AthenaColumn column)
-        => Get($"{model.Name}{column.Property.Name}MapEntry", model.Signature, name => new ObjectType(descriptor =>
+        => Get($"{model.Name}{AthenaAggregateSchema.Id(column).Replace(".", string.Empty, StringComparison.Ordinal)}MapEntry", model.Signature, name => new ObjectType(descriptor =>
         {
             descriptor.Name(name);
             descriptor.Description("An entry of a dictionary of one group: the key as text and the value.");
@@ -548,14 +548,14 @@ internal sealed class AthenaAggregationTypes
     private AthenaTypeRef Columns(string name, Type entityType, AthenaColumn[] columns)
         => Get(
             name,
-            $"{entityType.FullName}|{string.Join(",", columns.Select(c => c.Property.Name))}",
+            $"{entityType.FullName}|{string.Join(",", columns.Select(AthenaAggregateSchema.Id))}",
             _ => new EnumType(descriptor =>
             {
                 descriptor.Name(name);
 
                 foreach (var column in columns)
                 {
-                    descriptor.Value(column.Property.Name).Name(AthenaAggregateSchema.EnumName(column));
+                    descriptor.Value(AthenaAggregateSchema.Id(column)).Name(AthenaAggregateSchema.EnumName(column));
                 }
             }));
 

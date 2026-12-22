@@ -185,17 +185,38 @@ internal static class AthenaAggregateSchema
     private static readonly HashSet<Type> s_integers = [typeof(byte), typeof(short), typeof(int), typeof(long)];
     private static readonly HashSet<Type> s_fractions = [typeof(float), typeof(double), typeof(decimal), typeof(AthenaDecimal)];
 
-    /// <summary>Only plain values can be grouped and aggregated; what a converter turns into another type cannot (TYPE-05).</summary>
+    /// <summary>
+    /// Only plain values can be grouped and aggregated; what a converter turns into another type cannot (TYPE-05). The plain
+    /// fields of the rows of the entity are among them (MIX-02), see <see cref="AthenaRowFields.Of"/>.
+    /// </summary>
     public static IEnumerable<AthenaColumn> Columns(Type entityType)
-        => AthenaEntityMap.For(entityType).Columns.Where(c => c.Kind == AthenaColumnKind.Scalar && c.Arguments is null && !c.IsConverted);
-
-    public static string FieldName(AthenaColumn column)
-        => char.ToLowerInvariant(column.Property.Name[0]) + column.Property.Name[1..];
-
-    /// <summary><c>CustomerUpper</c> becomes <c>CUSTOMER_UPPER</c>.</summary>
-    public static string EnumName(AthenaColumn column)
     {
-        var name = column.Property.Name;
+        var map = AthenaEntityMap.For(entityType);
+
+        return map.Columns
+            .Where(c => c.Kind == AthenaColumnKind.Scalar && c.Arguments is null && !c.IsConverted)
+            .Concat(AthenaRowFields.Of(map));
+    }
+
+    /// <summary>
+    /// What names the column to the schema and to the settings: the name of its property, and <c>Address.City</c> for the field
+    /// of a row.
+    /// </summary>
+    public static string Id(AthenaColumn column) => column.RowField?.Id ?? column.Property.Name;
+
+    /// <summary><c>customerUpper</c>, and <c>addressCity</c> for the field <c>City</c> of the row <c>Address</c>.</summary>
+    public static string FieldName(AthenaColumn column)
+    {
+        var name = Id(column).Replace(".", string.Empty, StringComparison.Ordinal);
+
+        return char.ToLowerInvariant(name[0]) + name[1..];
+    }
+
+    /// <summary><c>CustomerUpper</c> becomes <c>CUSTOMER_UPPER</c>, <c>Address.City</c> becomes <c>ADDRESS_CITY</c>.</summary>
+    public static string EnumName(AthenaColumn column) => string.Join('_', Id(column).Split('.').Select(EnumPart));
+
+    private static string EnumPart(string name)
+    {
         var builder = new StringBuilder();
 
         for (var i = 0; i < name.Length; i++)

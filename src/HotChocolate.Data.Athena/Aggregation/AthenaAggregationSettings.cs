@@ -144,19 +144,28 @@ internal sealed class AthenaAggregationModel
 
         var columns = AthenaAggregateSchema.Columns(entityType).ToArray();
 
+        // The field of a row is named by the names of the row and of the field together: `Address.City` is `addressCity`.
+        foreach (var clash in new[] { columns.GroupBy(AthenaAggregateSchema.FieldName), columns.GroupBy(AthenaAggregateSchema.EnumName) }
+            .SelectMany(groups => groups)
+            .Where(group => group.Count() > 1))
+        {
+            throw new ArgumentException(
+                $"{string.Join(" and ", clash.Select(c => $"`{AthenaAggregateSchema.Id(c)}`"))} are both called `{clash.Key}`: rename one of the properties.");
+        }
+
         AllColumns = columns;
         var arrays = AthenaAggregateSchema.ArrayColumns(entityType).ToArray();
 
         foreach (var name in settings.GroupByFields ?? [])
         {
-            if (columns.Concat(arrays).All(c => c.Property.Name != name))
+            if (columns.Concat(arrays).All(c => AthenaAggregateSchema.Id(c) != name))
             {
                 throw new ArgumentException($"`{nameof(settings.GroupByFields)}` names `{name}`, which is not a column the aggregation can use.");
             }
         }
 
-        KeyColumns = Pick(columns, settings.GroupByFields?.Where(n => columns.Any(c => c.Property.Name == n)).ToArray(), nameof(settings.GroupByFields));
-        ElementColumns = Pick(arrays, settings.GroupByFields?.Where(n => arrays.Any(c => c.Property.Name == n)).ToArray(), nameof(settings.GroupByFields));
+        KeyColumns = Pick(columns, settings.GroupByFields?.Where(n => columns.Any(c => AthenaAggregateSchema.Id(c) == n)).ToArray(), nameof(settings.GroupByFields));
+        ElementColumns = Pick(arrays, settings.GroupByFields?.Where(n => arrays.Any(c => AthenaAggregateSchema.Id(c) == n)).ToArray(), nameof(settings.GroupByFields));
         ValueColumns = Pick(columns, settings.AggregateFields, nameof(settings.AggregateFields));
         Functions = s_functions.Where(f => settings.Functions.HasFlag((AthenaAggregateFunctions)(1 << (int)f))).ToArray();
         TimeUnits = Enum.GetValues<AthenaTimeUnit>().Where(u => settings.TimeUnits.HasFlag((AthenaTimeUnits)(1 << (int)u))).ToArray();
@@ -313,15 +322,15 @@ internal sealed class AthenaAggregationModel
 
         foreach (var name in names)
         {
-            if (columns.All(c => c.Property.Name != name))
+            if (columns.All(c => AthenaAggregateSchema.Id(c) != name))
             {
                 throw new ArgumentException($"`{setting}` names `{name}`, which is not a column the aggregation can use.");
             }
         }
 
         // The order of the entity, so that the same set always gives the same schema.
-        return columns.Where(c => names.Contains(c.Property.Name)).ToArray();
+        return columns.Where(c => names.Contains(AthenaAggregateSchema.Id(c))).ToArray();
     }
 
-    private static string Names(IEnumerable<AthenaColumn> columns) => string.Join(",", columns.Select(c => c.Property.Name));
+    private static string Names(IEnumerable<AthenaColumn> columns) => string.Join(",", columns.Select(AthenaAggregateSchema.Id));
 }
