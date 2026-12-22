@@ -255,7 +255,8 @@ public static class AthenaResolverContextExtensions
         var builder = new AthenaAggregateBuilder<TSource, TResult>();
         configure(builder);
 
-        var orderBy = GetOrderBy(context, resultMap);
+        // The groups are sorted by their own items: a field of a row is no item of a group.
+        var orderBy = GetOrderBy(context, resultMap, allowRows: false);
         var selected = GetSelectedColumns(context, resultMap, typeof(TResult), null, out _);
 
         // Aggregates nobody asked for are not computed, they would only add scanned columns.
@@ -574,7 +575,8 @@ public static class AthenaResolverContextExtensions
         IResolverContext context,
         AthenaEntityMap map,
         AthenaColumnGuard? guard = null,
-        IReadOnlyList<AthenaJoin>? joins = null)
+        IReadOnlyList<AthenaJoin>? joins = null,
+        bool allowRows = true)
     {
         var items = new List<AthenaSortItem>();
 
@@ -600,6 +602,14 @@ public static class AthenaResolverContextExtensions
             if (field.Value is null)
             {
                 throw new GraphQLException($"Sorting by the nested object `{field.Field.Name}` is not supported for Athena.");
+            }
+
+            // The fields of a row (MIX-01) belong to the column that holds it, which is the column the rights and the masks apply to.
+            if (field.Value is ISortingInfo nested && allowRows)
+            {
+                guard?.Demand(column, AthenaColumnUsage.Sort);
+                items.AddRange(AthenaNestedSort.Items(column, guard?.Mask(column) ?? column, field.Field.Name, nested));
+                continue;
             }
 
             var (descending, nullsFirst) = AthenaSortOperations.Read(field.Value, field.Field.Name);

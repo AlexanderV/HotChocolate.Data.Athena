@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Linq.Expressions;
+using System.Reflection;
 using GreenDonut.Data;
 using HotChocolate.Data.Athena.Metadata;
 using HotChocolate.Data.Athena.Sql;
@@ -180,8 +181,18 @@ public sealed partial class AthenaPrestoExecutable<T>
                 ? convert.Operand
                 : operation.KeySelector.Body;
 
-            var column = (body as MemberExpression) is { } member && member.Expression == operation.KeySelector.Parameters[0]
-                ? map.FindByMember(member.Member)
+            // x => x.Address.City: a field of a row (MIX-01) is the chain of properties down to the parameter.
+            var members = new List<MemberInfo>();
+            var expression = body;
+
+            while (expression is MemberExpression chain)
+            {
+                members.Insert(0, chain.Member);
+                expression = chain.Expression;
+            }
+
+            var column = members.Count > 0 && expression == operation.KeySelector.Parameters[0]
+                ? map.FindByMember(members[0])
                 : null;
 
             if (column is null)
@@ -190,7 +201,16 @@ public sealed partial class AthenaPrestoExecutable<T>
             }
 
             _guard?.Demand(column, AthenaColumnUsage.Sort);
-            items.Add(query.ServerSortItem(_guard?.Mask(column) ?? column, descending: !operation.Ascending));
+
+            items.Add(members.Count == 1
+                ? query.ServerSortItem(_guard?.Mask(column) ?? column, descending: !operation.Ascending)
+                : AthenaNestedSort.Item(
+                    column,
+                    _guard?.Mask(column) ?? column,
+                    members.Skip(1).ToArray(),
+                    members.Select(member => member.Name).ToArray(),
+                    descending: !operation.Ascending,
+                    nullsFirst: false));
         }
 
         return query with { OrderBy = items };

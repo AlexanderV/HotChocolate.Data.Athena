@@ -251,6 +251,12 @@ public class Query
     public IExecutable<Shape> GetShapes(IResolverContext context)
         => context.AthenaQuery<Shape>("memory.default.shapes");
 
+    // MIX-01
+    [UseFiltering]
+    [UseSorting]
+    public IExecutable<Route> GetRoutes(IResolverContext context)
+        => context.AthenaQuery<Route>("memory.default.routes");
+
     // TYPE-09
     [UseFiltering]
     [UseSorting]
@@ -1175,6 +1181,22 @@ public class Address
     public string? City { get; set; }
 
     public int Zip { get; set; }
+}
+
+// MIX-01
+public class Route
+{
+    public string Id { get; set; } = string.Empty;
+
+    public Leg? Leg { get; set; }
+}
+
+public class Leg
+{
+    [AthenaColumn("from_stop")]
+    public Address? FromStop { get; set; }
+
+    public double Km { get; set; }
 }
 
 public class Line

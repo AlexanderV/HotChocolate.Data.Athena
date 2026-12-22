@@ -298,6 +298,7 @@
 | [FLT-23](features/FLT-23-disable-filter-operators.md) вимкнення операторів | нічого: клієнт бачить лише те, що лишилось у схемі | `AddAthenaFiltering(disabledOperators)` — зі схеми; `FilterOperators` — глобально, на сутність, поле, операцію, користувача | клієнтові не можна заборонити оператор у схемі лише на частині полів: типи фільтра спільні |
 | [FLT-06](features/FLT-06-custom-filter-operators.md) власні оператори | оператор, який додав сервер | конвенція і власний `PrestoFilterVisitor` | |
 | [FLT-07](features/FLT-07-null-safe-negation.md) заперечення з `NULL` | `neqOrNull`, `ninOrNull` — рядки без значення теж | `NegationMatchesNull` — так поводяться й `neq` / `nin`: глобально, на сутність і поле (атрибут, конфігурація) | |
+| [MIX-01](features/MIX-01-nested-row-sorting.md) сортування за полями `row` | `order`: поля рядка на всю глибину з напрямком і місцем `NULL` | `AddAthenaSorting(removeUntranslatable)` лишає в схемі рядок, у якого є поле для впорядкування; права й маски колонки, що містить рядок; ключі йдуть у порядку клієнта | курсорні сторінки (MIX-08), групи агрегації (MIX-02), `distinct` |
 
 ### SQL: агрегації й аналітика
 
@@ -351,7 +352,7 @@
 | --- | --- | --- | --- |
 | [TYPE-01](features/TYPE-01-scalar-types.md) скалярні типи | не потрібно | `[AthenaColumn]`, `[AthenaIgnore]` на властивість; `[AthenaConverter]` ([TYPE-05](features/TYPE-05-value-converters.md)) | політика імен ([TYPE-09](features/TYPE-09-column-naming-policy.md)) |
 | [TYPE-02](features/TYPE-02-complex-types.md) складні типи | вибір вкладених полів; читаються лише вибрані ([TYPE-03](features/TYPE-03-row-subfield-projection.md)) | типи властивостей | — |
-| [TYPE-03](features/TYPE-03-row-subfield-projection.md) проєкція підполів `row` | вибір підполів у запиті | немає: працює завжди, зі стороною сервера нічого не пов'язано | поле з власним резолвером і `[AthenaRequires]` читають рядок цілком; сортування й групування за підполями — MIX-01, MIX-02 |
+| [TYPE-03](features/TYPE-03-row-subfield-projection.md) проєкція підполів `row` | вибір підполів у запиті | немає: працює завжди, зі стороною сервера нічого не пов'язано | поле з власним резолвером і `[AthenaRequires]` читають рядок цілком; сортування за підполями — [MIX-01](features/MIX-01-nested-row-sorting.md), групування — MIX-02 |
 | [TYPE-04](features/TYPE-04-bigint-as-string.md) `bigint` рядком | нічого: тип поля задано в схемі, клієнт бачить `BigInt` в інтроспекції | `AddAthenaLongAsString()` — уся схема; `[GraphQLType<AthenaBigIntType>]` — одне поле | фільтр поля з атрибутом лишається числовим |
 | [TYPE-05](features/TYPE-05-value-converters.md) конвертери значень | значення властивості (момент, `true`, дата) у фільтрі, замість значення колонки | `[AthenaConverter]` на властивості; клас від `AthenaValueConverter<TModel, TStored>` | шаблони, частини дати, агрегати, партиції, ключі зв'язків |
 | [TYPE-06](features/TYPE-06-uuid-literal.md) колонка `uuid` | звичайний GUID у фільтрі | `[AthenaColumn(Uuid = true)]` на властивості `Guid` | партиції, ключі зв'язків, мапи |
@@ -455,7 +456,7 @@
 
 | Пункти | З GraphQL | На сервері |
 | --- | --- | --- |
-| FLT-20, MIX-01, MIX-08 | значення й поля в `order`: без урахування регістру, вкладені поля | тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) |
+| FLT-20, MIX-08 | значення й поля в `order`: без урахування регістру, вкладені поля | тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) |
 | FLT-11, FLT-13 – FLT-19, FLT-22 | нові оператори у `where` | конвенція фільтра; вимкнення — [FLT-23](features/FLT-23-disable-filter-operators.md); складність — SEC-05 |
 | SRC-24, SRC-27 | аргументи на полі сутності: ключ `map`, шлях JSON, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |

@@ -765,10 +765,13 @@ public sealed partial record AthenaQueryDefinition
         return keys;
     }
 
+    // A row is selected as JSON, and cut to the fields the request reads (TYPE-03): its select item is not the plain one.
     private bool ReadsHidden(AthenaColumn column)
         => column.Reads
             .Select(read => MaskedColumns.GetValueOrDefault(read.Column.Name) ?? read.Column)
-            .Any(source => source.SelectSql != source.Alias && Columns.Contains(source.SelectSql));
+            .Any(source => source.SelectSql != source.Alias
+                && (Columns.Contains(source.SelectSql)
+                    || (source.Kind == AthenaColumnKind.Json && Columns.Any(item => item.EndsWith($" AS {source.Alias}", StringComparison.Ordinal)))));
 
     /// <summary>
     /// <c>ROLLUP</c> and <c>CUBE</c> take nothing but column references. A key that is an expression - a time
@@ -1044,6 +1047,12 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
 
     /// <summary>Sorts by a column of a relation that is joined to the rows (SRC-13): <see cref="Column"/> stands for its name in the join.</summary>
     internal bool IsJoined { get; init; }
+
+    /// <summary>
+    /// Sorts by a field of a row (MIX-01): the properties from the column of the entity down to the field, the column first.
+    /// <see cref="Column"/> is the key that reads it. <c>null</c> for a column of the entity.
+    /// </summary>
+    internal IReadOnlyList<System.Reflection.PropertyInfo>? Path { get; init; }
 
     /// <summary>Sorts by the select item of the column instead of its expression.</summary>
     internal bool UseAlias { get; init; }

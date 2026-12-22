@@ -146,22 +146,36 @@ public class SchemaCleanupTests
     }
 
     [Fact]
-    public async Task The_sort_has_neither_json_nor_a_nested_object_nor_what_is_no_column()
+    public async Task The_sort_has_neither_json_nor_what_is_no_column_nor_a_row_without_a_field_to_order()
     {
         var sort = Block(await SdlAsync(), "input DeviceSortInput");
 
-        foreach (var field in new[] { "raw:", "address:", "link:", "note:", "title:" })
+        foreach (var field in new[] { "raw:", "link:", "note:", "title:", "wrapped:" })
         {
             Assert.DoesNotContain(field, sort);
         }
     }
 
     [Fact]
-    public async Task The_sort_types_of_the_nested_objects_are_gone_with_their_fields()
+    public async Task A_row_is_ordered_by_its_fields_that_the_engine_orders()
     {
         var sdl = await SdlAsync();
 
-        Assert.DoesNotContain("input AddressSortInput", sdl);
+        Assert.Contains("address: AddressSortInput", Block(sdl, "input DeviceSortInput"));
+
+        var address = Block(sdl, "input AddressSortInput");
+
+        Assert.Contains("city:", address);
+        Assert.Contains("zip:", address);
+        Assert.DoesNotContain("extra:", address);
+    }
+
+    [Fact]
+    public async Task The_sort_types_of_what_is_no_row_are_gone_with_their_fields()
+    {
+        var sdl = await SdlAsync();
+
+        Assert.DoesNotContain("input WrapperSortInput", sdl);
         Assert.DoesNotContain("input UriSortInput", sdl);
     }
 
@@ -213,7 +227,8 @@ public class SchemaCleanupTests
     [InlineData("""{ devices(where: { day: { sameHourAs: "2024-03-15" } }) { id } }""")]
     [InlineData("""{ devices(where: { day: { inLast: { hours: 3 } } }) { id } }""")]
     [InlineData("""{ devices(order: [{ raw: ASC }]) { id } }""")]
-    [InlineData("""{ devices(order: [{ address: { city: ASC } }]) { id } }""")]
+    [InlineData("""{ devices(order: [{ address: { extra: ASC } }]) { id } }""")]
+    [InlineData("""{ devices(order: [{ wrapped: { doc: ASC } }]) { id } }""")]
     public async Task A_query_for_what_the_schema_does_not_have_fails_validation_before_anything_is_sent(string query)
     {
         var json = await ExecuteAsync(query);
@@ -264,7 +279,6 @@ public class SchemaCleanupTests
     [InlineData("""{ devices(where: { day: { sameHourAs: "2024-03-15" } }) { id } }""", "A date has no hour")]
     [InlineData("""{ devices(where: { day: { inLast: { hours: 3 } } }) { id } }""", "A date has no time of day")]
     [InlineData("""{ devices(where: { day: { inNext: { minutes: 3 } } }) { id } }""", "A date has no time of day")]
-    [InlineData("""{ devices(order: [{ address: { city: ASC } }]) { id } }""", "Sorting by the nested object")]
     public async Task Without_the_cleanup_the_library_still_refuses_them_when_asked(string query, string message)
     {
         var json = await ExecuteAsync(query, removeUntranslatable: false);

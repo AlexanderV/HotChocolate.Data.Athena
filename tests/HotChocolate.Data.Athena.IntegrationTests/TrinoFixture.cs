@@ -140,6 +140,18 @@ public sealed class TrinoFixture : IAsyncLifetime
             ('k-4', NULL, 'N', NULL)
             """);
 
+        // A row in a row, ordered by the fields of the inner one (MIX-01).
+        await Runner.ExecuteAsync(
+            "CREATE TABLE memory.default.routes (id varchar, leg row(from_stop row(city varchar, zip integer), km double))");
+        await Runner.ExecuteAsync(
+            """
+            INSERT INTO memory.default.routes VALUES
+            ('r-1', CAST(ROW(ROW('Lviv', 79000), 540e0) AS ROW(from_stop ROW(city varchar, zip integer), km double))),
+            ('r-2', CAST(ROW(ROW('Kyiv', 1001), 120.5e0) AS ROW(from_stop ROW(city varchar, zip integer), km double))),
+            ('r-3', CAST(ROW(ROW(NULL, NULL), 10e0) AS ROW(from_stop ROW(city varchar, zip integer), km double))),
+            ('r-4', NULL)
+            """);
+
         // Columns named in snake_case (TYPE-09).
         await Runner.ExecuteAsync("CREATE TABLE memory.default.pick_lines (id varchar, user_name varchar, line_no integer, price row(unit_price decimal(10, 2), currency_code varchar))");
         await Runner.ExecuteAsync(

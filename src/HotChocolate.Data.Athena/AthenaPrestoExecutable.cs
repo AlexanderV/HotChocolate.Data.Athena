@@ -478,6 +478,12 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
                 throw InvalidDistinct($"The server sorts the rows by `{item.Column.Property.Name}`: with `distinct` select it.");
             }
 
+            // A field of a row (MIX-01) is not a column: selecting the row does not make it one.
+            if (item.Path is not null)
+            {
+                throw InvalidDistinct($"With `distinct` the rows cannot be sorted by `{item.Column.Name}`, a field of a row: remove it from `order`.");
+            }
+
             throw InvalidDistinct(
                 $"With `distinct` the rows can only be sorted by selected fields: select `{item.Column.Property.Name}` "
                 + "or remove it from `order`.");
@@ -1104,6 +1110,15 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             throw new GraphQLException(ErrorBuilder.New()
                 .SetMessage($"The pages cannot be read: `{maskedKey.Property.Name}`, the key they are ordered by, is masked.")
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
+                .Build());
+        }
+
+        if (_query.SortOrder.FirstOrDefault(item => item.Path is not null) is { } row)
+        {
+            // The cursor holds the values of the columns of the entity, read from the property of the row it points at.
+            throw new GraphQLException(ErrorBuilder.New()
+                .SetMessage($"Pages cannot be ordered by `{row.Column.Name}`, a field of a row: the cursor holds the columns of the entity.")
+                .SetCode(AthenaErrorCodes.InvalidCursor)
                 .Build());
         }
 

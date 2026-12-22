@@ -40,11 +40,46 @@ internal static class AthenaTranslatable
             return false;
         }
 
-        // The engine does not order json and map. A row is ordered by its fields, which the library does not translate: the
-        // nested sort type of Hot Chocolate has nothing to stand for.
+        // The engine does not order json and map. A row is ordered by its fields (MIX-01): the nested sort type of Hot Chocolate
+        // stands for it when one of them can be ordered.
         return Unwrap(property.PropertyType) != typeof(JsonElement)
-            && !(column.Converter is null && IsGeneric(schemaType, typeof(SortInputType<>)));
+            && (column.Converter is not null || !IsGeneric(schemaType, typeof(SortInputType<>)) || IsSortableRow(property.PropertyType, []));
     }
+
+    /// <summary>Whether the column holds a row: a class of the user that is read as JSON, with fields to name.</summary>
+    internal static bool IsRowColumn(AthenaColumn column)
+        => column.Converter is null && column.Kind == AthenaColumnKind.Json && IsUserClass(Unwrap(column.Property.PropertyType));
+
+    // A row: a class whose fields are ordered, or are rows that have such fields. A row that contains itself adds nothing.
+    private static bool IsSortableRow(Type type, HashSet<Type> visiting)
+    {
+        type = Unwrap(type);
+
+        if (!IsUserClass(type) || !visiting.Add(type))
+        {
+            return false;
+        }
+
+        try
+        {
+            return AthenaEntityMap.For(type).Columns.Any(field => IsSortableField(field, visiting));
+        }
+        catch (InvalidOperationException)
+        {
+            // Not a type the library can map.
+            return false;
+        }
+        finally
+        {
+            visiting.Remove(type);
+        }
+    }
+
+    // A converter does not work on the field of a row; json, arrays and maps (which are all read as JSON) are not ordered by the
+    // engine, and a row is when one of its fields is.
+    private static bool IsSortableField(AthenaColumn field, HashSet<Type> visiting)
+        => field.Converter is null
+            && (field.Kind != AthenaColumnKind.Json || IsSortableRow(field.Property.PropertyType, visiting));
 
     /// <summary>
     /// Whether the elements of an array may be asked with <c>some</c>, <c>all</c> and <c>none</c>: the type of the filter of one
@@ -98,8 +133,7 @@ internal static class AthenaTranslatable
     {
         type = Unwrap(type);
 
-        if (type.IsEnum || type.IsPrimitive || type == typeof(string) || type.IsInterface
-            || type.Namespace == "System" || type.Namespace?.StartsWith("System.", StringComparison.Ordinal) == true)
+        if (!IsUserClass(type))
         {
             return false;
         }
@@ -124,6 +158,11 @@ internal static class AthenaTranslatable
             visiting.Remove(type);
         }
     }
+
+    // Not what the framework has: neither a scalar nor an interface, nor a type of System (JsonElement, TimeSpan, Uri, KeyValuePair, ...).
+    private static bool IsUserClass(Type type)
+        => !(type.IsEnum || type.IsPrimitive || type == typeof(string) || type.IsInterface
+            || type.Namespace == "System" || type.Namespace?.StartsWith("System.", StringComparison.Ordinal) == true);
 
     internal static bool IsDictionary(Type type)
         => type.GetInterfaces().Append(type).Any(i => i.IsGenericType
@@ -236,7 +275,8 @@ internal sealed class AthenaFilterCleanup : TypeInterceptor
 
 /// <summary>
 /// Takes out of the sort types of the schema what the library cannot turn into <c>ORDER BY</c>: a property that is not a column,
-/// a <c>JsonElement</c> (the engine does not order <c>json</c>) and the nested object, whose fields a client would name (HC-07).
+/// a <c>JsonElement</c> (the engine does not order <c>json</c>) and a row none of whose fields can be ordered (HC-07). A row that
+/// has such fields stays: <c>order</c> names them (MIX-01).
 /// </summary>
 internal sealed class AthenaSortCleanup : TypeInterceptor
 {

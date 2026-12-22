@@ -108,8 +108,8 @@ public static class AthenaRequestExecutorBuilderExtensions
     /// <param name="configure">Changes the convention further.</param>
     /// <param name="removeUntranslatable">
     /// Takes out of <c>order</c> what the library cannot turn into <c>ORDER BY</c> (HC-07): a property that is not a column,
-    /// <c>JsonElement</c> (the engine does not order <c>json</c>) and a nested object. Without it the client sees them and gets an
-    /// error when it asks.
+    /// <c>JsonElement</c> (the engine does not order <c>json</c>) and a row none of whose fields the engine orders (a row with such
+    /// fields is ordered by them, MIX-01). Without it the client sees them and gets an error when it asks.
     /// </param>
     public static IRequestExecutorBuilder AddAthenaSorting(
         this IRequestExecutorBuilder builder,

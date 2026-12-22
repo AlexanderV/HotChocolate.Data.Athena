@@ -26,7 +26,7 @@
 - Вкладеність довільна: `row` у `row`, масив об'єктів, масив у масиві об'єктів.
 - Умова на вкладене поле чи масив не зараховується як фільтр по партиції ([COST-02](COST-02-partition-filter-guard.md)).
 - Мапи (`Dictionary<string, V>`) фільтруються окремо — [FLT-04](FLT-04-map-filters.md). Властивості, які бібліотека не транслює (`JsonElement`, `byte[]`, мапи з нерядковими ключами й без фільтра), `AddAthenaFiltering()` сама не пускає в `where` ([HC-07](HC-07-untranslatable-schema.md)); у масиві масивів і масиві мап лишається лише `any`.
-- Сортування за вкладеними полями не підтримується: вкладеного об'єкта немає в `order` ([HC-07](HC-07-untranslatable-schema.md)).
+- Сортування за тими самими полями рядка — [MIX-01](MIX-01-nested-row-sorting.md): `order: [{ address: { city: ASC } }]`; масиви й мапи в `order` немає ([HC-07](HC-07-untranslatable-schema.md)).
 
 ## Пов'язані пункти
 
