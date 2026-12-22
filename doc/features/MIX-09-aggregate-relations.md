@@ -66,7 +66,7 @@ SELECT "id", "name" FROM "zones" WHERE "id" IN ('A', 'B') LIMIT 1001
 
 ## Не зроблено
 
-- Клієнтська агрегація `[UseAthenaAggregation<T>]` ([AGG-02](AGG-02-client-shaped-aggregations.md)): у `keys { customer }` значення колонок, а поля-зв'язку немає, бо групи там без типу результату, який оголошує сервер. Рядок довідника клієнт бере окремим запитом (`customers(where: { id: { in: [...] } })`), а сервер, якому він потрібен у групах, оголошує типізований агрегат, як вище.
+- Клієнтська агрегація `[UseAthenaAggregation<T>]` ([AGG-02](AGG-02-client-shaped-aggregations.md)) має поле-зв'язок у `keys` сама: [MIX-10](MIX-10-aggregation-key-relations.md).
 - Зв'язок читає довідник за поточним станом таблиці: знімок Iceberg ([MIX-06](MIX-06-snapshot-cursors.md), [MIX-07](MIX-07-snapshot-cache.md)) тут не узгоджується між агрегатом і довідником.
 - Живу Athena не запускали: усе перевірено на Trino 435.
 
@@ -83,6 +83,7 @@ SELECT "id", "name" FROM "zones" WHERE "id" IN ('A', 'B') LIMIT 1001
 - [SRC-03](SRC-03-rows-per-parent.md) — рядки на батька
 - [MIX-03](MIX-03-relation-aggregates.md) — агрегати пов'язаних рядків
 - [SEC-10](SEC-10-column-masking.md) — маскування колонок
+- [MIX-10](MIX-10-aggregation-key-relations.md) — Зв'язок у `keys` клієнтської агрегації
 
 ---
 

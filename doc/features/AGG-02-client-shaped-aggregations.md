@@ -91,7 +91,8 @@ GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LI
 - [AGG-12](AGG-12-grouping-sets.md) — `GROUPING SETS` з довільними наборами ключів
 - [AGG-23](AGG-23-conditions-on-aggregate-fields.md) — Умова клієнта на полі функції агрегації
 - [AGG-25](AGG-25-rolled-up-marks.md) — Позначка підсумкового рядка в `ROLLUP`, `CUBE` і `GROUPING SETS`
-- [MIX-09](MIX-09-aggregate-relations.md) — Зв'язок у типі результату агрегації: у клієнтській агрегації поля-зв'язку в `keys` немає
+- [MIX-09](MIX-09-aggregate-relations.md) — Зв'язок у типі результату агрегації: так само для агрегату, який пише сервер
+- [MIX-10](MIX-10-aggregation-key-relations.md) — Зв'язок у `keys` клієнтської агрегації: рядок довідника за ключем групи
 
 ---
 

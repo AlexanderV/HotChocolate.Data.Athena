@@ -132,6 +132,15 @@ public sealed class AthenaAggregationSettings
     /// that have no keys of their own, so the field does not have them. Off by default.
     /// </summary>
     public bool Connection { get; set; }
+
+    /// <summary>
+    /// The relations of the entity (<see cref="AthenaRelationAttribute"/>, <see cref="AthenaRelationAggregateAttribute{TChild}"/>)
+    /// are fields of <c>keys</c> (MIX-10): <c>keys { customer buyer { name } }</c> reads the related row of every group by the key
+    /// the groups are made of, with one statement for all the groups. Only a relation whose keys (and partition) are columns the
+    /// client may group by is offered, and a group has the related rows only when the request groups by those columns.
+    /// <c>false</c> removes them from the schema of the field.
+    /// </summary>
+    public bool Relations { get; set; } = true;
 }
 
 /// <summary>
@@ -226,6 +235,7 @@ internal sealed class AthenaAggregationModel
 
         IsConnection = settings.Connection;
         HasFieldFilters = settings.FieldFilters;
+        Relations = settings.Relations ? FindRelations(entityType, KeyColumns) : [];
         MaxFieldFilters = settings.MaxFieldFilters >= 0
             ? settings.MaxFieldFilters
             : throw new ArgumentException($"`{nameof(settings.MaxFieldFilters)}` must not be negative.");
@@ -286,6 +296,9 @@ internal sealed class AthenaAggregationModel
 
     public int MaxFieldFilters { get; }
 
+    /// <summary>The relations of the entity that are fields of <c>keys</c>: those the groups can be matched to by their keys (MIX-10).</summary>
+    public System.Reflection.PropertyInfo[] Relations { get; }
+
     /// <summary>The functions that have a field of their own with the columns they apply to.</summary>
     public IEnumerable<AthenaAggregateFunction> ColumnFunctions
         => Functions.Where(f => f != AthenaAggregateFunction.Count && Columns(f).Any());
@@ -317,10 +330,20 @@ internal sealed class AthenaAggregationModel
             HasSets,
             MaxGroupingSets,
             MaxCollected,
-            HasFieldFilters);
+            HasFieldFilters,
+            string.Join(",", Relations.Select(r => r.Name)));
 
     public static AthenaAggregationModel Create(Type entityType, AthenaAggregationSettings settings)
         => new(entityType, settings);
+
+    // A group is matched to the related rows by its keys: all the columns the relation is loaded by have to be keys of the field.
+    private static System.Reflection.PropertyInfo[] FindRelations(Type entityType, AthenaColumn[] keyColumns)
+        => [.. entityType.GetProperties()
+            .Where(property => property.GetCustomAttributes(typeof(AthenaRelationAttribute), inherit: true).FirstOrDefault() is AthenaRelationAttribute relation
+                && relation.ParentKeys
+                    .Concat(relation.ParentPartition is null ? [] : [relation.ParentPartition])
+                    .All(name => keyColumns.Any(c => AthenaAggregateSchema.Id(c) == name)))
+            .OrderBy(property => property.MetadataToken)];
 
     /// <summary>The columns <paramref name="function"/> may be applied to.</summary>
     public IEnumerable<AthenaColumn> Columns(AthenaAggregateFunction function)

@@ -105,6 +105,11 @@ public class Query
     public Task<Connection<AthenaAggregateRow>> GetOrdersAggregateConnection(IResolverContext context, CancellationToken ct)
         => context.AthenaAggregation<Order>(Table).ToConnectionAsync(context, ct);
 
+    // MIX-10: the relations of the customer are fields of the keys of its groups.
+    [UseAthenaAggregation<Customer>]
+    public Task<IReadOnlyList<AthenaAggregateRow>> GetCustomersAggregate(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregation<Customer>("memory.default.customers").ExecuteAsync(ct);
+
     [UseAthenaArguments(AthenaArguments.Paging | AthenaArguments.Distinct | AthenaArguments.Sample)]
     [UseSorting]
     public IExecutable<Order> GetOrdersWithArguments(IResolverContext context) => context.AthenaQuery<Order>(Table);

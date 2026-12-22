@@ -89,6 +89,7 @@ builder.Services.AddScoped<IAthenaColumnMasker, PiiMasker>();
 - [SEC-09](SEC-09-server-predicate-expressions.md) — Серверні предикати: порівнюють справжні значення
 - [SEC-03](SEC-03-row-filters.md) — Глобальні фільтри рядків
 - [MIX-09](MIX-09-aggregate-relations.md) — Зв'язок у типі результату агрегації: агрегат сервера групує за справжнім ключем
+- [MIX-10](MIX-10-aggregation-key-relations.md) — Зв'язок у `keys` клієнтської агрегації: маскований ключ групи відхиляє зв'язок
 
 ---
 

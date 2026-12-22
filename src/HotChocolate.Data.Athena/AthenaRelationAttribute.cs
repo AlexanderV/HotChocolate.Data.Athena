@@ -301,10 +301,16 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
     private readonly bool _isMany;
     private readonly bool _isConnection;
     private readonly bool _isAggregate;
+    private readonly Type _parentType;
+
+    // The columns of the entity the keys are, when the parent is a group of a client-shaped aggregation (MIX-10).
+    private AthenaColumn[]? _groupKeys;
+    private AthenaColumn? _groupPartition;
 
     public AthenaRelationResolver(AthenaRelationAttribute relation, Type parentType, bool isMany, bool isConnection, bool isAggregate)
     {
         _relation = relation;
+        _parentType = parentType;
         _isMany = isMany;
         _isConnection = isConnection;
         _isAggregate = isAggregate;
@@ -408,8 +414,10 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
             return joined.GetValue(parent);
         }
 
-        var keys = _parentKeys.Select(key => key.GetValue(parent)).ToArray();
-        var partition = _parentPartition?.GetValue(parent);
+        var (keys, partition) = parent is AthenaAggregateRow group
+            ? ReadGroup(group)
+            : (_parentKeys.Select(key => key.GetValue(parent)).ToArray(), _parentPartition?.GetValue(parent));
+
         var scope = context.RequestServices.GetRequiredService<AthenaRequestScope>();
 
         // A parent without a key, or without the partition its rows are in, has no related rows.
@@ -450,6 +458,22 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         var children = await loader.LoadAsync(loaderKey, context.RequestAborted) ?? [];
 
         return _isMany ? children.ToList() : children.FirstOrDefault();
+    }
+
+    // A group of a client-shaped aggregation has the keys it was grouped by as values of its result columns; a key the request did
+    // not group by is not there, and the group has no related rows (MIX-10).
+    private (object?[] Keys, object? Partition) ReadGroup(AthenaAggregateRow group)
+    {
+        var map = AthenaEntityMap.For(_parentType);
+
+        _groupKeys ??= [.. _relation.ParentKeys.Select(name => map.Columns.First(c => c.Property.Name == name && c.RowField is null))];
+        _groupPartition ??= _relation.ParentPartition is { } partition
+            ? map.Columns.First(c => c.Property.Name == partition && c.RowField is null)
+            : null;
+
+        object? Read(AthenaColumn column) => group.GetValue(AthenaAggregateSchema.KeyAlias(column), AthenaAggregateSchema.KeyType(column));
+
+        return ([.. _groupKeys.Select(Read)], _groupPartition is null ? null : Read(_groupPartition));
     }
 
     // One column is the value itself, several are a tuple that is compared by value.

@@ -73,5 +73,6 @@ ORDER BY "athena_o0" DESC, "athena_o1" ASC LIMIT 3
 - [MIX-02](MIX-02-nested-row-aggregates.md) — групування за полями рядка
 - [MIX-08](MIX-08-nested-sort-cursors.md) — Курсорні сторінки за полем рядка: сторінки рядків; групи за вкладеним об'єктом не упорядковуються
 - [MIX-06](MIX-06-snapshot-cursors.md) — Знімок Iceberg у курсорі: групи за версією таблиці
+- [MIX-10](MIX-10-aggregation-key-relations.md) — Зв'язок у `keys` клієнтської агрегації: групи сторінками мають зв'язки в `nodes { keys }`
 
 [Усі можливості](README.md) · [Чекліст](../checklist.md)

@@ -75,6 +75,7 @@ SELECT * FROM (
 - [SRC-08](SRC-08-filter-by-related-rows.md) — Фільтр батьківських рядків за пов'язаною таблицею
 - [SRC-12](SRC-12-composite-relation-keys.md) — Складені ключі зв'язків
 - [MIX-09](MIX-09-aggregate-relations.md) — Зв'язок у типі результату агрегації: рядки на групу
+- [MIX-10](MIX-10-aggregation-key-relations.md) — Зв'язок у `keys` клієнтської агрегації: рядки на групу
 
 ---
 

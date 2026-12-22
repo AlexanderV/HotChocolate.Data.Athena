@@ -139,6 +139,13 @@ public sealed class UseAthenaAggregationAttribute<T> : ObjectFieldDescriptorAttr
         set => _settings.Connection = value;
     }
 
+    /// <inheritdoc cref="AthenaAggregationSettings.Relations"/>
+    public bool Relations
+    {
+        get => _settings.Relations;
+        set => _settings.Relations = value;
+    }
+
     protected override void OnConfigure(
         IDescriptorContext context,
         IObjectFieldDescriptor descriptor,
@@ -481,6 +488,15 @@ internal sealed class AthenaAggregationTypes
                     .Description("An element of the array, when the groups are made of the elements of this array.")
                     .Type(type)
                     .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(alias, type));
+            }
+
+            // The related rows of a group: the relations of the entity, matched by the keys the rows are grouped by (MIX-10).
+            foreach (var property in model.Relations)
+            {
+                var field = ObjectFieldDescriptor.New(descriptor.Extend().Context, property, typeof(AthenaAggregateRow), property.PropertyType);
+
+                // The descriptor of the type makes its own fields when it creates the configuration: this one is added after.
+                descriptor.Extend().OnBeforeCreate(configuration => configuration.Fields.Add(field.CreateConfiguration()));
             }
         }));
 

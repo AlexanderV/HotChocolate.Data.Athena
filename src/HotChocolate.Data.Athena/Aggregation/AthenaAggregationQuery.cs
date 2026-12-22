@@ -1,10 +1,12 @@
 using System.Linq.Expressions;
+using System.Reflection;
 using HotChocolate.Data.Athena.Metadata;
 using HotChocolate.Data.Athena.Sql;
 using HotChocolate.Data.Projections.Context;
 using HotChocolate.Execution.Processing;
 using HotChocolate.Language;
 using HotChocolate.Resolvers;
+using HotChocolate.Types;
 using HotChocolate.Types.Pagination;
 
 namespace HotChocolate.Data.Athena;
@@ -327,6 +329,27 @@ public sealed class AthenaAggregationQuery<T> where T : class
                     if (byField.TryGetValue(field.Field.Name, out var column) && keys.FirstOrDefault(k => k.Column == column) is { } key)
                     {
                         items.Add($"{(subtotals ? $"grouping({key.Sql}) = 1" : "false")} AS {Quote(AthenaAggregateSchema.GroupingAlias(column))}");
+                    }
+                }
+            }
+            else if (selected.Field.Name == "keys")
+            {
+                // The related rows are found by the key of the group: a key that is masked would find none or the wrong ones, and
+                // the real one would be given away by the related row (SEC-10).
+                foreach (var field in selected.GetFields())
+                {
+                    if ((field.Field as ObjectField)?.Member?.GetCustomAttribute<AthenaRelationAttribute>() is { } relation)
+                    {
+                        foreach (var name in relation.ParentKeys.Concat(relation.ParentPartition is null ? [] : [relation.ParentPartition]))
+                        {
+                            if (byProperty.TryGetValue(name, out var parentKey) && parentKey.IsMasked)
+                            {
+                                throw new GraphQLException(ErrorBuilder.New()
+                                    .SetMessage($"The field `{field.Field.Name}` cannot be read: `{name}`, which it is loaded by, is masked.")
+                                    .SetCode(AthenaErrorCodes.ColumnForbidden)
+                                    .Build());
+                            }
+                        }
                     }
                 }
             }
