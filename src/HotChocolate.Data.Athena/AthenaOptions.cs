@@ -645,6 +645,13 @@ public sealed class AthenaOptions
     public AthenaDistributedCacheOptions DistributedCache { get; set; } = new();
 
     /// <summary>
+    /// The settings of the index that tells the instances of the gateway which query in Athena holds the result of a statement
+    /// (PERF-08). It works once an <see cref="IAthenaExecutionIndex"/> is registered (<c>AddAthenaExecutionIndex</c>) and, as the
+    /// cache of the memory, only for statements that are cached at all (<see cref="CacheDuration"/>).
+    /// </summary>
+    public AthenaExecutionIndexOptions ExecutionIndex { get; set; } = new();
+
+    /// <summary>
     /// Lets Athena return the result of an identical query that is not older than this, without scanning data again.
     /// </summary>
     public TimeSpan? ResultReuseMaxAge { get; set; }
@@ -742,6 +749,27 @@ public sealed class AthenaDistributedCacheOptions
     /// <summary>
     /// How long the store keeps a result that cannot change (<see cref="AthenaStatement.Immutable"/>): the memory of the
     /// instance keeps it without a term, a store should not.
+    /// </summary>
+    public TimeSpan ImmutableLifetime { get; set; } = TimeSpan.FromDays(1);
+}
+
+/// <summary>
+/// The settings of the index of executions (<see cref="AthenaOptions.ExecutionIndex"/>, PERF-08).
+/// </summary>
+public sealed class AthenaExecutionIndexOptions
+{
+    /// <summary>
+    /// How long a call to the index may take: an index that does not answer in time is a miss when reading, and a query that is
+    /// not remembered when writing. <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> lifts the limit.
+    /// </summary>
+    public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>The prefix of every key the gateway writes, so that it does not meet the keys of the application.</summary>
+    public string KeyPrefix { get; set; } = "athena:execution:";
+
+    /// <summary>
+    /// How long the index remembers the query of a result that cannot change (<see cref="AthenaStatement.Immutable"/>).
+    /// Athena keeps the files of a result as long as the lifecycle rules of the bucket allow: a result that is gone is read again.
     /// </summary>
     public TimeSpan ImmutableLifetime { get; set; } = TimeSpan.FromDays(1);
 }

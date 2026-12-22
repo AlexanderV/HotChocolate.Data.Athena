@@ -34,6 +34,21 @@ public static class AthenaServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Lets the instances of the gateway tell each other, through the <see cref="IDistributedCache"/> of the application, which
+    /// query in Athena holds the result of a statement (PERF-08, <see cref="AthenaOptions.ExecutionIndex"/>): an instance that
+    /// does not have the result reads it from that query and starts none.
+    /// </summary>
+    public static IServiceCollection AddAthenaExecutionIndex(this IServiceCollection services)
+    {
+        services.TryAddSingleton<IAthenaExecutionIndex>(sp => new DistributedAthenaExecutionIndex(
+            sp.GetRequiredService<IDistributedCache>(),
+            sp.GetRequiredService<IOptions<AthenaOptions>>(),
+            sp.GetService<ILogger<DistributedAthenaExecutionIndex>>()));
+
+        return services;
+    }
+
+    /// <summary>
     /// Registers the Athena gateway. Unless an <see cref="IAmazonAthena"/> is registered,
     /// a client with the default AWS credentials and region resolution is used.
     /// </summary>
@@ -68,7 +83,8 @@ public static class AthenaServiceCollectionExtensions
             sp.GetService<TimeProvider>(),
             sp.GetServices<IAthenaDiagnosticEventListener>(),
             sp.GetService<ILogger<CachingAthenaQueryRunner>>(),
-            sp.GetService<IAthenaResultStore>()));
+            sp.GetService<IAthenaResultStore>(),
+            sp.GetService<IAthenaExecutionIndex>()));
         services.TryAddSingleton<AthenaWorkGroupChecker>();
         services.TryAddSingleton<AthenaTableChecker>();
         services.TryAddSingleton<IAthenaTableSizes>(sp => new AthenaTableSizes(

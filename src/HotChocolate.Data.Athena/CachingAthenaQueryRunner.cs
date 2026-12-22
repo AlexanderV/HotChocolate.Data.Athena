@@ -15,7 +15,9 @@ namespace HotChocolate.Data.Athena;
 /// the one used longest ago is evicted first, an expired one is removed. The result of a statement that cannot change
 /// (<see cref="AthenaStatement.Immutable"/>) does not expire: only the limits push it out (MIX-07). With an
 /// <see cref="IAthenaResultStore"/> the results are shared with the other instances of the gateway too (PERF-07): a result that is
-/// not in the memory is looked for there before the query runs, and a result that was run is written there.
+/// not in the memory is looked for there before the query runs, and a result that was run is written there. With an
+/// <see cref="IAthenaExecutionIndex"/> an instance that has no result reads it from the query another instance ran
+/// (PERF-08) instead of starting one.
 /// </summary>
 public sealed class CachingAthenaQueryRunner(
     IAthenaQueryRunner inner,
@@ -23,7 +25,8 @@ public sealed class CachingAthenaQueryRunner(
     TimeProvider? time = null,
     IEnumerable<IAthenaDiagnosticEventListener>? listeners = null,
     ILogger<CachingAthenaQueryRunner>? logger = null,
-    IAthenaResultStore? store = null)
+    IAthenaResultStore? store = null,
+    IAthenaExecutionIndex? index = null)
     : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IAthenaHistoryRunner, IAthenaPartitionRunner
 {
     // Expired results are looked for at most this often: every call would walk the whole cache.
@@ -228,6 +231,19 @@ public sealed class CachingAthenaQueryRunner(
                 return found;
             }
 
+            // The query another instance ran holds the result in Athena: it is read from there.
+            var indexed = index is not null && inner is IAthenaStoredResultRunner && (immutable || duration > TimeSpan.Zero);
+
+            if (indexed && await ReadIndexedAsync(key, statement, duration, immutable, flight.Cancellation.Token) is { } read)
+            {
+                if (shared)
+                {
+                    await WriteSharedAsync(key, read, duration, immutable, flight.Cancellation.Token);
+                }
+
+                return read;
+            }
+
             var result = await inner.ExecuteAsync(statement, flight.Cancellation.Token);
 
             if (immutable)
@@ -242,6 +258,11 @@ public sealed class CachingAthenaQueryRunner(
             if (shared)
             {
                 await WriteSharedAsync(key, result, duration, immutable, flight.Cancellation.Token);
+            }
+
+            if (indexed && result.Statistics?.QueryExecutionId is { Length: > 0 } executionId)
+            {
+                await WriteIndexAsync(key, executionId, duration, immutable, flight.Cancellation.Token);
             }
 
             return result;
@@ -320,10 +341,108 @@ public sealed class CachingAthenaQueryRunner(
         }
     }
 
+    // The rows of the query another instance ran are read page by page with the client of the principal that asks. Whatever goes
+    // wrong (the files are gone, the principal may not read them, the result is too big) is a miss: the query runs and says it itself.
+    private async Task<AthenaResultSet?> ReadIndexedAsync(Key key, AthenaStatement statement, TimeSpan? duration, bool immutable, CancellationToken cancellationToken)
+    {
+        try
+        {
+            AthenaExecutionPointer? pointer;
+
+            using (var limit = IndexLimit(cancellationToken))
+            {
+                pointer = await index!.GetAsync(SharedKey(key), limit.Token);
+            }
+
+            if (pointer is null)
+            {
+                return null;
+            }
+
+            var stored = pointer.StoredAt.UtcDateTime;
+
+            if (!(immutable && pointer.Immutable || duration > TimeSpan.Zero && stored + duration > Now))
+            {
+                return null;
+            }
+
+            var reader = (IAthenaStoredResultRunner)inner;
+            var maxBytes = statement.MaxResultBytes ?? _options.MaxResultBytes ?? long.MaxValue;
+            var rows = new List<IReadOnlyList<string?>>();
+            IReadOnlyList<string>? columns = null;
+            IReadOnlyList<AthenaColumnInfo>? columnInfo = null;
+            long bytes = 0;
+            string? token = null;
+
+            do
+            {
+                var page = await reader.ReadAsync(pointer.QueryExecutionId, token, AthenaResultPage.MaxRows, statement.Principal, cancellationToken);
+
+                columns ??= page.Result.Columns;
+                columnInfo ??= page.Result.ColumnInfo;
+
+                foreach (var row in page.Result.Rows)
+                {
+                    bytes += AthenaResultSize.Of(row);
+                    rows.Add(row);
+                }
+
+                if (bytes > maxBytes)
+                {
+                    return null;
+                }
+
+                token = page.NextToken;
+            }
+            while (token is not null);
+
+            var result = new AthenaResultSet(columns ?? [], rows) { ColumnInfo = columnInfo };
+
+            Store(key, result, duration ?? TimeSpan.Zero, pointer.Immutable && immutable, stored);
+
+            var age = Now - stored;
+
+            _events.Raise(
+                () => new AthenaCacheHitEvent(Describe(statement), statement.Principal, pointer.StoredAt, age, Distributed: true),
+                static (listener, e) => listener.CacheHit(e));
+
+            return result with { FromCache = true, CachedAt = pointer.StoredAt };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "The result another instance ran could not be read, the query runs");
+
+            return null;
+        }
+    }
+
+    private async Task WriteIndexAsync(Key key, string executionId, TimeSpan? duration, bool immutable, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var limit = IndexLimit(cancellationToken);
+
+            await index!.SetAsync(
+                SharedKey(key),
+                new AthenaExecutionPointer(executionId, new DateTimeOffset(Now, TimeSpan.Zero), immutable),
+                immutable ? null : duration,
+                limit.Token);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "The query could not be written to the index of executions");
+        }
+    }
+
+    private CancellationTokenSource IndexLimit(CancellationToken cancellationToken)
+        => Limit(cancellationToken, _options.ExecutionIndex.Timeout);
+
     private CancellationTokenSource SharedLimit(CancellationToken cancellationToken)
+        => Limit(cancellationToken, _options.DistributedCache.Timeout);
+
+    private static CancellationTokenSource Limit(CancellationToken cancellationToken, TimeSpan timeout)
     {
         var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var timeout = _options.DistributedCache.Timeout;
 
         if (timeout != Timeout.InfiniteTimeSpan)
         {

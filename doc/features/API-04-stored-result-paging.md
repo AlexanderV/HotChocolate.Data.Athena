@@ -74,6 +74,7 @@ SELECT "id" FROM "events" ORDER BY "day" DESC LIMIT 10000   -- один раз
 - [API-13](API-13-result-from-s3.md) — Читання результату з S3 (сторінки збереженого результату завжди через `GetQueryResults`)
 - [SEC-13](SEC-13-cursor-encryption.md) — Шифрування вмісту курсора
 - [SEC-18](SEC-18-cursor-key-rotation.md) — Ротація ключа підпису курсорів
+- [PERF-08](PERF-08-execution-index.md) — Збережений результат читає й екземпляр, який запиту не запускав
 
 ---
 

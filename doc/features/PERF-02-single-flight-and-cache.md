@@ -38,6 +38,7 @@ builder.Services.AddAthenaGateway(o =>
 - [MIX-07](MIX-07-snapshot-cache.md) — Кеш, прив'язаний до знімка Iceberg: результат без строку, доки таблиця має знімок
 - [PERF-05](PERF-05-circuit-breaker.md) — Кеш віддає відповіді й тоді, коли circuit breaker не пускає нових запитів до Athena
 - [PERF-07](PERF-07-distributed-cache.md) — Розподілений кеш: другий рівень, спільний для екземплярів, за кешем у пам'яті
+- [PERF-08](PERF-08-execution-index.md) — Індекс виконань: екземпляр без результату читає його з запиту іншого екземпляра
 
 ---
 

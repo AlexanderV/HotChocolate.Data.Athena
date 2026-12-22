@@ -51,6 +51,7 @@ builder.Services.AddAthenaDistributedCache();       // без цього ряд�
 - [TEN-01](TEN-01-client-per-principal.md) — Суб'єкт у ключі
 - [HC-09](HC-09-diagnostic-event-listener.md) — `CacheHit.Distributed`
 - [DX-01](DX-01-options-validation.md) — Перевірка `DistributedCache`
+- [PERF-08](PERF-08-execution-index.md) — Індекс виконань: замість рядків пам'ятає, який запит в Athena тримає результат
 
 ---
 

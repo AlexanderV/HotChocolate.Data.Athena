@@ -264,6 +264,7 @@
 | [PERF-05](PERF-05-circuit-breaker.md) | Circuit breaker на збої Athena | сервер |
 | [PERF-06](PERF-06-cache-memory-bounds.md) | Кеш шлюзу: межа пам'яті й витіснення | сервер |
 | [PERF-07](PERF-07-distributed-cache.md) | Розподілений кеш результатів | сервер |
+| [PERF-08](PERF-08-execution-index.md) | Спільний індекс «запит → QueryExecutionId» | сервер |
 | [MIX-07](MIX-07-snapshot-cache.md) | Кеш, прив'язаний до знімка Iceberg: результат живе, доки таблиця має знімок | сервер |
 
 ### Спостережуваність і аудит

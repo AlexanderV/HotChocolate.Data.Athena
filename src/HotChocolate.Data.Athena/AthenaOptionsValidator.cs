@@ -90,6 +90,21 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             }
         }
 
+        if (options.ExecutionIndex is not { } index)
+        {
+            check.Fail($"{nameof(options.ExecutionIndex)} must not be null.");
+        }
+        else
+        {
+            check.Timeout($"{nameof(options.ExecutionIndex)}.{nameof(index.Timeout)}", index.Timeout);
+            check.Positive($"{nameof(options.ExecutionIndex)}.{nameof(index.ImmutableLifetime)}", index.ImmutableLifetime);
+
+            if (string.IsNullOrWhiteSpace(index.KeyPrefix))
+            {
+                check.Fail($"{nameof(options.ExecutionIndex)}.{nameof(index.KeyPrefix)} must not be empty.");
+            }
+        }
+
         if (options.CircuitBreaker is { } breaker)
         {
             if (breaker.FailureThreshold < 1)

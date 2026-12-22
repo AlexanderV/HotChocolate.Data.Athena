@@ -479,7 +479,7 @@ public class DistributedCacheTests
     }
 
     // What a store of the application does, on a clock of its own and with the failures a test asks for.
-    private sealed class FakeDistributedCache(TimeProvider time) : IDistributedCache
+    internal sealed class FakeDistributedCache(TimeProvider time) : IDistributedCache
     {
         private readonly object _sync = new();
         private readonly Dictionary<string, (byte[] Value, DateTimeOffset? Expires)> _entries = [];
