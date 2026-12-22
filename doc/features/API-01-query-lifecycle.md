@@ -17,6 +17,7 @@ builder.Services.AddAthenaGateway(o =>
 {
     o.PollInterval = TimeSpan.FromMilliseconds(250);  // перша пауза між перевірками стану
     o.MaxPollInterval = TimeSpan.FromSeconds(2);      // паузи зростають до цього значення
+    o.Jitter = 0.25;                                  // частина кожної паузи — випадкова (PERF-04)
     o.QueryTimeout = TimeSpan.FromMinutes(2);         // довше один запуск в Athena не чекаємо
     o.TotalTimeout = TimeSpan.FromMinutes(3);         // усе разом: черга, повтори, перезапуски
 });
@@ -41,6 +42,7 @@ builder.Services.AddAthenaGateway(o =>
 - [BUG-12](BUG-12-total-timeout.md) — Загальний дедлайн запиту
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
 - [PERF-03](PERF-03-bounded-queue.md) — Обмежена черга шлюзу
+- [PERF-04](PERF-04-jitter.md) — Випадкове відхилення в паузах між перевірками стану
 
 ---
 

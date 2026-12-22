@@ -15,7 +15,7 @@ Athena обмежує кількість одночасних запитів і 
 | Ситуація | Поведінка |
 | --- | --- |
 | Запитів більше, ніж `MaxConcurrentQueries` | зайві чекають у черзі шлюзу, до Athena не надсилаються |
-| `TooManyRequestsException` / `ThrottlingException` на будь-якому виклику | повтор цього виклику з подвоєнням паузи від `RetryDelay`, до `MaxRetries` разів |
+| `TooManyRequestsException` / `ThrottlingException` на будь-якому виклику | повтор цього виклику з подвоєнням паузи від `RetryDelay` (з випадковим відхиленням, [PERF-04](PERF-04-jitter.md)), до `MaxRetries` разів |
 | Запит завершився `FAILED` з `AthenaError.Retryable = true` | запит запускається заново, до `MaxRetries` разів |
 | Повтори вичерпано | помилка `ATHENA_THROTTLED`, `ATHENA_SERVICE_ERROR` або `ATHENA_QUERY_FAILED` ([SEC-14](SEC-14-client-error-policy.md)) |
 
@@ -33,6 +33,7 @@ builder.Services.AddAthenaGateway(o =>
 Помилки запиту, які повтор не виправить (синтаксис, відсутня таблиця, права), не повторюються.
 - [API-25](API-25-api-rate-limit.md) — Обмежувач частоти викликів API
 - [HC-09](HC-09-diagnostic-event-listener.md) — Повтори й тротлінг приходять слухачеві як `QueryRetried` і `ApiThrottled`
+- [PERF-04](PERF-04-jitter.md) — Випадкове відхилення в паузах повторів: пауза тепер до чверті коротша за `RetryDelay` з подвоєнням
 
 ---
 

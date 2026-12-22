@@ -488,7 +488,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                     ex.QueryExecutionId,
                     ex.Message);
 
-                var delay = GetRetryDelay(attempt);
+                var delay = Jittered(GetRetryDelay(attempt));
                 var failed = attempt;
 
                 _events.Raise(
@@ -752,7 +752,10 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                     .Build());
             }
 
-            if (DateTime.UtcNow + delay > deadline)
+            // The pause as it is drawn (PERF-04): the query waits for the end of it, so the deadline is measured by it.
+            var pause = Jittered(delay);
+
+            if (DateTime.UtcNow + pause > deadline)
             {
                 await StopAsync(client, queryExecutionId);
 
@@ -768,7 +771,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                     .Build());
             }
 
-            await Task.Delay(delay, cancellationToken);
+            await Task.Delay(pause, cancellationToken);
 
             delay = TimeSpan.FromTicks(Math.Min((long)(delay.Ticks * 1.5), _options.MaxPollInterval.Ticks));
         }
@@ -986,7 +989,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             catch (AmazonAthenaException ex) when (IsThrottling(ex))
             {
                 var gaveUp = attempt >= _options.MaxRetries;
-                var pause = gaveUp ? TimeSpan.Zero : GetRetryDelay(attempt);
+                var pause = gaveUp ? TimeSpan.Zero : Jittered(GetRetryDelay(attempt));
                 var throttled = attempt;
 
                 _events.Raise(
@@ -1012,6 +1015,12 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
 
     private TimeSpan GetRetryDelay(int attempt)
         => TimeSpan.FromTicks(_options.RetryDelay.Ticks * (1L << Math.Min(attempt, 10)));
+
+    // Part of a pause is left to chance (PERF-04), so that what failed together does not retry together.
+    private TimeSpan Jittered(TimeSpan pause) => AthenaJitter.Apply(pause, _options.Jitter, JitterSource);
+
+    /// <summary>The source of the random numbers of the jitter, for tests; <c>null</c> is <see cref="Random.Shared"/>.</summary>
+    internal Func<double>? JitterSource { get; init; }
 
     // What Athena says about a failure names S3 paths, tables and principals: the client gets a general
     // message, a code and the id, the text goes to the log and to the exception of the error.

@@ -622,6 +622,15 @@ public sealed class AthenaOptions
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
+    /// How much of a pause before a retry and before a status poll is left to chance (PERF-04), from <c>0</c> to <c>1</c>: the
+    /// pause is its length times a random number between <c>1 - Jitter</c> and <c>1</c>, never longer. Queries that fail together
+    /// (a throttled burst, a hiccup of the service) then do not retry together. <c>0</c> keeps the pauses exactly as
+    /// <see cref="RetryDelay"/> and <see cref="PollInterval"/> say; <c>1</c> is the full jitter of Amazon (anything from nothing to
+    /// the whole pause). 0.25 by default.
+    /// </summary>
+    public double Jitter { get; set; } = 0.25;
+
+    /// <summary>
     /// Lets Athena return the result of an identical query that is not older than this, without scanning data again.
     /// </summary>
     public TimeSpan? ResultReuseMaxAge { get; set; }

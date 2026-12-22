@@ -18,7 +18,8 @@ public class DiagnosticEventTests
     {
         PollInterval = TimeSpan.FromMilliseconds(1),
         MaxPollInterval = TimeSpan.FromMilliseconds(2),
-        RetryDelay = TimeSpan.FromMilliseconds(1)
+        RetryDelay = TimeSpan.FromMilliseconds(1),
+        Jitter = 0
     };
 
     public DiagnosticEventTests()

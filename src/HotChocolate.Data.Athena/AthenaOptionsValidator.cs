@@ -66,6 +66,12 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         check.Timeout(nameof(options.TotalTimeout), options.TotalTimeout);
         check.Wait(nameof(options.QueueTimeout), options.QueueTimeout);
         check.NotNegative(nameof(options.RetryDelay), options.RetryDelay);
+
+        if (!double.IsFinite(options.Jitter) || options.Jitter is < 0 or > 1)
+        {
+            check.Fail($"{nameof(options.Jitter)} ({options.Jitter}) has to be a number from 0 to 1.");
+        }
+
         check.NotNegative(nameof(options.RelationBatchWindow), options.RelationBatchWindow);
         check.NotNegative(nameof(options.CatalogCacheTime), options.CatalogCacheTime);
         check.NotNegative(nameof(options.StatusPollBatchWindow), options.StatusPollBatchWindow);

@@ -60,6 +60,7 @@ builder.Services.AddAthenaDiagnosticListener<QueryEvents>();   // або AddAthe
 - [PERF-01](PERF-01-throttling-and-retries.md) — тротлінг і повтори
 - [PERF-02](PERF-02-single-flight-and-cache.md) — кеш результатів і один виконавець на однакові запити
 - [API-25](API-25-api-rate-limit.md) — обмеження викликів API
+- [PERF-04](PERF-04-jitter.md) — `QueryRetried` і `ApiThrottled` називають паузу з випадковим відхиленням, яку справді чекали
 
 ---
 
