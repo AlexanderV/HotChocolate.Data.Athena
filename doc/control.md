@@ -346,6 +346,7 @@
 | [SRC-16](features/SRC-16-iceberg-metadata-tables.md) метадані Iceberg як поля | `where`, `order`, `skip`, `take` над знімками, історією, маніфестами, файлами | `AthenaEntityOptions.IcebergMetadata`; права, маски й ліміти типів `AthenaIceberg…` | читання таблиці за гілкою чи тегом (SRC-25) |
 | [SRC-17](features/SRC-17-consistent-read.md) єдиний момент для запиту | `query @athena(asOf: "…")` на операції | `ConsistentRead` (глобально, сутність, поле); `AthenaRequestLimits.AsOf` з провайдера; `MinAsOf`, `MaxAsOfAge` сутності; `AddAthenaDirective(o => o.AsOf = false)` | читання за ідентифікатором знімка на весь запит |
 | [SRC-29](features/SRC-29-relation-settings.md) налаштування зв'язку | немає: клієнт вибирає поле зв'язку, як завжди | `[AthenaRelation(Predicate = …)]`; `[AthenaSettings(RelationBatchWindowMilliseconds = …)]` на властивості | предикат, що залежить від користувача (TEN-04, SEC-03) |
+| [MIX-03](features/MIX-03-relation-aggregates.md) агрегат пов'язаних рядків на батька | функції й колонки — вибором полів (`count`, `sum { weight }`…), рядки — `where` поля й функції | `[AthenaRelationAggregate<T>]` на властивості `AthenaAggregateRow`: таблиця, ключі, партиції, `Predicate`, `AllowFullScan`, `Name`/`Functions`/`AggregateFields`/`MaxCollected`/`FieldFilters`; права, маски й фільтри рядків дочірньої сутності; `MaxLimit` | немає `keys`, `groupBy`, `skip`, `take`; фільтр і сортування батьків за агрегатом; групи не за ключем зв'язку |
 
 ### Типи даних і мапінг
 
@@ -462,7 +463,7 @@
 | SRC-24, SRC-27 | аргументи на полі сутності: ключ `map`, шлях JSON, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
 | AGG-13 – AGG-16, AGG-19, AGG-20, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
-| AGG-17, SRC-23, MIX-03, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
+| AGG-17, SRC-23, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |
 | HC-16 | opt-in для дорогих полів | сервер вмикає на полі |

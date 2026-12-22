@@ -700,12 +700,23 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
     /// Runs the query and returns the rows as Athena sent them.
     /// </summary>
     internal Task<AthenaResultSet> ToResultSetAsync(CancellationToken cancellationToken)
-        => RecordingRefusals(() =>
+        => RecordingRefusals(async () =>
         {
             EnsurePartitionFilter();
             EnsureDistinct(_query);
 
-            return RunAsync(BoundOffset(Limit(PageSize(_query.Take, "take"))), count: false, cancellationToken);
+            var query = BoundOffset(Limit(PageSize(_query.Take, "take")));
+
+            if (!_query.RequireComplete)
+            {
+                return await RunAsync(query, count: false, cancellationToken);
+            }
+
+            // One row beyond the limit proves that the result would have been cut off (the groups of a relation, MIX-03).
+            var limit = query.Take!.Value;
+            var result = await RunAsync(query with { Take = limit + 1 }, count: false, cancellationToken);
+
+            return result.Rows.Count > limit ? throw Truncated(limit) : result;
         });
 
     // A check that refuses the query before its statement runs leaves an audit entry too; an error the statement

@@ -49,11 +49,13 @@ SELECT "name", "id" FROM "keepers" WHERE "id" IN ('k-1') LIMIT 1001
 - Діють глобальні фільтри рядків ([SEC-03](SEC-03-row-filters.md)), авторизація колонок ([SEC-04](SEC-04-column-authorization.md)), перевірка партицій ([COST-02](COST-02-partition-filter-guard.md)) і бюджети ([COST-04](COST-04-scan-budget.md), [COST-05](COST-05-query-count-limit.md)). Якщо дочірня таблиця партиціонована, а ключ зв'язку — не партиція, клієнт має додати фільтр по партиції в `where` зв'язку, або зв'язок оголошується з `AllowFullScan = true`.
 - Пакетний запит читає не більше `MaxLimit` дочірніх рядків і повертає `ATHENA_RESULT_TRUNCATED`, якщо їх більше ([BUG-17](BUG-17-truncated-results.md)), — мовчазного обрізання немає. Обмеження «не більше N на кожного батька» — `take` на полі зв'язку й `MaxPerParent` ([SRC-03](SRC-03-rows-per-parent.md)).
 - Зв'язок «до одного» з малої таблиці можна читати разом із батьками одним запитом: `Join = true` ([SRC-09](SRC-09-join-for-to-one-relations.md)).
+- Лише кількість і підсумки пов'язаних рядків, а не самі рядки, читає агрегат зв'язку: той самий запит на всю сторінку, але з `GROUP BY` за ключем ([MIX-03](MIX-03-relation-aggregates.md)).
 - Властивість зі зв'язком не є колонкою: вона не вибирається з батьківської таблиці. Фільтр батьківських рядків за дочірніми (`zones(where: { logs: { some: … } })`) — [SRC-08](SRC-08-filter-by-related-rows.md).
 
 ## Пов'язані пункти
 
 - [SRC-03](SRC-03-rows-per-parent.md) — Не більше N дочірніх рядків на кожного батька
+- [MIX-03](MIX-03-relation-aggregates.md) — Кількість і агрегати дочірніх рядків на кожного батька
 - [COST-10](COST-10-relation-partition-pushdown.md) — Партиції батьків у запиті зв'язку: дочірня таблиця не сканується повністю
 - [API-08](API-08-query-length-limit.md) — Межа довжини SQL: пакет ключів, що не вміщається в один запит, розбивається
 - [BUG-17](BUG-17-truncated-results.md) — Повнота пакетних читань

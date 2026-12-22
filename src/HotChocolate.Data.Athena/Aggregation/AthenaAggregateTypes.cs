@@ -254,6 +254,43 @@ internal static class AthenaAggregationField
 
         descriptor.Extend().Configuration.Features.Set(model);
     }
+
+    /// <summary>
+    /// The aggregate of the related rows of a parent (MIX-03): the aggregation of <typeparamref name="T"/> without groups, as one
+    /// object. The client has no keys to choose: the rows are grouped by the key of the relation, which the resolver does.
+    /// </summary>
+    public static void ConfigureRelation<T>(
+        IObjectFieldDescriptor descriptor,
+        IDescriptorContext context,
+        AthenaAggregationSettings settings,
+        string defaultName,
+        AthenaTable table)
+        where T : class
+    {
+        // The table is the one of the relation, the weights of the cost analysis know it (HC-04).
+        descriptor.Extend().Configuration.Features.Set(new AthenaFieldShape(typeof(T), table));
+
+        settings.Name ??= defaultName;
+        settings.GroupByFields = [];
+
+        AthenaAggregationModel model;
+
+        try
+        {
+            model = AthenaAggregationModel.Create(typeof(T), settings);
+        }
+        catch (ArgumentException ex)
+        {
+            throw AthenaAggregationTypes.Error($"The aggregate of the related `{typeof(T).Name}`: {ex.Message}");
+        }
+
+        var use = new AthenaTypeUse(descriptor.Extend().Configuration.Dependencies);
+
+        // A parent that has no related rows has its counts as 0, so the object is there for each of them.
+        descriptor.Extend().Configuration.Type = use.NonNull(AthenaAggregationTypes.For(context).Aggregate(model));
+        descriptor.UseFiltering<T>();
+        descriptor.Extend().Configuration.Features.Set(model);
+    }
 }
 
 /// <summary>

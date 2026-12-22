@@ -100,13 +100,23 @@ public sealed class AthenaAggregationQuery<T> where T : class
             ? With(_query with { MaxOffset = maxOffset })
             : throw new ArgumentOutOfRangeException(nameof(maxOffset), "The limit must not be negative.");
 
-    public async Task<IReadOnlyList<AthenaAggregateRow>> ExecuteAsync(CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<AthenaAggregateRow>> ExecuteAsync(CancellationToken cancellationToken = default)
+        => ExecuteAsync(null, cancellationToken);
+
+    internal async Task<IReadOnlyList<AthenaAggregateRow>> ExecuteAsync(
+        Func<AthenaPrestoExecutable<AthenaAggregateRow>, AthenaPrestoExecutable<AthenaAggregateRow>>? change,
+        CancellationToken cancellationToken)
     {
         var executable = _createExecutable(_query);
 
         if (_settings is not null)
         {
             executable = executable.WithSettings(_settings);
+        }
+
+        if (change is not null)
+        {
+            executable = change(executable);
         }
 
         var result = await executable.ToResultSetAsync(cancellationToken);
@@ -121,6 +131,52 @@ public sealed class AthenaAggregationQuery<T> where T : class
     }
 
     private AthenaAggregationQuery<T> With(AthenaQueryDefinition query) => new(query, _createExecutable, _settings);
+
+    /// <summary>Changes the statement before it runs.</summary>
+    internal AthenaAggregationQuery<T> Revise(Func<AthenaQueryDefinition, AthenaQueryDefinition> change) => With(change(_query));
+
+    /// <summary>Restricts the source rows with <c>column IN (values)</c>.</summary>
+    internal AthenaAggregationQuery<T> WhereIn(AthenaColumn column, IReadOnlyCollection<object?> values) => With(_query.WhereIn(column, values));
+
+    /// <summary>Restricts the source rows with <c>(a, b) IN ((1, 'x'), (2, 'y'))</c>.</summary>
+    internal AthenaAggregationQuery<T> WhereInTuples(IReadOnlyList<AthenaColumn> columns, IReadOnlyCollection<AthenaKeyTuple> tuples)
+        => With(_query.WhereInTuples(columns, tuples));
+
+    /// <summary>
+    /// Computes the aggregates of the rows of every value of <paramref name="columns"/> instead of those of all the rows: the
+    /// values come first in the result, under <paramref name="aliases"/>, and the groups are told apart by them (MIX-03). The
+    /// statement may be split by the values of a list it has, a group is in one part only.
+    /// </summary>
+    internal AthenaAggregationQuery<T> PerGroup(IReadOnlyList<AthenaColumn> columns, IReadOnlyList<string> aliases)
+        => With(_query with
+        {
+            Columns = [.. columns.Select((column, i) => $"{column.ValueSql} AS {Quote(aliases[i])}"), .. _query.Columns],
+            GroupBy = [.. columns.Select(column => column.ValueSql), .. _query.GroupBy],
+            IsGroupedByInList = true
+        });
+
+    /// <summary>
+    /// The aggregates of no rows, as a group: what the engine answers for an aggregation without keys over no rows. The counts
+    /// are 0, the rest is null.
+    /// </summary>
+    internal AthenaAggregateRow EmptyRow()
+    {
+        var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in _query.Columns)
+        {
+            var at = item.LastIndexOf(" AS ", StringComparison.Ordinal);
+            var alias = item[(at + 4)..].Trim('"').Replace("\"\"", "\"", StringComparison.Ordinal);
+
+            values[alias] = item.StartsWith("count(", StringComparison.Ordinal)
+                || item.StartsWith("count_if(", StringComparison.Ordinal)
+                || item.StartsWith("approx_distinct(", StringComparison.Ordinal)
+                ? "0"
+                : null;
+        }
+
+        return new AthenaAggregateRow(values);
+    }
 
     /// <summary>
     /// Adds the select items, the grouping, <c>HAVING</c>, <c>ORDER BY</c> and paging the request asks for.
@@ -320,8 +376,8 @@ public sealed class AthenaAggregationQuery<T> where T : class
                     ? new AthenaUnnest(elementColumn.Sql, false)
                     : throw new GraphQLException("`groupByElement` cannot be used: the entity unnests an array already."),
             IsAggregate = true,
-            Skip = context.ArgumentValue<int?>("skip"),
-            Take = context.ArgumentValue<int?>("take")
+            Skip = Argument<int?>(context, "skip"),
+            Take = Argument<int?>(context, "take")
         };
     }
 

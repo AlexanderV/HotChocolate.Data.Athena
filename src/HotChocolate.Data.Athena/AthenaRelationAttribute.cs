@@ -31,7 +31,7 @@ namespace HotChocolate.Data.Athena;
 /// in the same order: <c>"Region,Number"</c>. A related row belongs to a parent when all of them are equal.
 /// </param>
 [AttributeUsage(AttributeTargets.Property)]
-public sealed class AthenaRelationAttribute(string tableName, string parentKey, string childKey)
+public class AthenaRelationAttribute(string tableName, string parentKey, string childKey)
     : ObjectFieldDescriptorAttribute
 {
     public string TableName { get; } = tableName;
@@ -148,24 +148,7 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
         var property = member as PropertyInfo
             ?? throw new InvalidOperationException("[AthenaRelation] can only be applied to a property.");
 
-        // A wrong name fails the schema, not the first request.
-        _ = Table;
-
-        if (ParentKeys.Concat(ChildKeys).Any(string.IsNullOrEmpty) || ParentKeys.Length != ChildKeys.Length)
-        {
-            throw new SchemaException(SchemaErrorBuilder.New()
-                .SetMessage(
-                    $"The keys of the relation `{property.DeclaringType!.Name}.{property.Name}` do not match: `{ParentKey}` and `{ChildKey}` "
-                    + "have to name the same number of properties, separated by commas.")
-                .Build());
-        }
-
-        if (MaxPerParent < 0)
-        {
-            throw new SchemaException(SchemaErrorBuilder.New()
-                .SetMessage($"{nameof(MaxPerParent)} of the relation `{property.DeclaringType!.Name}.{property.Name}` must not be negative.")
-                .Build());
-        }
+        CheckDeclaration(property);
 
         var childType = GetElementType(property.PropertyType) ?? property.PropertyType;
         var isMany = childType != property.PropertyType;
@@ -182,7 +165,8 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
                 this,
                 property.DeclaringType!,
                 isMany,
-                isConnection)!;
+                isConnection,
+                false)!;
         }
         catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException reason)
         {
@@ -232,6 +216,29 @@ public sealed class AthenaRelationAttribute(string tableName, string parentKey, 
         {
             throw new SchemaException(SchemaErrorBuilder.New()
                 .SetMessage($"The relation `{property.DeclaringType!.Name}.{property.Name}` reads one row: {nameof(MaxPerParent)} has no meaning there.")
+                .Build());
+        }
+    }
+
+    /// <summary>What a relation of any kind needs: a table that can be named, keys that match, a limit that is not negative.</summary>
+    internal void CheckDeclaration(PropertyInfo property)
+    {
+        // A wrong name fails the schema, not the first request.
+        _ = Table;
+
+        if (ParentKeys.Concat(ChildKeys).Any(string.IsNullOrEmpty) || ParentKeys.Length != ChildKeys.Length)
+        {
+            throw new SchemaException(SchemaErrorBuilder.New()
+                .SetMessage(
+                    $"The keys of the relation `{property.DeclaringType!.Name}.{property.Name}` do not match: `{ParentKey}` and `{ChildKey}` "
+                    + "have to name the same number of properties, separated by commas.")
+                .Build());
+        }
+
+        if (MaxPerParent < 0)
+        {
+            throw new SchemaException(SchemaErrorBuilder.New()
+                .SetMessage($"{nameof(MaxPerParent)} of the relation `{property.DeclaringType!.Name}.{property.Name}` must not be negative.")
                 .Build());
         }
     }
@@ -289,12 +296,14 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
     private readonly AthenaColumn? _childPartition;
     private readonly bool _isMany;
     private readonly bool _isConnection;
+    private readonly bool _isAggregate;
 
-    public AthenaRelationResolver(AthenaRelationAttribute relation, Type parentType, bool isMany, bool isConnection)
+    public AthenaRelationResolver(AthenaRelationAttribute relation, Type parentType, bool isMany, bool isConnection, bool isAggregate)
     {
         _relation = relation;
         _isMany = isMany;
         _isConnection = isConnection;
+        _isAggregate = isAggregate;
 
         relation.RequirePlainKeys(parentType, typeof(TChild));
 
@@ -397,21 +406,34 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
 
         var keys = _parentKeys.Select(key => key.GetValue(parent)).ToArray();
         var partition = _parentPartition?.GetValue(parent);
+        var scope = context.RequestServices.GetRequiredService<AthenaRequestScope>();
 
         // A parent without a key, or without the partition its rows are in, has no related rows.
         if (keys.Any(key => key is null) || (_parentPartition is not null && partition is null))
         {
+            // The aggregate of no rows is read like that of any parent: it counts none (MIX-03).
+            if (_isAggregate)
+            {
+                return await scope.GetOrAddLoader(context.Selection, () => CreateAggregateLoader(context))
+                    .LoadAsync(AggregateLoader.NoKey, context.RequestAborted);
+            }
+
             return _isConnection
                 ? new Connection<TChild>([], new ConnectionPageInfo(false, false, null, null), 0)
                 : _isMany ? new List<TChild>() : null;
         }
 
-        var scope = context.RequestServices.GetRequiredService<AthenaRequestScope>();
-
         var key = NormalizeKey(keys);
         var loaderKey = partition is null
             ? key
             : (key, Normalize(partition, _parentPartition!, _childPartition!));
+
+        // The aggregates of the related rows of every parent are read with one query (MIX-03).
+        if (_isAggregate)
+        {
+            return await scope.GetOrAddLoader(context.Selection, () => CreateAggregateLoader(context))
+                .LoadAsync(loaderKey, context.RequestAborted);
+        }
 
         // Every parent of the page resolves the same selection and shares its loader.
         if (_isConnection)
@@ -574,6 +596,115 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
             return children
                 .Where(child => KeyOf(child, childKeys) is not null && childPartition!.Property.GetValue(child) is not null)
                 .ToLookup(child => (object)(KeyOf(child, childKeys)!, childPartition!.Property.GetValue(child)!));
+        }
+    }
+
+    // The aggregate of the related rows of each parent (MIX-03): the rows of all parents of the batch are grouped by the key of
+    // the relation in one statement.
+    private AggregateLoader CreateAggregateLoader(IResolverContext context)
+    {
+        var aggregation = context.AthenaAggregation<TChild>(_relation.Table).Revise(_relation.Restrict);
+
+        if (_relation.AllowFullScan)
+        {
+            aggregation = aggregation.AllowFullScan();
+        }
+
+        var options = AthenaResolverContextExtensions.GetOptions(context, typeof(TChild));
+
+        return new AggregateLoader(
+            aggregation,
+            _childKeys,
+            _childPartition,
+            options.MaxLimit,
+            new AthenaBatchScheduler(options.RelationBatchWindow));
+    }
+
+    private sealed class AggregateLoader(
+        AthenaAggregationQuery<TChild> query,
+        AthenaColumn[] childKeys,
+        AthenaColumn? childPartition,
+        int maxRows,
+        IBatchScheduler scheduler)
+        : BatchDataLoader<object, AthenaAggregateRow>(scheduler, new DataLoaderOptions())
+    {
+        /// <summary>The key of a parent that has none: it has no related rows, and this is what its aggregate counts.</summary>
+        public static readonly object NoKey = new();
+
+        private const string KeyAlias = "athena_pk";
+        private const string PartitionAlias = "athena_pp";
+
+        protected override async Task<IReadOnlyDictionary<object, AthenaAggregateRow>> LoadBatchAsync(
+            IReadOnlyList<object> keys,
+            CancellationToken cancellationToken)
+        {
+            var real = keys.Where(key => !ReferenceEquals(key, NoKey)).ToArray();
+            var found = new Dictionary<object, AthenaAggregateRow>();
+
+            if (real.Length > 0)
+            {
+                foreach (var row in await Source(real).ExecuteAsync(
+                    executable => executable.Take(maxRows).RequireComplete(),
+                    cancellationToken))
+                {
+                    if (GroupOf(row) is { } group)
+                    {
+                        found.TryAdd(group, row);
+                    }
+                }
+            }
+
+            // A parent with no related rows is a group of no rows: the counts are 0, the rest is null.
+            var empty = query.EmptyRow();
+
+            return keys.ToDictionary(key => key, key => found.GetValueOrDefault(key) ?? empty);
+        }
+
+        // The rows of the keys, one group of each; of the partitions of the parents when the relation says so.
+        private AthenaAggregationQuery<TChild> Source(object[] keys)
+        {
+            var columns = childPartition is null ? childKeys : [.. childKeys, childPartition];
+            var aliases = columns.Select((_, i) => i == childKeys.Length ? PartitionAlias : KeyAlias + i).ToArray();
+            var source = query;
+            IReadOnlyCollection<object> values = keys;
+
+            if (childPartition is not null)
+            {
+                var pairs = keys.Select(key => ((object Key, object Partition))key).ToArray();
+
+                source = source.WhereIn(childPartition, [.. pairs.Select(pair => pair.Partition).Distinct()]);
+                values = [.. pairs.Select(pair => pair.Key).Distinct()];
+            }
+
+            source = childKeys.Length == 1
+                ? source.WhereIn(childKeys[0], [.. values])
+                : source.WhereInTuples(childKeys, [.. values.Cast<AthenaKeyTuple>()]);
+
+            return source.PerGroup(columns, aliases);
+        }
+
+        // The key of the parent the row of the group belongs to, as the parents are looked up by it.
+        private object? GroupOf(AthenaAggregateRow row)
+        {
+            var values = childKeys
+                .Select((column, i) => row.GetValue(KeyAlias + i, Unwrap(column.Property.PropertyType)))
+                .ToArray();
+
+            if (values.Any(value => value is null))
+            {
+                return null;
+            }
+
+            object key = childKeys.Length == 1 ? values[0]! : new AthenaKeyTuple(values!);
+
+            if (childPartition is null)
+            {
+                return key;
+            }
+
+            return row.GetValue(PartitionAlias, Unwrap(childPartition.Property.PropertyType)) is { } partition
+                ? (key, partition)
+                : null;
         }
     }
 

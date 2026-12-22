@@ -53,6 +53,7 @@ SELECT "id", "zone" FROM "logs" WHERE ("deleted" = false) AND "zone" IN ('A', 'B
 
 - [SRC-02](SRC-02-declarative-relations.md) — Декларативні зв'язки
 - [SRC-03](SRC-03-rows-per-parent.md) — Не більше N дочірніх рядків на кожного батька
+- [MIX-03](MIX-03-relation-aggregates.md) — Агрегат зв'язку: `Predicate` діє й там
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати
 - [BUG-21](BUG-21-relation-batch-window.md) — Вікно пакетування зв'язків
 - [API-20](API-20-settings-layers.md) — Шари налаштувань

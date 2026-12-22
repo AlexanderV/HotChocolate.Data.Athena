@@ -804,6 +804,13 @@ public class Customer
     [UseAthenaArguments(AthenaArguments.Paging)]
     [UseSorting]
     public List<Order> TopOrder { get; set; } = [];
+
+    // MIX-03: the count and the totals of the orders of the customer, one statement for all customers.
+    [AthenaRelationAggregate<Order>("memory.default.orders", nameof(Id), nameof(Order.Customer))]
+    public AthenaAggregateRow? OrderStats { get; set; }
+
+    [AthenaRelationAggregate<Order>("memory.default.orders", nameof(Id), nameof(Order.Customer), Predicate = "\"amount\" > 15", Name = "BigOrderStats")]
+    public AthenaAggregateRow? BigOrderStats { get; set; }
 }
 
 public class Metric
