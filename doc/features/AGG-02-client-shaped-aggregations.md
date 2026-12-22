@@ -58,6 +58,7 @@ GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LI
 | `min`, `max` | усі скалярні колонки, тип як у колонки |
 | `having` | `{ function, field, eq, neq, gt, gte, lt, lte }`; `field` не потрібне лише для `COUNT` |
 | `order` | `{ key }` для ключа групування або `{ function, field }` для агрегата, плюс `direction` |
+| `OrderAggregateConnection`, `OrderAggregateEdge` | сторінки груп із курсорами (`first`, `after`), коли поле оголошене з `Connection = true`: без `skip`, `take`, `grouping`, `groupingSets` ([MIX-04](MIX-04-aggregate-cursor-paging.md)) |
 | `grouping` | `DEFAULT`, `ROLLUP`, `CUBE` |
 
 ## Особливості й обмеження
@@ -78,6 +79,7 @@ GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LI
 - [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
 - [MIX-02](MIX-02-nested-row-aggregates.md) — Групування й агрегати за вкладеними полями `row`
 - [MIX-03](MIX-03-relation-aggregates.md) — Та сама агрегація як поле зв'язку: один об'єкт на батька
+- [MIX-04](MIX-04-aggregate-cursor-paging.md) — Групи сторінками з курсорами: поле-з'єднання
 - [COST-02](COST-02-partition-filter-guard.md) — Обов'язковий фільтр по партиціях
 - [COST-04](COST-04-scan-budget.md) — Бюджет сканування на GraphQL-запит
 - [SEC-02](SEC-02-server-predicates.md) — Серверні предикати

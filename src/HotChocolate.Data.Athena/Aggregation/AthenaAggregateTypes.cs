@@ -5,6 +5,7 @@ using HotChocolate.Language;
 using HotChocolate.Types;
 using HotChocolate.Types.Descriptors;
 using HotChocolate.Types.Descriptors.Configurations;
+using HotChocolate.Types.Pagination;
 
 namespace HotChocolate.Data.Athena;
 
@@ -131,6 +132,13 @@ public sealed class UseAthenaAggregationAttribute<T> : ObjectFieldDescriptorAttr
         set => _settings.MaxFieldFilters = value;
     }
 
+    /// <inheritdoc cref="AthenaAggregationSettings.Connection"/>
+    public bool Connection
+    {
+        get => _settings.Connection;
+        set => _settings.Connection = value;
+    }
+
     protected override void OnConfigure(
         IDescriptorContext context,
         IObjectFieldDescriptor descriptor,
@@ -186,7 +194,9 @@ internal static class AthenaAggregationField
 
         var use = new AthenaTypeUse(descriptor.Extend().Configuration.Dependencies);
 
-        descriptor.Extend().Configuration.Type = use.NonNullList(types.Aggregate(model));
+        descriptor.Extend().Configuration.Type = settings.Connection
+            ? use.NonNull(types.Connection(model))
+            : use.NonNullList(types.Aggregate(model));
 
         if (model.KeyColumns.Length > 0)
         {
@@ -218,12 +228,13 @@ internal static class AthenaAggregationField
             descriptor.Argument("order", a => a.Extend().Configuration.Type = use.List(types.OrderInput(model)));
         }
 
-        if (model.HasGrouping)
+        // The groups of a page have to be told apart by their keys, a subtotal has none (MIX-04).
+        if (model.HasGrouping && !settings.Connection)
         {
             descriptor.Argument("grouping", a => a.Extend().Configuration.Type = use.Nullable(types.GroupingEnum(model)));
         }
 
-        if (model.HasSets)
+        if (model.HasSets && !settings.Connection)
         {
             descriptor.Argument("groupingSets", a =>
             {
@@ -232,9 +243,18 @@ internal static class AthenaAggregationField
             });
         }
 
-        descriptor
-            .Argument("skip", a => a.Type<IntType>())
-            .Argument("take", a => a.Type<IntType>());
+        if (settings.Connection)
+        {
+            descriptor
+                .Argument("first", a => a.Type<IntType>().Description("The number of groups of the page."))
+                .Argument("after", a => a.Type<StringType>().Description("The cursor of the group the page follows."));
+        }
+        else
+        {
+            descriptor
+                .Argument("skip", a => a.Type<IntType>())
+                .Argument("take", a => a.Type<IntType>());
+        }
 
         if (settings.FullScan)
         {
@@ -369,6 +389,54 @@ internal sealed class AthenaAggregationTypes
 
                 field.Extend().Configuration.Type = use.NonNull(Fields(model, function));
             }
+        }));
+
+    /// <summary>The pages of the groups (MIX-04), e.g. <c>OrderAggregateConnection</c>.</summary>
+    public AthenaTypeRef Connection(AthenaAggregationModel model)
+        => Get($"{model.Name}AggregateConnection", model.Signature, name => new ObjectType(descriptor =>
+        {
+            var use = new AthenaTypeUse(descriptor.Extend().Configuration.Dependencies);
+
+            descriptor.Name(name);
+
+            // The page types of Hot Chocolate have totalCountCapped beside totalCount: it is added by the runtime type.
+            descriptor.Extend().Configuration.RuntimeType = typeof(Connection<AthenaAggregateRow>);
+
+            descriptor.Field("edges")
+                .Description("The groups of the page, each with its cursor.")
+                .Resolve(context => new ValueTask<object?>(context.Parent<Connection<AthenaAggregateRow>>().Edges))
+                .Extend().Configuration.Type = use.List(Edge(model));
+
+            descriptor.Field("nodes")
+                .Description("The groups of the page.")
+                .Resolve(context => new ValueTask<object?>(context.Parent<Connection<AthenaAggregateRow>>().Edges.Select(edge => edge.Node).ToArray()))
+                .Extend().Configuration.Type = use.List(Aggregate(model));
+
+            descriptor.Field("pageInfo")
+                .Type<NonNullType<HotChocolate.Types.Pagination.PageInfoType>>()
+                .Resolve(context => new ValueTask<object?>(context.Parent<Connection<AthenaAggregateRow>>().Info));
+
+            descriptor.Field("totalCount")
+                .Description("The number of the groups the filter leaves, those of the pages before this one included.")
+                .Type<NonNullType<IntType>>()
+                .Resolve(context => new ValueTask<object?>(context.Parent<Connection<AthenaAggregateRow>>().TotalCount));
+        }));
+
+    private AthenaTypeRef Edge(AthenaAggregationModel model)
+        => Get($"{model.Name}AggregateEdge", model.Signature, name => new ObjectType(descriptor =>
+        {
+            var use = new AthenaTypeUse(descriptor.Extend().Configuration.Dependencies);
+
+            descriptor.Name(name);
+
+            descriptor.Field("cursor")
+                .Description("Where the pages go on after this group.")
+                .Type<NonNullType<StringType>>()
+                .Resolve(context => new ValueTask<object?>(context.Parent<IEdge<AthenaAggregateRow>>().Cursor));
+
+            descriptor.Field("node")
+                .Resolve(context => new ValueTask<object?>(context.Parent<IEdge<AthenaAggregateRow>>().Node))
+                .Extend().Configuration.Type = use.NonNull(Aggregate(model));
         }));
 
     /// <summary>Whether each key is aggregated away in a row, e.g. <c>OrderAggregateRolledUp</c>.</summary>

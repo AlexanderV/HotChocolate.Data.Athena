@@ -58,7 +58,7 @@ SELECT "id", "region" FROM "sales"."orders" WHERE "id" = 'o-1' LIMIT 1
 
 | Властивість | Що задає | Типово |
 | --- | --- | --- |
-| `Fields` | які поля генерувати (`List`, `Page`, `Connection`, `Aggregate`, `ByKey`) | усі, що сутність може мати |
+| `Fields` | які поля генерувати (`List`, `Page`, `Connection`, `Aggregate`, `ByKey`, `AggregateConnection`) | усі, що сутність може мати, крім `AggregateConnection`: групи сторінками з курсорами просять за назвою ([MIX-04](MIX-04-aggregate-cursor-paging.md)) |
 | `SingularName` | ім'я поля за ключем; без нього такого поля немає | немає |
 | `Arguments` | аргументи списку: `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample`; сторінка й курсорна пагінація мають ті самі, крім `skip` / `take` | `Paging \| Distinct` |
 | `Filtering`, `Sorting` | аргументи `where` і `order` | так |

@@ -46,13 +46,14 @@ ORDER BY "kind" DESC, "id" ASC LIMIT 3
 - Без `first` і `last` сторінка має `DefaultPageSize` поля (типово 10 у Hot Chocolate; `[UsePaging(DefaultPageSize = …)]`), не `DefaultLimit`; `MaxLimit` обрізає будь-який розмір.
 - Підтримується лише рух уперед (`first` / `after`); `last` / `before` вимкніть через `AllowBackwardPagination = false`. `hasPreviousPage` дорівнює `true`, коли передано `after`.
 - `totalCount` рахується без умови курсора і лише тоді, коли його запитано.
-- Для агрегацій ([AGG-01](AGG-01-aggregations.md)) курсорна пагінація не підтримується — використовуйте offset.
+- Для агрегацій ([AGG-01](AGG-01-aggregations.md)) курсорні сторінки — окреме поле-з'єднання з `Connection = true` ([MIX-04](MIX-04-aggregate-cursor-paging.md)); поле-список читається зсувом (`skip`, `take`).
 - Некоректний курсор повертає помилку `ATHENA_INVALID_CURSOR`.
 
 ## Пов'язані пункти
 
 - [API-04](API-04-stored-result-paging.md) — Сторінки зі збереженого результату: наступна сторінка без нового запиту
 - [AGG-01](AGG-01-aggregations.md) — Агрегації
+- [MIX-04](MIX-04-aggregate-cursor-paging.md) — Курсорна пагінація для агрегацій
 - [SEC-13](SEC-13-cursor-encryption.md) — Шифрування вмісту курсора
 - [SEC-18](SEC-18-cursor-key-rotation.md) — Ротація ключа підпису курсорів
 - [GQL-11](GQL-11-defer.md) — `@defer` для `totalCount`

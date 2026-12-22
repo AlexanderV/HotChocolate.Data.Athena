@@ -89,6 +89,16 @@ public sealed class AthenaAggregateRow
         _nonFinite = nonFinite;
     }
 
+    /// <summary>The groups of a result, a row each.</summary>
+    internal static AthenaAggregateRow[] From(AthenaResultSet result, AthenaNonFiniteHandling nonFinite)
+        => result.Rows
+            .Select(row => new AthenaAggregateRow(
+                result.Columns
+                    .Select((column, i) => (column, value: i < row.Count ? row[i] : null))
+                    .ToDictionary(x => x.column, x => x.value, StringComparer.OrdinalIgnoreCase),
+                nonFinite))
+            .ToArray();
+
     /// <summary>
     /// Returns the value of the result column <paramref name="alias"/>, or <c>null</c> when it was not computed.
     /// </summary>

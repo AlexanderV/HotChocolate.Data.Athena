@@ -42,6 +42,13 @@ public enum AthenaEntityFields
     /// <summary><c>order(id)</c>: one row by the key of the entity; needs <see cref="AthenaEntityOptions.SingularName"/>.</summary>
     ByKey = 16,
 
+    /// <summary>
+    /// <c>ordersAggregateConnection(where, groupBy, …, first, after)</c>: the groups of the aggregation in pages with cursors
+    /// (MIX-04). It is not in <see cref="All"/>: it is another field for every entity, so it is asked for by name.
+    /// </summary>
+    AggregateConnection = 32,
+
+    /// <summary>The fields an entity has when it is not told which: the aggregate connection has to be asked for.</summary>
     All = List | Page | Connection | Aggregate | ByKey
 }
 
@@ -130,6 +137,8 @@ internal sealed record AthenaEntityRegistration(
 
     public string AggregateName => Name + "Aggregate";
 
+    public string AggregateConnectionName => Name + "AggregateConnection";
+
     public IEnumerable<string> FieldNames
     {
         get
@@ -157,6 +166,11 @@ internal sealed record AthenaEntityRegistration(
             if (Fields.HasFlag(AthenaEntityFields.Aggregate))
             {
                 yield return AggregateName;
+            }
+
+            if (Fields.HasFlag(AthenaEntityFields.AggregateConnection))
+            {
+                yield return AggregateConnectionName;
             }
 
             if (Fields.HasFlag(AthenaEntityFields.ByKey))
@@ -260,6 +274,21 @@ internal static class AthenaEntityFieldBuilder
                 options.Aggregation?.Invoke(settings);
             });
             field.Resolve(async context => await context.AthenaAggregation<T>(table).ExecuteAsync(context.RequestAborted));
+            field.Extend().Configuration.Features.Set(new AthenaFieldShape(typeof(T), table));
+        }
+
+        if (fields.HasFlag(AthenaEntityFields.AggregateConnection))
+        {
+            var field = descriptor.Field(registration.AggregateConnectionName).Description(options.Description);
+
+            field.UseAthenaAggregation<T>(settings =>
+            {
+                settings.RequiredFiltering = options.RequiredFiltering;
+                settings.FullScan = options.Arguments.HasFlag(AthenaArguments.FullScan);
+                options.Aggregation?.Invoke(settings);
+                settings.Connection = true;
+            });
+            field.Resolve(async context => await context.AthenaAggregation<T>(table).ToConnectionAsync(context, context.RequestAborted));
             field.Extend().Configuration.Features.Set(new AthenaFieldShape(typeof(T), table));
         }
 

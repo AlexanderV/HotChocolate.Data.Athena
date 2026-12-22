@@ -123,6 +123,15 @@ public sealed class AthenaAggregationSettings
 
     /// <summary>The most fields of one request that may carry a <c>where</c>; not limited when 0.</summary>
     public int MaxFieldFilters { get; set; } = 8;
+
+    /// <summary>
+    /// The field is a connection of the groups (MIX-04): <c>first</c> and <c>after</c> take the place of <c>skip</c> and
+    /// <c>take</c>, the result has <c>edges { cursor node }</c>, <c>nodes</c>, <c>pageInfo</c> and <c>totalCount</c>, and the
+    /// resolver returns <c>context.AthenaAggregation&lt;T&gt;(table).ToConnectionAsync(context)</c>. The pages follow the groups by
+    /// their order, and the groups have to be told apart by their keys: <c>grouping</c> and <c>groupingSets</c> make subtotals
+    /// that have no keys of their own, so the field does not have them. Off by default.
+    /// </summary>
+    public bool Connection { get; set; }
 }
 
 /// <summary>
@@ -215,6 +224,7 @@ internal sealed class AthenaAggregationModel
             ? settings.MaxCollected
             : throw new ArgumentException($"`{nameof(settings.MaxCollected)}` has to be positive.");
 
+        IsConnection = settings.Connection;
         HasFieldFilters = settings.FieldFilters;
         MaxFieldFilters = settings.MaxFieldFilters >= 0
             ? settings.MaxFieldFilters
@@ -267,6 +277,9 @@ internal sealed class AthenaAggregationModel
     public bool HasSets { get; }
 
     public int MaxGroupingSets { get; }
+
+    /// <summary>The field is a connection of the groups, see <see cref="AthenaAggregationSettings.Connection"/>.</summary>
+    public bool IsConnection { get; }
 
     /// <summary>The fields of the functions have the argument <c>where</c>.</summary>
     public bool HasFieldFilters { get; }

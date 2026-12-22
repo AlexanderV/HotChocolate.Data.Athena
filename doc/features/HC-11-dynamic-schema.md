@@ -67,7 +67,7 @@ builder.Services
 | Що | Типово | Як змінити |
 | --- | --- | --- |
 | тип | назва таблиці зі словами з великої літери: `audit_log` — `AuditLog` | `Table(name, t => t.TypeName = …)`, `o.TypeName = table => …` |
-| поле списку | назва типу з малої літери: `auditLog`; решта — `auditLogPage`, `auditLogConnection`, `auditLogAggregate` | `t.FieldName`, `o.FieldName = table => …` |
+| поле списку | назва типу з малої літери: `auditLog`; решта — `auditLogPage`, `auditLogConnection`, `auditLogAggregate`, а за назвою — `auditLogAggregateConnection` ([MIX-04](MIX-04-aggregate-cursor-paging.md)) | `t.FieldName`, `o.FieldName = table => …` |
 | поле за ключем | немає | `t.SingularName` |
 | ключ | колонка `id`, якщо вона є | `t.Key` |
 

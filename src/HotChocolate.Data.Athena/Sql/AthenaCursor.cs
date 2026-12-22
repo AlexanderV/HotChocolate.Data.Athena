@@ -22,8 +22,11 @@ public static class AthenaCursor
         IReadOnlyList<AthenaSortItem> orderBy,
         AthenaCursorKeys? keys = null,
         string binding = "")
+        => Encode(orderBy.Select(o => o.Column.Property.GetValue(row)).ToArray(), keys, binding);
+
+    /// <summary>A cursor of the values the order is made of, in its order (the groups of an aggregation, MIX-04).</summary>
+    internal static string Encode(IReadOnlyList<object?> values, AthenaCursorKeys? keys, string binding)
     {
-        var values = orderBy.Select(o => o.Column.Property.GetValue(row)).ToArray();
         var content = JsonSerializer.SerializeToUtf8Bytes(values, s_jsonOptions);
 
         return keys is null ? Convert.ToBase64String(content) : keys.Protect(content, Purpose, binding);
@@ -35,19 +38,24 @@ public static class AthenaCursor
         IReadOnlyList<AthenaSortItem> orderBy,
         AthenaCursorKeys? keys = null,
         string binding = "")
+        => Decode(cursor, orderBy.Select(o => o.Column.Property.PropertyType).ToArray(), keys, binding);
+
+    /// <summary>The values of a cursor of the given types, in the order they were written (MIX-04).</summary>
+    /// <exception cref="GraphQLException">The cursor does not fit the query or its signature is wrong.</exception>
+    internal static object?[] Decode(string cursor, IReadOnlyList<Type> types, AthenaCursorKeys? keys, string binding)
     {
         try
         {
             using var document = JsonDocument.Parse(keys is null ? Convert.FromBase64String(cursor) : keys.Unprotect(cursor, Purpose, binding));
             var elements = document.RootElement.EnumerateArray().ToArray();
 
-            if (elements.Length != orderBy.Count)
+            if (elements.Length != types.Count)
             {
                 throw new FormatException("The cursor does not match the sort order.");
             }
 
             return elements
-                .Select((element, i) => element.Deserialize(orderBy[i].Column.Property.PropertyType, s_jsonOptions))
+                .Select((element, i) => element.Deserialize(types[i], s_jsonOptions))
                 .ToArray();
         }
         catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException)
@@ -75,6 +83,16 @@ public static class AthenaCursor
         IReadOnlyList<AthenaSortItem> orderBy,
         IReadOnlyList<object?> values,
         bool backward = false)
+        => CreatePredicate(
+            orderBy.Select(item => new AthenaCursorKey(item.KeySql, item.Descending, item.NullsFirst, item.IsNullable, item.MayBeNan, item.Column.ToStored)).ToArray(),
+            values,
+            backward);
+
+    /// <summary>The same for the items of any order: the groups of an aggregation are ordered by what they compute (MIX-04).</summary>
+    internal static string CreatePredicate(
+        IReadOnlyList<AthenaCursorKey> orderBy,
+        IReadOnlyList<object?> values,
+        bool backward)
     {
         // A branch is a single comparison or a composite that needs parentheses next to other branches.
         var branches = new List<(string Sql, bool IsComposite)>();
@@ -83,9 +101,9 @@ public static class AthenaCursor
         for (var i = 0; i < orderBy.Count; i++)
         {
             var item = orderBy[i];
-            var key = item.KeySql;
+            var key = item.Sql;
             // The column is compared with what it holds, not with the value of the property (TYPE-05).
-            var value = item.Column.ToStored(values[i]);
+            var value = item.ToStored(values[i]);
             var isNan = item.MayBeNan && value is double.NaN or float.NaN;
 
             // Whether NULL comes after the values in the direction the page is read: it stands last in the order (the default of
@@ -158,3 +176,17 @@ public static class AthenaCursor
         };
     }
 }
+
+/// <summary>
+/// What a cursor needs to know of an item of the order: the expression that is compared, the direction, where <c>NULL</c> stands
+/// and which values the engine cannot compare, see <see cref="AthenaCursor.CreatePredicate(IReadOnlyList{AthenaCursorKey}, IReadOnlyList{object?}, bool)"/>.
+/// </summary>
+/// <param name="Sql">The expression the rows are ordered by.</param>
+/// <param name="ToStored">Turns the value of the cursor into what the expression holds.</param>
+internal readonly record struct AthenaCursorKey(
+    string Sql,
+    bool Descending,
+    bool NullsFirst,
+    bool IsNullable,
+    bool MayBeNan,
+    Func<object?, object?> ToStored);

@@ -66,6 +66,11 @@ public class Query
     public Task<IReadOnlyList<AthenaAggregateRow>> GetOrdersAggregate(IResolverContext context, CancellationToken ct)
         => context.AthenaAggregation<Order>(Table).ExecuteAsync(ct);
 
+    // MIX-04: the groups in pages with cursors.
+    [UseAthenaAggregation<Order>(Connection = true)]
+    public Task<Connection<AthenaAggregateRow>> GetOrdersAggregateConnection(IResolverContext context, CancellationToken ct)
+        => context.AthenaAggregation<Order>(Table).ToConnectionAsync(context, ct);
+
     [UseAthenaArguments(AthenaArguments.Paging | AthenaArguments.Distinct | AthenaArguments.Sample)]
     [UseSorting]
     public IExecutable<Order> GetOrdersWithArguments(IResolverContext context) => context.AthenaQuery<Order>(Table);

@@ -322,6 +322,7 @@
 | [AGG-25](features/AGG-25-rolled-up-marks.md) позначка підсумку | `rolledUp { zone species }`: `true` у підсумку, `false` у групі, `null`, коли за колонкою не групують | `RolledUp` у C#; поле є, коли `Groupings` дозволяє `Rollup`, `Cube` або `Sets` ([AGG-21](features/AGG-21-aggregation-settings.md)) | `order` і `having` за позначкою |
 | [AGG-21](features/AGG-21-aggregation-settings.md) дозволене в агрегації | бачить дозволене у схемі: звужені enum колонок, функцій, режимів, одиниць часу | `[UseAthenaAggregation<T>(Functions, GroupByFields, AggregateFields, Groupings, MaxGroupKeys, DefaultGroupBy, TimeUnits, TimeZones, DefaultTimeZone)]`, `descriptor.UseAthenaAggregation<T>(...)`; ліміти груп — `[AthenaSettings]` на полі | на користувача — [HC-17](features/HC-17-final-query-stage.md), над текстом SQL; типові значення на сутність |
 | [MIX-02](features/MIX-02-nested-row-aggregates.md) групування й агрегати за полями `row` | `groupBy`, `groupingSets`, `ROLLUP`, `timeBuckets`, `having`, `order`, функції: поля рядка на всю глибину (`addressCity`, `ADDRESS_CITY`) | `GroupByFields`/`AggregateFields`/`DefaultGroupBy` називають поле через крапку (`Origin.City`); `AthenaAggregate` — `o => o.Address.City`; права й маски колонки, що містить рядок | масиви всередині рядка, курсорні сторінки (MIX-04) |
+| [MIX-04](features/MIX-04-aggregate-cursor-paging.md) курсорна пагінація агрегацій | `first`, `after` на полі-з'єднанні, `order` (напрямок, `nulls`), `where`, `having`, `groupBy`, `timeBuckets`; `totalCount` лише коли вибрано | `Connection = true` у `[UseAthenaAggregation<T>]` чи `AthenaEntityFields.AggregateConnection` для сутності; `CursorSigningKey`; `DefaultLimit`, `MaxLimit`, `MaxTotalCount` | `last`, `before`, `grouping`, `groupingSets` на цьому полі; кожна сторінка рахує групи заново |
 
 ### SQL: джерела, зв'язки, формати таблиць
 
@@ -462,7 +463,7 @@
 | FLT-11, FLT-13 – FLT-19, FLT-22 | нові оператори у `where` | конвенція фільтра; вимкнення — [FLT-23](features/FLT-23-disable-filter-operators.md); складність — SEC-05 |
 | SRC-24, SRC-27 | аргументи на полі сутності: ключ `map`, шлях JSON, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
-| AGG-13 – AGG-16, AGG-19, AGG-20, MIX-04 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
+| AGG-13 – AGG-16, AGG-19, AGG-20 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
 | AGG-17, SRC-23, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |

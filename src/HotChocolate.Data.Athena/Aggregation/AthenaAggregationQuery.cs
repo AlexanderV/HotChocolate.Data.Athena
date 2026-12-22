@@ -5,6 +5,7 @@ using HotChocolate.Data.Projections.Context;
 using HotChocolate.Execution.Processing;
 using HotChocolate.Language;
 using HotChocolate.Resolvers;
+using HotChocolate.Types.Pagination;
 
 namespace HotChocolate.Data.Athena;
 
@@ -17,15 +18,18 @@ public sealed class AthenaAggregationQuery<T> where T : class
     private readonly Func<AthenaQueryDefinition, AthenaPrestoExecutable<AthenaAggregateRow>> _createExecutable;
     private readonly AthenaQueryDefinition _query;
     private readonly Action<AthenaSettings>? _settings;
+    private readonly AthenaGroupPage? _page;
 
     internal AthenaAggregationQuery(
         AthenaQueryDefinition query,
         Func<AthenaQueryDefinition, AthenaPrestoExecutable<AthenaAggregateRow>> createExecutable,
-        Action<AthenaSettings>? settings = null)
+        Action<AthenaSettings>? settings = null,
+        AthenaGroupPage? page = null)
     {
         _query = query;
         _createExecutable = createExecutable;
         _settings = settings;
+        _page = page;
     }
 
     /// <summary>
@@ -35,7 +39,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
     {
         ArgumentNullException.ThrowIfNull(configure);
 
-        return new AthenaAggregationQuery<T>(_query, _createExecutable, _settings + configure);
+        return new AthenaAggregationQuery<T>(_query, _createExecutable, _settings + configure, _page);
     }
 
     /// <summary>
@@ -121,16 +125,38 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
         var result = await executable.ToResultSetAsync(cancellationToken);
 
-        return result.Rows
-            .Select(row => new AthenaAggregateRow(
-                result.Columns
-                    .Select((column, i) => (column, value: i < row.Count ? row[i] : null))
-                    .ToDictionary(x => x.column, x => x.value, StringComparer.OrdinalIgnoreCase),
-                executable.Options.NonFiniteNumberHandling))
-            .ToArray();
+        return AthenaAggregateRow.From(result, executable.Options.NonFiniteNumberHandling);
     }
 
-    private AthenaAggregationQuery<T> With(AthenaQueryDefinition query) => new(query, _createExecutable, _settings);
+    /// <summary>
+    /// Reads the page of the groups that the arguments <c>first</c> and <c>after</c> of a connection field ask for (MIX-04): the
+    /// groups in the order of the field, the cursor of each made of the values it is ordered by, and, when the selection set has
+    /// it, the number of all the groups the filter leaves.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The field is not a connection: <see cref="AthenaAggregationSettings.Connection"/>.</exception>
+    public Task<Connection<AthenaAggregateRow>> ToConnectionAsync(IResolverContext context, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        var page = _page ?? throw new InvalidOperationException(
+            $"The field `{context.Selection.Field.Name}` is not a connection of groups: set Connection = true in its aggregation settings.");
+
+        var selection = context.GetSelectedField();
+        var executable = _createExecutable(_query);
+
+        if (_settings is not null)
+        {
+            executable = executable.WithSettings(_settings);
+        }
+
+        return executable.ReadGroupPageAsync(
+            page,
+            selection.IsSelected("edges") || selection.IsSelected("nodes") || selection.IsSelected("pageInfo"),
+            selection.IsSelected("totalCount"),
+            cancellationToken);
+    }
+
+    private AthenaAggregationQuery<T> With(AthenaQueryDefinition query) => new(query, _createExecutable, _settings, _page);
 
     /// <summary>Changes the statement before it runs.</summary>
     internal AthenaAggregationQuery<T> Revise(Func<AthenaQueryDefinition, AthenaQueryDefinition> change) => With(change(_query));
@@ -186,6 +212,15 @@ public sealed class AthenaAggregationQuery<T> where T : class
         AthenaQueryDefinition query,
         AthenaColumnGuard guard,
         AthenaOptions options)
+        => Shape(context, query, guard, options, out _);
+
+    /// <param name="page">What the cursors of a connection of groups are made of (MIX-04); <c>null</c> for a list.</param>
+    internal static AthenaQueryDefinition Shape(
+        IResolverContext context,
+        AthenaQueryDefinition query,
+        AthenaColumnGuard guard,
+        AthenaOptions options,
+        out AthenaGroupPage? page)
     {
         // A masked column is grouped and aggregated by its masked value.
         var columns = AthenaAggregateSchema.Columns(typeof(T)).Select(guard.Mask).ToArray();
@@ -279,8 +314,8 @@ public sealed class AthenaAggregationQuery<T> where T : class
             return (AthenaFieldFilters.Condition(context, selection, entityMap, guard, options), suffix);
         }
 
-        // Only the aggregates of the selection set are computed.
-        foreach (var selected in context.GetSelectedField().GetFields())
+        // Only the aggregates of the selection set are computed; a connection has the groups in `nodes` and in `edges { node }`.
+        foreach (var selected in GroupFields(context, model))
         {
             if (selected.Field.Name == "rolledUp")
             {
@@ -358,9 +393,41 @@ public sealed class AthenaAggregationQuery<T> where T : class
             throw AthenaFilterLimits.TooComplex($"`having` has more than {maxPredicates} conditions.");
         }
 
-        var orderBy = (Argument<IReadOnlyList<AthenaAggregateOrder>?>(context, "order") ?? [])
-            .Select(order => GetOrder(order, byProperty, keys, guard))
+        var order = (Argument<IReadOnlyList<AthenaAggregateOrder>?>(context, "order") ?? [])
+            .Select(item => GetOrder(item, byProperty, keys, guard))
             .ToArray();
+
+        IReadOnlyList<string> orderBy = order.Select(item => item.Sql).ToArray();
+        IReadOnlyList<string> groupFilter = [];
+
+        page = null;
+
+        if (model.IsConnection)
+        {
+            // The groups follow one another by what the client orders them by, and then by every key: no two groups have all of them equal.
+            var ordered = order
+                .Concat(keys.Where(key => order.All(item => item.Expression != key.Sql)).Select(key => OrderItem.OfKey(key)))
+                .Select((item, i) => item.InPage(i, options.NonFiniteNumberHandling))
+                .ToArray();
+
+            items.AddRange(ordered.Select(item => item.SelectSql));
+            orderBy = ordered.Select(item => item.PageSql).ToArray();
+
+            var cursors = ordered.Select(item => item.CursorKey).ToArray();
+            var binding = string.Join('|', keys.Select(k => k.Sql).Append("having").Concat(having).Append("order").Concat(orderBy).Concat(query.BoundPredicates));
+
+            page = new AthenaGroupPage(
+                ordered.Select(item => item.PageAlias).ToArray(),
+                ordered.Select(item => item.Type).ToArray(),
+                options.CursorKeys,
+                binding,
+                Argument<int?>(context, "first"));
+
+            if (Argument<string?>(context, "after") is { } after)
+            {
+                groupFilter = [AthenaCursor.CreatePredicate(cursors, AthenaCursor.Decode(after, page.Types, page.Signing, binding), backward: false)];
+            }
+        }
 
         return query with
         {
@@ -370,6 +437,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
             GroupingSets = groupingSets,
             Having = having,
             OrderByExpressions = orderBy,
+            GroupFilter = groupFilter.Count > 0 ? groupFilter : query.GroupFilter,
             Unnest = elementColumn is null
                 ? query.Unnest
                 : query.Unnest is null
@@ -612,13 +680,15 @@ public sealed class AthenaAggregationQuery<T> where T : class
         }
     }
 
-    private static string GetOrder(
+    private static OrderItem GetOrder(
         AthenaAggregateOrder order,
         Dictionary<string, AthenaColumn> byProperty,
         Key[] keys,
         AthenaColumnGuard guard)
     {
         string expression;
+        Type type;
+        bool nullable;
 
         if (order.Element is not null)
         {
@@ -626,6 +696,8 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
             expression = array?.Sql
                 ?? throw new GraphQLException($"`order` uses the element `{order.Element}`, which is not the `groupByElement`.");
+            type = AthenaAggregateSchema.ElementKeyType(array.Column);
+            nullable = true;
         }
         else if (order.Key is not null)
         {
@@ -638,10 +710,16 @@ public sealed class AthenaAggregationQuery<T> where T : class
             }
 
             expression = key.Sql;
+            type = AthenaAggregateSchema.KeyType(column);
+            nullable = column.IsNullable;
         }
         else if (order.Function is { } function)
         {
             expression = GetExpression(function, order.Field, order.Percentile, byProperty, "order", guard);
+            type = function == AthenaAggregateFunction.Count
+                ? typeof(long?)
+                : AthenaAggregateSchema.ResultType(function, byProperty[order.Field!]);
+            nullable = function != AthenaAggregateFunction.Count;
         }
         else
         {
@@ -655,7 +733,78 @@ public sealed class AthenaAggregationQuery<T> where T : class
             _ => string.Empty
         };
 
-        return $"{expression} {(order.Direction == AthenaSortDirection.Desc ? "DESC" : "ASC")}{nulls}";
+        var descending = order.Direction == AthenaSortDirection.Desc;
+
+        return new OrderItem(expression, $"{expression} {(descending ? "DESC" : "ASC")}{nulls}", descending, order.Nulls == AthenaNullOrder.First, type, nullable);
+    }
+
+    // The fields of the groups in the selection set: the groups themselves, or the nodes of a connection and the nodes of its edges.
+    private static IEnumerable<ISelectedField> GroupFields(IResolverContext context, AthenaAggregationModel model)
+    {
+        var field = context.GetSelectedField();
+
+        if (!model.IsConnection)
+        {
+            return field.GetFields();
+        }
+
+        return field.GetFields()
+            .SelectMany(child => child.Field.Name switch
+            {
+                "nodes" => child.GetFields(),
+                "edges" => child.GetFields().Where(edge => edge.Field.Name == "node").SelectMany(node => node.GetFields()),
+                _ => []
+            });
+    }
+
+    /// <summary>
+    /// An item of the order of the groups: the expression, its direction and the type of the value a cursor holds. The groups of a
+    /// page are ordered by the select items that carry them (MIX-04), so that the cursor reads them from the rows.
+    /// </summary>
+    private sealed record OrderItem(string Expression, string Sql, bool Descending, bool NullsFirst, Type Type, bool IsNullable)
+    {
+        public const string Prefix = "athena_o";
+
+        // The index of the item in its page, with the select item that holds its value.
+        public int Index { get; private init; }
+
+        private bool IsFloat => (Nullable.GetUnderlyingType(Type) ?? Type) == typeof(double) || (Nullable.GetUnderlyingType(Type) ?? Type) == typeof(float);
+
+        // A value the engine cannot compare is read as null unless the server keeps it: the cursor is made of what was read.
+        private bool NonFiniteAsNull { get; init; }
+
+        public string PageAlias => Quote(Prefix + Index);
+
+        public string SelectSql
+            => $"{(NonFiniteAsNull ? $"IF(is_finite({Expression}), {Expression})" : Expression)} AS {PageAlias}";
+
+        public string PageSql
+            => IsNullable && NullsFirst && MayBeNan
+                ? $"{PageAlias} IS NULL DESC, {PageAlias} {Direction}"
+                : $"{PageAlias} {Direction}{(NullsFirst && IsNullable ? " NULLS FIRST" : string.Empty)}";
+
+        private string Direction => Descending ? "DESC" : "ASC";
+
+        private bool MayBeNan => IsFloat && !NonFiniteAsNull;
+
+        public AthenaCursorKey CursorKey => new(PageAlias, Descending, NullsFirst, IsNullable || NonFiniteAsNull, MayBeNan, value => value);
+
+        public OrderItem InPage(int index, AthenaNonFiniteHandling handling)
+            => this with { Index = index, NonFiniteAsNull = IsFloat && handling != AthenaNonFiniteHandling.Keep };
+
+        // A key that is not in the order is read in ascending order.
+        public static OrderItem OfKey(Key key)
+        {
+            var isElement = AthenaAggregateSchema.ElementType(key.Column) is not null;
+
+            return new OrderItem(
+                key.Sql,
+                $"{key.Sql} ASC",
+                Descending: false,
+                NullsFirst: false,
+                isElement ? AthenaAggregateSchema.ElementKeyType(key.Column) : AthenaAggregateSchema.KeyType(key.Column),
+                isElement || key.Column.IsNullable);
+        }
     }
 
     private static string GetExpression(
@@ -706,3 +855,16 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
     private static string Quote(string alias) => PrestoSqlFormatter.QuoteIdentifier(alias);
 }
+
+/// <summary>What the cursors of a connection of groups are made of (MIX-04).</summary>
+/// <param name="Aliases">The select items that hold the values the groups are ordered by, in the order of the items.</param>
+/// <param name="Types">The types of those values, as the cursor writes and reads them.</param>
+/// <param name="Signing">Signs the cursors and hides their values, <c>null</c> without a signing key.</param>
+/// <param name="Binding">What the signature is bound to besides the values: the keys, the conditions and the order.</param>
+/// <param name="First">The size of the page the client asked for.</param>
+internal sealed record AthenaGroupPage(
+    IReadOnlyList<string> Aliases,
+    IReadOnlyList<Type> Types,
+    AthenaCursorKeys? Signing,
+    string Binding,
+    int? First);

@@ -194,9 +194,9 @@ public static class AthenaResolverContextExtensions
                     options),
                 options.Arguments);
 
-            return new AthenaAggregationQuery<T>(
-                AthenaAggregationQuery<T>.Shape(context, query, guard, options),
-                definition => Final(definition, options));
+            var shaped = AthenaAggregationQuery<T>.Shape(context, query, guard, options, out var page);
+
+            return new AthenaAggregationQuery<T>(shaped, definition => Final(definition, options), page: page);
         }
         catch (GraphQLException ex)
         {
