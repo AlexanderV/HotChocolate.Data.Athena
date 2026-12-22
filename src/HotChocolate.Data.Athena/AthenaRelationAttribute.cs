@@ -751,13 +751,13 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
             CancellationToken cancellationToken)
         {
             // The partitions of the parents come first: without them the whole child table is scanned for the keys.
-            AthenaPrestoExecutable<TChild> ForKeys(AthenaPrestoExecutable<TChild> source)
+            AthenaPrestoExecutable<TChild> ForKeys(AthenaPrestoExecutable<TChild> source, IReadOnlyCollection<object> parents)
                 => childPartition is null
-                    ? WhereKeys(source, childKeys, keys)
+                    ? WhereKeys(source, childKeys, parents)
                     : WhereKeys(
-                        source.WhereIn(childPartition, keys.Select(key => ((object Key, object Partition))key).Select(k => k.Partition).Distinct()),
+                        source.WhereIn(childPartition, parents.Select(key => ((object Key, object Partition))key).Select(k => k.Partition).Distinct()),
                         childKeys,
-                        keys.Select(key => ((object Key, object Partition))key).Select(k => k.Key).Distinct().ToArray());
+                        parents.Select(key => ((object Key, object Partition))key).Select(k => k.Key).Distinct().ToArray());
 
             // A row belongs to the parent with both its key and its partition.
             object? GroupOf(TChild child)

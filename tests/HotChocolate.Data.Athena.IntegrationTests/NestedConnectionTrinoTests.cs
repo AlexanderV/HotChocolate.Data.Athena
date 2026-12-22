@@ -27,6 +27,25 @@ public class NestedConnectionTrinoTests(TrinoFixture trino)
         Assert.Equal(2, trino.Runner.Statements.Count(sql => sql.Contains("pen_logs")));
     }
 
+    // HC-18: the pages of the four pens are up to nine rows, and the limit is five: the batch is read one pen at a time.
+    [Fact]
+    public async Task A_batch_of_pens_that_does_not_fit_in_the_limit_is_read_in_parts()
+    {
+        trino.Runner.Statements.Clear();
+
+        var data = await QueryAsync(
+            "{ pens(order: [{ id: ASC }]) { id logs(first: 2) { nodes { id } pageInfo { hasNextPage hasPreviousPage } totalCount } } }",
+            o => (o.DefaultLimit, o.MaxLimit) = (5, 5));
+
+        Assert.Equal(
+            "east:e-1,e-2/next/4 north:n-1,n-2/next/5 south:s-1,s-2/next/3 west:/-/0",
+            Render(data, "logs"));
+
+        // The whole batch, which overflows, and then each pen; the counts are read once.
+        Assert.Equal(5, trino.Runner.Statements.Count(sql => sql.Contains("pen_logs") && sql.Contains("row_number")));
+        Assert.Equal(1, trino.Runner.Statements.Count(sql => sql.Contains("pen_logs") && sql.Contains("count(*)")));
+    }
+
     [Fact]
     public async Task The_cursors_of_a_pen_lead_through_all_its_rows()
     {

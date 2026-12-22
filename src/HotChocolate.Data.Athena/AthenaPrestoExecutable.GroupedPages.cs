@@ -39,17 +39,20 @@ public sealed partial class AthenaPrestoExecutable<T>
     /// </summary>
     /// <param name="request">The arguments of the connection field, the same for every group.</param>
     /// <param name="forGroups">
-    /// Narrows the query to the groups of the batch. The cursors are bound to the query without it, so a cursor stays valid
+    /// Narrows the query to the given groups of the batch. The cursors are bound to the query without it, so a cursor stays valid
     /// when the batch that serves it is another one.
     /// </param>
     /// <param name="groupKeys">The columns whose values tell which group a row belongs to.</param>
     /// <param name="groupOf">The group of a row as the groups are looked up, <c>null</c> for a row of no group.</param>
     /// <param name="groups">The groups of the batch: every one of them gets a connection, an empty one when it has no rows.</param>
-    /// <param name="maxRows">The most rows the query of the batch may return: more would be a page cut off.</param>
-    /// <exception cref="GraphQLException">The arguments are wrong, or the batch has more rows than <paramref name="maxRows"/>.</exception>
+    /// <param name="maxRows">
+    /// The most rows the query of the batch may return: more would be a page cut off. A batch that has more is read in parts of
+    /// as many groups as cannot (HC-18).
+    /// </param>
+    /// <exception cref="GraphQLException">The arguments are wrong.</exception>
     internal Task<Dictionary<object, Connection<T>>> ReadGroupedConnectionsAsync(
         AthenaGroupPageRequest request,
-        Func<AthenaPrestoExecutable<T>, AthenaPrestoExecutable<T>> forGroups,
+        Func<AthenaPrestoExecutable<T>, IReadOnlyCollection<object>, AthenaPrestoExecutable<T>> forGroups,
         IReadOnlyList<AthenaColumn> groupKeys,
         Func<T, object?> groupOf,
         IReadOnlyCollection<object> groups,
@@ -59,7 +62,7 @@ public sealed partial class AthenaPrestoExecutable<T>
 
     private async Task<Dictionary<object, Connection<T>>> ReadGroupedPagesAsync(
         AthenaGroupPageRequest request,
-        Func<AthenaPrestoExecutable<T>, AthenaPrestoExecutable<T>> forGroups,
+        Func<AthenaPrestoExecutable<T>, IReadOnlyCollection<object>, AthenaPrestoExecutable<T>> forGroups,
         IReadOnlyList<AthenaColumn> groupKeys,
         Func<T, object?> groupOf,
         IReadOnlyCollection<object> groups,
@@ -97,10 +100,10 @@ public sealed partial class AthenaPrestoExecutable<T>
         var (orderBy, pageOrder, signingKey, binding) = GetCursorOrder(EntityKeys(), backward);
 
         // The pages of every parent are read from the same rows: the keys of the batch are the only thing that differs.
-        var batch = forGroups(this);
+        var batch = forGroups(this, groups);
 
         var rowsTask = request.IncludeItems
-            ? batch.ReadGroupRowsAsync(groupKeys, orderBy, pageOrder, size, cursor, backward, signingKey, binding, maxRows, cancellationToken)
+            ? ReadGroupRowsInPartsAsync(forGroups, groups, groupKeys, orderBy, pageOrder, size, cursor, backward, signingKey, binding, maxRows, cancellationToken)
             : Task.FromResult(new List<T>());
         var countsTask = request.IncludeTotalCount
             ? batch.ReadGroupCountsAsync(groupKeys, groupOf, cancellationToken)
@@ -156,6 +159,50 @@ public sealed partial class AthenaPrestoExecutable<T>
         }
 
         return connections;
+    }
+
+    // The batch in one statement; when its rows do not fit in the limit, in parts of as many groups as cannot overflow it (HC-18):
+    // a group has at most `size + 1` rows. The groups are the keys of the batch, so a part is a smaller batch, not a smaller page.
+    private async Task<List<T>> ReadGroupRowsInPartsAsync(
+        Func<AthenaPrestoExecutable<T>, IReadOnlyCollection<object>, AthenaPrestoExecutable<T>> forGroups,
+        IReadOnlyCollection<object> groups,
+        IReadOnlyList<AthenaColumn> groupKeys,
+        IReadOnlyList<AthenaSortItem> orderBy,
+        IReadOnlyList<AthenaSortItem> pageOrder,
+        int size,
+        string? cursor,
+        bool backward,
+        AthenaCursorKeys? signingKey,
+        string binding,
+        int maxRows,
+        CancellationToken cancellationToken)
+    {
+        // A page and the row that proves a next page are no cut-off result, whatever the limit is.
+        var part = Math.Max(1, maxRows / (size + 1));
+
+        if (groups.Count <= part)
+        {
+            return await forGroups(this, groups).ReadGroupRowsAsync(
+                groupKeys, orderBy, pageOrder, size, cursor, backward, signingKey, binding, Math.Max(maxRows, size + 1), cancellationToken);
+        }
+
+        try
+        {
+            return await forGroups(this, groups).ReadGroupRowsAsync(
+                groupKeys, orderBy, pageOrder, size, cursor, backward, signingKey, binding, maxRows, cancellationToken);
+        }
+        catch (GraphQLException error) when (error.Errors.Any(e => e.Code == AthenaErrorCodes.ResultTruncated))
+        {
+            var rows = new List<T>();
+
+            foreach (var chunk in groups.Chunk(part))
+            {
+                rows.AddRange(await forGroups(this, chunk).ReadGroupRowsAsync(
+                    groupKeys, orderBy, pageOrder, size, cursor, backward, signingKey, binding, Math.Max(maxRows, size + 1), cancellationToken));
+            }
+
+            return rows;
+        }
     }
 
     // The first page-size-plus-one rows of every group after the cursor, in the order of the page.

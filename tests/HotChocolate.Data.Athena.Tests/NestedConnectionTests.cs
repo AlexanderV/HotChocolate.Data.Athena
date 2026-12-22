@@ -239,15 +239,108 @@ public class NestedConnectionTests
         Assert.DoesNotContain(_runner.Statements, sql => sql.Contains("athena_rn"));
     }
 
-    [Fact]
-    public async Task A_batch_that_does_not_fit_in_the_limit_is_refused_not_cut_off()
+    // The engine's answer to a batch: the rows of the zones the statement names.
+    private FakeRunner SplittingRunner() => new()
     {
-        // Three rows of A and one of B, with room for three.
-        var json = await TestGateway.ExecuteAsync<Query>(
-            "{ zones { id logs(first: 2) { nodes { id } } } }", _runner, o => (o.DefaultLimit, o.MaxLimit) = (3, 3));
+        Handler = sql => sql.Contains("\"zones\"", StringComparison.Ordinal)
+            ? sql.Contains("= 'A'", StringComparison.Ordinal)
+                ? new AthenaResultSet(["id"], [["A"]])
+                : new AthenaResultSet(["id"], [["A"], ["B"]])
+            : sql.Contains("athena_total", StringComparison.Ordinal)
+                ? new AthenaResultSet(["zone", "athena_total"], [["A", "5"], ["B", "1"]])
+                : new AthenaResultSet(
+                    ["id", "species", "zone", "athena_rn"],
+                    _logs.Where(row => sql.Contains($"'{row[2]}'", StringComparison.Ordinal)).Select(row => (IReadOnlyList<string?>)row).ToList())
+    };
 
-        Assert.Contains(AthenaErrorCodes.ResultTruncated, json);
-        Assert.Contains("LIMIT 4", PageSql());
+    // HC-18: three rows of A and one of B, with room for three: a parent has at most three rows (first: 2 and the one that proves the next page).
+    [Fact]
+    public async Task A_batch_that_does_not_fit_in_the_limit_is_read_in_parts_not_refused()
+    {
+        var runner = SplittingRunner();
+
+        var json = await TestGateway.ExecuteAsync<Query>(
+            "{ zones { id logs(first: 2) { nodes { id } pageInfo { hasNextPage } totalCount } } }", runner, o => (o.DefaultLimit, o.MaxLimit) = (3, 3));
+
+        Assert.DoesNotContain("errors", json, StringComparison.Ordinal);
+
+        // The whole batch first; it overflows, so one parent at a time, which cannot.
+        var pages = runner.Statements.Where(sql => sql.Contains("athena_rn", StringComparison.Ordinal)).ToArray();
+
+        Assert.Equal(3, pages.Length);
+        Assert.Contains("\"zone\" IN ('A', 'B')", pages[0], StringComparison.Ordinal);
+        Assert.Contains("\"zone\" IN ('A')", pages[1], StringComparison.Ordinal);
+        Assert.Contains("\"zone\" IN ('B')", pages[2], StringComparison.Ordinal);
+
+        var a = Logs(json, "A");
+        Assert.Equal(["l-1", "l-2"], Ids(a, "nodes"));
+        Assert.True(a.GetProperty("pageInfo").GetProperty("hasNextPage").GetBoolean());
+        Assert.Equal(5, a.GetProperty("totalCount").GetInt32());
+        Assert.Equal(["l-7"], Ids(Logs(json, "B"), "nodes"));
+
+        // The counts of all the parents are one statement, whatever the rows were read in.
+        Assert.Single(runner.Statements, sql => sql.Contains("athena_total", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_batch_that_fits_is_read_in_one_statement()
+    {
+        _logs = [["l-1", "lion", "A", "1"], ["l-7", "owl", "B", "1"]];
+        var runner = SplittingRunner();
+
+        var json = await TestGateway.ExecuteAsync<Query>(
+            "{ zones { id logs(first: 2) { nodes { id } } } }", runner, o => (o.DefaultLimit, o.MaxLimit) = (3, 3));
+
+        Assert.DoesNotContain("errors", json, StringComparison.Ordinal);
+        Assert.Single(runner.Statements, sql => sql.Contains("athena_rn", StringComparison.Ordinal));
+    }
+
+    // A page of `first` rows and the row that proves a next page are more than the limit when `first` is the limit: that is no
+    // result that was cut off.
+    [Fact]
+    public async Task A_page_as_large_as_the_limit_is_no_cut_off_result()
+    {
+        var runner = SplittingRunner();
+
+        var json = await TestGateway.ExecuteAsync<Query>(
+            "{ zones { id logs(first: 2) { nodes { id } pageInfo { hasNextPage } } } }", runner, o => (o.DefaultLimit, o.MaxLimit) = (2, 2));
+
+        Assert.DoesNotContain("errors", json, StringComparison.Ordinal);
+        Assert.Equal(["l-1", "l-2"], Ids(Logs(json, "A"), "nodes"));
+        Assert.True(Logs(json, "A").GetProperty("pageInfo").GetProperty("hasNextPage").GetBoolean());
+        Assert.Equal(["l-7"], Ids(Logs(json, "B"), "nodes"));
+    }
+
+    // One parent, the page and the row that proves the next one are three rows, the limit is two.
+    [Fact]
+    public async Task A_single_parent_with_a_page_as_large_as_the_limit_is_read_whole()
+    {
+        var runner = SplittingRunner();
+
+        var json = await TestGateway.ExecuteAsync<Query>(
+            "{ zoneA { id logs(first: 2) { nodes { id } pageInfo { hasNextPage } } } }", runner, o => (o.DefaultLimit, o.MaxLimit) = (2, 2));
+
+        Assert.DoesNotContain("errors", json, StringComparison.Ordinal);
+        Assert.Equal(["l-1", "l-2"], Ids(Logs(json, "A", root: "zoneA"), "nodes"));
+        Assert.Single(runner.Statements, sql => sql.Contains("athena_rn", StringComparison.Ordinal));
+    }
+
+    // Only a result that was cut off is read again in parts: any other refusal is the answer.
+    [Fact]
+    public async Task A_refusal_that_is_no_cut_off_result_is_not_retried_in_parts()
+    {
+        var runner = new FakeRunner
+        {
+            Handler = sql => sql.Contains("\"zones\"", StringComparison.Ordinal)
+                ? new AthenaResultSet(["id"], [["A"], ["B"]])
+                : throw new GraphQLException(ErrorBuilder.New().SetMessage("No.").SetCode("SOMETHING_ELSE").Build())
+        };
+
+        var json = await TestGateway.ExecuteAsync<Query>(
+            "{ zones { id logs(first: 2) { nodes { id } } } }", runner, o => (o.DefaultLimit, o.MaxLimit) = (3, 3));
+
+        Assert.Contains("SOMETHING_ELSE", json, StringComparison.Ordinal);
+        Assert.Single(runner.Statements, sql => sql.Contains("athena_rn", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -438,10 +531,10 @@ public class NestedConnectionTests
 
     private static string Cursor(string json) => Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
 
-    private static JsonElement Logs(string json, string zone, string field = "logs")
+    private static JsonElement Logs(string json, string zone, string field = "logs", string root = "zones")
     {
         using var document = JsonDocument.Parse(json);
-        var zones = document.RootElement.GetProperty("data").GetProperty("zones");
+        var zones = document.RootElement.GetProperty("data").GetProperty(root);
 
         return zones.EnumerateArray().Single(z => z.GetProperty("id").GetString() == zone).GetProperty(field).Clone();
     }
