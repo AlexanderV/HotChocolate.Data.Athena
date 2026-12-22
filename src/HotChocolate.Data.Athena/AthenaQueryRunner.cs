@@ -26,6 +26,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     private readonly AthenaDiagnosticEvents _events;
     private readonly AthenaStatusPoller? _poller;
     private readonly AthenaApiRateLimiter?[] _limiters;
+    private readonly AthenaCircuitBreaker? _breaker;
     private readonly ConcurrentDictionary<string, IAmazonAthena> _running = new();
     private readonly Lazy<ClientPool<IAmazonS3>?> _files;
     private readonly bool _hasFileClientFactory;
@@ -40,6 +41,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     /// </param>
     /// <param name="s3ClientFactory">The S3 clients of the principals.</param>
     /// <param name="listeners">The listeners of the diagnostic events (HC-09).</param>
+    /// <param name="timeProvider">The clock of the circuit breaker (PERF-05).</param>
     public AthenaQueryRunner(
         IAmazonAthena athenaClient,
         IOptions<AthenaOptions> options,
@@ -47,13 +49,17 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         IAthenaClientFactory? clientFactory = null,
         Func<IAmazonS3>? s3Client = null,
         IAthenaS3ClientFactory? s3ClientFactory = null,
-        IEnumerable<IAthenaDiagnosticEventListener>? listeners = null)
+        IEnumerable<IAthenaDiagnosticEventListener>? listeners = null,
+        TimeProvider? timeProvider = null)
     {
         _options = options.Value;
         _clients = new AthenaClientPool(athenaClient, clientFactory, _options);
         _logger = logger ?? NullLogger<AthenaQueryRunner>.Instance;
         _events = new AthenaDiagnosticEvents(listeners, _logger);
         _scheduler = new AthenaQueryScheduler(_options);
+        _breaker = _options.CircuitBreaker is { } breaker
+            ? new AthenaCircuitBreaker(breaker, timeProvider, CircuitChanged)
+            : null;
         _limiters =
         [
             _options.ApiRateLimits.Start is { } start ? new AthenaApiRateLimiter(start) : null,
@@ -221,6 +227,39 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             activity.SetTag("db.statement", Describe(statement));
         }
 
+        // A query that would only meet an Athena that is down does not take a place in the queue.
+        AthenaCircuitBreaker.Permit permit;
+
+        try
+        {
+            permit = _breaker?.Enter() ?? AthenaCircuitBreaker.None;
+        }
+        catch (GraphQLException)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, "circuit open");
+            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "rejected"));
+            throw;
+        }
+
+        try
+        {
+            return await ExecuteInCircuitAsync(statement, readRows, run, activity, permit, cancellationToken);
+        }
+        finally
+        {
+            // A query that told nothing about Athena (cancelled, over its deadline) gives its place back.
+            permit.Released();
+        }
+    }
+
+    private async Task<AthenaResultSet> ExecuteInCircuitAsync(
+        AthenaStatement statement,
+        bool readRows,
+        Run run,
+        Activity? activity,
+        AthenaCircuitBreaker.Permit permit,
+        CancellationToken cancellationToken)
+    {
         var started = Stopwatch.GetTimestamp();
 
         // One deadline for everything that follows: the queue, throttled calls, restarts and the result pages.
@@ -258,6 +297,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         {
             using var lease = Rent(statement.Principal);
             var result = await ExecuteWithRestartsAsync(lease.Client, statement, readRows, run, cancellationToken);
+            permit.Succeeded();
 
             if (result.Statistics is { } statistics)
             {
@@ -282,6 +322,15 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
             AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "failed"));
 
+            if (AthenaCircuitBreaker.IsServiceFailure(ex))
+            {
+                permit.Failed();
+            }
+            else if (AthenaCircuitBreaker.IsAnswer(ex))
+            {
+                permit.Succeeded();
+            }
+
             if (ex is AmazonAthenaException rejected)
             {
                 throw RequestFailed(rejected);
@@ -294,6 +343,23 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             AthenaDiagnostics.Duration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
             place.Leave();
         }
+    }
+
+    private void CircuitChanged(AthenaCircuitStateChangedEvent changed)
+    {
+        if (changed.State == AthenaCircuitState.Open)
+        {
+            _logger.LogWarning(
+                "The Athena circuit opened after {Failures} failed queries in a row, new queries are refused for {OpenFor}",
+                changed.Failures,
+                changed.OpenFor);
+        }
+        else
+        {
+            _logger.LogInformation("The Athena circuit is {State}", changed.State);
+        }
+
+        _events.Raise(() => changed, static (listener, e) => listener.CircuitStateChanged(e));
     }
 
     // Athena would reject the statement after it has waited in the queue.
@@ -1018,6 +1084,9 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
 
     // Part of a pause is left to chance (PERF-04), so that what failed together does not retry together.
     private TimeSpan Jittered(TimeSpan pause) => AthenaJitter.Apply(pause, _options.Jitter, JitterSource);
+
+    /// <summary>The state of the circuit breaker, for tests; <c>null</c> without one.</summary>
+    internal AthenaCircuitState? CircuitState => _breaker?.State;
 
     /// <summary>The source of the random numbers of the jitter, for tests; <c>null</c> is <see cref="Random.Shared"/>.</summary>
     internal Func<double>? JitterSource { get; init; }

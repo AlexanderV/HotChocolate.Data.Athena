@@ -73,6 +73,17 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         }
 
         check.NotNegative(nameof(options.RelationBatchWindow), options.RelationBatchWindow);
+
+        if (options.CircuitBreaker is { } breaker)
+        {
+            if (breaker.FailureThreshold < 1)
+            {
+                check.Fail($"{nameof(options.CircuitBreaker)}.{nameof(breaker.FailureThreshold)} ({breaker.FailureThreshold}) has to be at least 1.");
+            }
+
+            check.Positive($"{nameof(options.CircuitBreaker)}.{nameof(breaker.BreakDuration)}", breaker.BreakDuration);
+        }
+
         check.NotNegative(nameof(options.CatalogCacheTime), options.CatalogCacheTime);
         check.NotNegative(nameof(options.StatusPollBatchWindow), options.StatusPollBatchWindow);
         check.NotNegative(nameof(options.CacheDuration), options.CacheDuration);

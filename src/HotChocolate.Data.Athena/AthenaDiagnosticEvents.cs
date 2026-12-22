@@ -32,6 +32,9 @@ public interface IAthenaDiagnosticEventListener
 
     /// <summary>The statement joined an identical one that was already running, instead of starting a query of its own.</summary>
     void FlightJoined(AthenaFlightJoinedEvent e);
+
+    /// <summary>The circuit breaker (<see cref="AthenaOptions.CircuitBreaker"/>) changed its state.</summary>
+    void CircuitStateChanged(AthenaCircuitStateChangedEvent e);
 }
 
 /// <summary>A listener of which an override of the events it needs is enough.</summary>
@@ -59,6 +62,11 @@ public abstract class AthenaDiagnosticEventListener : IAthenaDiagnosticEventList
 
     /// <inheritdoc />
     public virtual void CacheHit(AthenaCacheHitEvent e)
+    {
+    }
+
+    /// <inheritdoc />
+    public virtual void CircuitStateChanged(AthenaCircuitStateChangedEvent e)
     {
     }
 
@@ -137,6 +145,13 @@ public sealed record AthenaQueryRetriedEvent(string QueryExecutionId, int Attemp
 /// <param name="Delay">The pause before the call is repeated, or the time it waited under the rate limit.</param>
 /// <param name="GaveUp">Athena throttled the call so often that the gateway stops repeating it: the call ends with <see cref="AthenaErrorCodes.Throttled"/>.</param>
 public sealed record AthenaApiThrottledEvent(string Call, AthenaThrottleSource Source, int Attempt, TimeSpan Delay, bool GaveUp);
+
+/// <summary>The circuit breaker changed its state.</summary>
+/// <param name="State">The new state.</param>
+/// <param name="PreviousState">The state before.</param>
+/// <param name="Failures">The queries in a row that failed to bring it to <see cref="AthenaCircuitState.Open"/>; 0 when it closed.</param>
+/// <param name="OpenFor">How long the circuit stays open, <c>null</c> when it does not open.</param>
+public sealed record AthenaCircuitStateChangedEvent(AthenaCircuitState State, AthenaCircuitState PreviousState, int Failures, TimeSpan? OpenFor);
 
 /// <summary>A result came from the cache.</summary>
 /// <param name="Sql">The statement, see <see cref="AthenaQueryStartedEvent.Sql"/>.</param>

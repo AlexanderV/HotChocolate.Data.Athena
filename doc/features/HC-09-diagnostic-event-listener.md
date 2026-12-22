@@ -38,6 +38,7 @@ builder.Services.AddAthenaDiagnosticListener<QueryEvents>();   // або AddAthe
 | `ApiThrottled` | виклик API Athena стримано: Athena відповіла «забагато запитів», або обмежувач шлюзу ([API-25](API-25-api-rate-limit.md)) тримав виклик | `Call` (`start`, `status`, `results`, `other`), `Source` (`Athena` або `Gateway`), `Attempt`, `Delay`, `GaveUp` (повторів більше немає: виклик закінчується помилкою `ATHENA_THROTTLED`) |
 | `CacheHit` | запит узято з кешу результатів ([PERF-02](PERF-02-single-flight-and-cache.md)) | `Sql`, `Principal`, `CachedAt`, `Age` |
 | `FlightJoined` | такий самий запит уже виконується, і цей приєднався до нього замість запускати свій | `Sql`, `Principal`, `Waiters` (з урахуванням нового) |
+| `CircuitStateChanged` | circuit breaker ([PERF-05](PERF-05-circuit-breaker.md)) змінив стан: закрився, відкрився чи став напіввідкритим | `State`, `PreviousState`, `Failures` (скільки запитів поспіль упало перед відкриттям; 0, коли закрився), `OpenFor` (на скільки відкрився, інакше `null`) |
 
 `Sql` у подіях такий, як у журналах і трасуванні: значення замінено на `?`, якщо `IncludeValuesInDiagnostics` не ввімкнено ([SEC-06](SEC-06-values-in-logs-and-traces.md)). Слухач не отримує тексту, якого немає в журналі.
 
@@ -61,6 +62,7 @@ builder.Services.AddAthenaDiagnosticListener<QueryEvents>();   // або AddAthe
 - [PERF-02](PERF-02-single-flight-and-cache.md) — кеш результатів і один виконавець на однакові запити
 - [API-25](API-25-api-rate-limit.md) — обмеження викликів API
 - [PERF-04](PERF-04-jitter.md) — `QueryRetried` і `ApiThrottled` називають паузу з випадковим відхиленням, яку справді чекали
+- [PERF-05](PERF-05-circuit-breaker.md) — Подія `CircuitStateChanged`
 
 ---
 

@@ -44,7 +44,8 @@ public static class AthenaServiceCollectionExtensions
             sp.GetService<IAthenaClientFactory>(),
             () => sp.GetRequiredService<IAmazonS3>(),
             sp.GetService<IAthenaS3ClientFactory>(),
-            sp.GetServices<IAthenaDiagnosticEventListener>()));
+            sp.GetServices<IAthenaDiagnosticEventListener>(),
+            sp.GetService<TimeProvider>()));
         services.TryAddSingleton<IAthenaQueryRunner>(sp => new CachingAthenaQueryRunner(
             sp.GetRequiredService<AthenaQueryRunner>(),
             sp.GetRequiredService<IOptions<AthenaOptions>>(),

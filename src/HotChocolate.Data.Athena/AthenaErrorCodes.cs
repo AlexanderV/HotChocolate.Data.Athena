@@ -6,6 +6,7 @@ public static class AthenaErrorCodes
     public const string ArgumentOutOfRange = "ATHENA_ARGUMENT_OUT_OF_RANGE";
     public const string AuditFailed = "ATHENA_AUDIT_FAILED";
     public const string Busy = "ATHENA_BUSY";
+    public const string CircuitOpen = "ATHENA_CIRCUIT_OPEN";
     public const string ColumnForbidden = "ATHENA_COLUMN_FORBIDDEN";
     public const string DatasetNotAvailable = "ATHENA_DATASET_NOT_AVAILABLE";
     public const string FilterOperatorDisabled = "ATHENA_FILTER_OPERATOR_DISABLED";

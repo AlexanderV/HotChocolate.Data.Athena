@@ -31,6 +31,7 @@ builder.Services.AddAthenaGateway(o =>
 - [COST-23](COST-23-default-cost-limits.md) — Типові межі вартості
 - [TEN-06](TEN-06-fair-concurrency.md) — Суб'єкти отримують місця по черзі, з межею на суб'єкта
 - [BUG-29](BUG-29-strict-queue-limit.md) — Межа черги під сплеском
+- [PERF-05](PERF-05-circuit-breaker.md) — Запит, який circuit breaker відхиляє, не стає в чергу
 
 ---
 

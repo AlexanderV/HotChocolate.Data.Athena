@@ -631,6 +631,13 @@ public sealed class AthenaOptions
     public double Jitter { get; set; } = 0.25;
 
     /// <summary>
+    /// Stops sending queries to Athena after it failed several times in a row (PERF-05): new queries are then refused at once
+    /// with <see cref="AthenaErrorCodes.CircuitOpen"/>, without waiting for a failure of their own, until a query that is let
+    /// through after the break finds Athena answering again. <c>null</c>, the default, has no circuit breaker.
+    /// </summary>
+    public AthenaCircuitBreakerOptions? CircuitBreaker { get; set; }
+
+    /// <summary>
     /// Lets Athena return the result of an identical query that is not older than this, without scanning data again.
     /// </summary>
     public TimeSpan? ResultReuseMaxAge { get; set; }
@@ -685,4 +692,22 @@ public sealed class AthenaOptions
     /// run in Athena only. Not limited by default; <c>.WithTimeout(...)</c> narrows it for a field.
     /// </summary>
     public TimeSpan? TotalTimeout { get; set; }
+}
+
+/// <summary>
+/// The settings of the circuit breaker of the gateway (<see cref="AthenaOptions.CircuitBreaker"/>, PERF-05).
+/// </summary>
+public sealed class AthenaCircuitBreakerOptions
+{
+    /// <summary>
+    /// How many queries in a row have to fail because Athena is down (it is throttling beyond the retries, answers with an error
+    /// of its service, or cannot be reached) before the circuit opens. A query that Athena answered, even with an error of the
+    /// query itself, starts the count again.
+    /// </summary>
+    public int FailureThreshold { get; set; } = 5;
+
+    /// <summary>
+    /// How long new queries are refused once the circuit has opened; then one query is let through to try Athena again.
+    /// </summary>
+    public TimeSpan BreakDuration { get; set; } = TimeSpan.FromSeconds(30);
 }

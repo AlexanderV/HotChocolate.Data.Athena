@@ -554,6 +554,8 @@ public class DiagnosticEventTests
 
         public void FlightJoined(AthenaFlightJoinedEvent e) => Add(e);
 
+        public void CircuitStateChanged(AthenaCircuitStateChangedEvent e) => Add(e);
+
         private void Add(object e)
         {
             lock (_sync)
