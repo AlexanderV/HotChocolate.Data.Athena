@@ -212,13 +212,14 @@ public class FullScanArgumentTests
         Assert.Equal("SELECT \"id\" FROM \"events\" ORDER BY \"id\" ASC OFFSET 2 LIMIT 4", Assert.Single(_runner.Statements));
     }
 
-    // A default of the server is a condition like any other: the consent does not take it away.
+    // A default of the server on a column that is no partition is a condition like any other: the consent does not take it away
+    // (the default on a partition column goes with the consent, MIX-12).
     [Fact]
-    public async Task A_default_filter_applies_with_the_consent_too()
+    public async Task A_default_filter_on_another_column_applies_with_the_consent_too()
     {
         var executor = await TestGateway.BuildAsync(new ServiceCollection()
             .AddSingleton<IAthenaQueryRunner>(_runner)
-            .AddAthenaDefaultFilter<Event>(_ => e => e.Region == "eu")
+            .AddAthenaDefaultFilter<Event>(_ => e => e.Id > 0)
             .AddAthenaGateway()
             .AddGraphQLServer()
             .AddQueryType<Query>()
@@ -228,7 +229,7 @@ public class FullScanArgumentTests
 
         await executor.ExecuteAsync("{ events(fullScan: true) { id } }");
 
-        Assert.Equal("SELECT \"id\" FROM \"events\" WHERE \"region\" = 'eu' LIMIT 100", Assert.Single(_runner.Statements));
+        Assert.Equal("SELECT \"id\" FROM \"events\" WHERE \"id\" > 0 LIMIT 100", Assert.Single(_runner.Statements));
     }
 
     // The consent lifts the partition check only.

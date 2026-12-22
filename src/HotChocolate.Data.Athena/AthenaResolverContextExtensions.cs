@@ -344,7 +344,7 @@ public static class AthenaResolverContextExtensions
 
     internal static AthenaQueryDefinition CreateBase(IResolverContext context, AthenaQueryDefinition seed, Type entityType)
         => context.Services.GetServices<IAthenaQueryInterceptor>().Aggregate(
-            seed,
+            seed with { FullScanConsented = AthenaClientArguments.Consents(context) },
             (query, interceptor) => interceptor.Apply(entityType, query, context.Services));
 
     // Each interceptor sees what the one before it made of the query.

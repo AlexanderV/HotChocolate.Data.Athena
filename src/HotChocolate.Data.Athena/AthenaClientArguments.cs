@@ -112,6 +112,11 @@ internal static class AthenaClientArguments
         return query;
     }
 
+    /// <summary>The client passed <c>fullScan: true</c> to this field (GQL-26); whether the server lets it is checked where the consent is taken.</summary>
+    public static bool Consents(IResolverContext context)
+        => context.Selection.Field.Arguments.ContainsField(AthenaArgumentFields.FullScan)
+            && context.ArgumentValue<bool?>(AthenaArgumentFields.FullScan) is true;
+
     /// <summary>
     /// Takes the consent of the client to a full scan (GQL-26), or notes that it could have given it.
     /// </summary>

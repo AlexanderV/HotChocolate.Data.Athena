@@ -84,6 +84,12 @@ public sealed partial record AthenaQueryDefinition
     internal bool FullScanOffered { get; init; }
 
     /// <summary>
+    /// The client gave that consent (MIX-12): a default condition on a partition column (GQL-13) is not added, because the client
+    /// asked for the rows without the filter by partition.
+    /// </summary>
+    internal bool FullScanConsented { get; init; }
+
+    /// <summary>
     /// The bytes the subqueries of the filter by relations are expected to scan (SRC-08), added to the estimate of
     /// the query; <c>0</c> when nothing is known of them.
     /// </summary>
@@ -453,6 +459,12 @@ public sealed partial record AthenaQueryDefinition
         }
 
         if (ClientFilterColumns.Overlaps(columns))
+        {
+            return this;
+        }
+
+        // The default stands for the partition the client did not name; the client who consented to read them all named none.
+        if (FullScanConsented && columns.Any(column => PartitionColumns.Contains(column, StringComparer.OrdinalIgnoreCase)))
         {
             return this;
         }
