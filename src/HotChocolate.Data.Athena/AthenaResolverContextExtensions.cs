@@ -68,6 +68,38 @@ public static class AthenaResolverContextExtensions
         }
     }
 
+    /// <summary>
+    /// Creates a query over the rows of several tables that hold one entity, <c>UNION ALL</c> of their columns (SRC-20): the
+    /// shards of a table by year or by region. What the client asks for goes on top of the union as it goes on top of a table,
+    /// and the engine pushes the conditions into every table. The tables are the server's choice; a client argument may narrow
+    /// the list, never name a table. A table of the entity that is computed (<c>[AthenaExpression]</c>, <c>[AthenaUnnest]</c>)
+    /// cannot be read this way.
+    /// </summary>
+    /// <param name="context">The resolver context.</param>
+    /// <param name="tables">The tables, at least one, none twice.</param>
+    /// <exception cref="ArgumentException">No table, or a table twice.</exception>
+    /// <exception cref="InvalidOperationException">The entity has a computed column.</exception>
+    public static AthenaPrestoExecutable<T> AthenaUnion<T>(this IResolverContext context, IReadOnlyList<AthenaTable> tables)
+        where T : class
+    {
+        var seed = AthenaSqlSource.SeedUnion(tables, AthenaEntityMap.For<T>());
+
+        try
+        {
+            return CreateQuery<T>(context, _ => seed);
+        }
+        catch (GraphQLException ex)
+        {
+            RecordRefusal(context, typeof(T), tables[0], ex);
+            throw;
+        }
+    }
+
+    /// <inheritdoc cref="AthenaUnion{T}(IResolverContext, IReadOnlyList{AthenaTable})"/>
+    public static AthenaPrestoExecutable<T> AthenaUnion<T>(this IResolverContext context, params AthenaTable[] tables)
+        where T : class
+        => context.AthenaUnion<T>((IReadOnlyList<AthenaTable>)tables);
+
     private static AthenaPrestoExecutable<T> CreateQuery<T>(IResolverContext context, Func<AthenaEntityMap, AthenaQueryDefinition> seed)
         where T : class
     {

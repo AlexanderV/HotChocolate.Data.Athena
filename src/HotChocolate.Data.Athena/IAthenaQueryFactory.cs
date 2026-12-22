@@ -24,6 +24,14 @@ public interface IAthenaQueryFactory
     /// <exception cref="GraphQLException">The text is not a single query.</exception>
     /// <exception cref="ArgumentException">The places and the values do not match.</exception>
     AthenaPrestoExecutable<T> Sql<T>(string sql, params object?[] parameters) where T : class;
+
+    /// <summary>
+    /// Creates a query over the rows of several tables that hold one entity, <c>UNION ALL</c> of their columns (SRC-20).
+    /// Everything else is as in <see cref="Query{T}"/>.
+    /// </summary>
+    /// <exception cref="ArgumentException">No table, or a table twice.</exception>
+    /// <exception cref="InvalidOperationException">The entity has a computed column.</exception>
+    AthenaPrestoExecutable<T> Union<T>(IReadOnlyList<AthenaTable> tables) where T : class;
 }
 
 internal sealed class AthenaQueryFactory(
@@ -43,6 +51,13 @@ internal sealed class AthenaQueryFactory(
         var seed = AthenaSqlSource.Seed(sql, parameters, AthenaEntityMap.For<T>());
 
         return Create<T>(seed, seed.RelatedTables.FirstOrDefault() ?? seed.Table);
+    }
+
+    public AthenaPrestoExecutable<T> Union<T>(IReadOnlyList<AthenaTable> tables) where T : class
+    {
+        var seed = AthenaSqlSource.SeedUnion(tables, AthenaEntityMap.For<T>());
+
+        return Create<T>(seed, tables[0].ToSql());
     }
 
     private AthenaPrestoExecutable<T> Create<T>(AthenaQueryDefinition seed, string table) where T : class

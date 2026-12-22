@@ -60,6 +60,7 @@ public sealed class TrinoFixture : IAsyncLifetime
         await CreatePensAsync();
         await CreateDirtyRowsAsync();
         await CreateActivityLogAsync();
+        await CreateShardsAsync();
         await CreateUnrankedAsync();
         await CreateVisitsAsync();
         await CreateGadgetsAsync();
@@ -226,6 +227,15 @@ public sealed class TrinoFixture : IAsyncLifetime
     }
 
     // GQL-10: rows of several types in one table.
+    // SRC-20: two tables of one entity; the second keeps its columns in another order.
+    private async Task CreateShardsAsync()
+    {
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.shard_a (id varchar, station varchar, value double)");
+        await Runner.ExecuteAsync("INSERT INTO memory.default.shard_a VALUES ('r-1', 'north', 1.5), ('r-2', 'south', 2.5)");
+        await Runner.ExecuteAsync("CREATE TABLE memory.default.shard_b (value double, station varchar, id varchar)");
+        await Runner.ExecuteAsync("INSERT INTO memory.default.shard_b VALUES (4.0, 'north', 'r-3'), (0.5, 'east', 'r-4')");
+    }
+
     private async Task CreateActivityLogAsync()
     {
         await Runner.ExecuteAsync("CREATE TABLE memory.default.activity_log (id integer, kind varchar, actor varchar, url varchar, amount decimal(10, 2), tags array(varchar))");

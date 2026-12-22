@@ -95,4 +95,47 @@ internal static class AthenaSqlSource
 
         return AthenaQueryDefinition.FromSource(source, map) with { RelatedTables = tables };
     }
+
+    /// <summary>
+    /// The seed of a query over the rows of several tables of one entity (SRC-20): the columns of the entity of each table, one
+    /// <c>UNION ALL</c> after the other, as the source the client's query is put on top of. The columns are named, not
+    /// <c>*</c>: the tables may keep them in another order.
+    /// </summary>
+    /// <exception cref="ArgumentException">No table, or a table twice (its rows would be read twice).</exception>
+    /// <exception cref="InvalidOperationException">The entity has a column that is no column of the table.</exception>
+    public static AthenaQueryDefinition SeedUnion(IReadOnlyList<AthenaTable> tables, AthenaEntityMap map)
+    {
+        ArgumentNullException.ThrowIfNull(tables);
+
+        if (tables.Count == 0)
+        {
+            throw new ArgumentException("A union reads at least one table.", nameof(tables));
+        }
+
+        if (tables.Select(AthenaSqlSources.Normalize).Distinct(StringComparer.Ordinal).Count() != tables.Count)
+        {
+            throw new ArgumentException("A table is named twice: its rows would be read twice.", nameof(tables));
+        }
+
+        // One table is the table.
+        if (tables.Count == 1)
+        {
+            return AthenaQueryDefinition.Create(tables[0], map);
+        }
+
+        if (map.Unnest is not null)
+        {
+            throw new InvalidOperationException($"`{map.Type.Name}` unnests an array: the tables of a union give the columns of the entity as they are.");
+        }
+
+        if (map.RowColumns.FirstOrDefault(c => c.Expression is not null) is { } computed)
+        {
+            throw new InvalidOperationException(
+                $"`{map.Type.Name}.{computed.Property.Name}` is computed, not a column of the tables: the tables of a union give the columns of the entity as they are.");
+        }
+
+        var columns = string.Join(", ", map.RowColumns.Select(c => c.Alias));
+
+        return Seed(string.Join(" UNION ALL ", tables.Select(table => $"SELECT {columns} FROM {table.ToSql()}")), [], map);
+    }
 }

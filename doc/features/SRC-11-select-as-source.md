@@ -72,6 +72,7 @@ WHERE "orders" >= 2 ORDER BY "total" DESC LIMIT 100
 - [SRC-07](SRC-07-computed-and-pseudo-columns.md) — Обчислювані колонки
 - [SRC-10](SRC-10-unnest-as-rows.md) — `UNNEST` як окреме поле
 - [API-03](API-03-execution-parameters.md) — Параметризоване виконання
+- [SRC-20](SRC-20-union-of-tables.md) — Одне поле над кількома таблицями одного типу (`UNION ALL`)
 
 ---
 
