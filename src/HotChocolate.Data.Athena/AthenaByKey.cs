@@ -37,7 +37,9 @@ public static class AthenaByKeyExtensions
             context,
             table,
             AthenaEntityMap.For<T>().Key
-                ?? throw new InvalidOperationException($"`{typeof(T).Name}` has no key: mark a property with [AthenaKey] or name it `Id`."),
+                ?? throw new InvalidOperationException(AthenaEntityMap.For<T>().Keys.Count > 1
+                    ? $"`{typeof(T).Name}` has a composite key ({string.Join(", ", AthenaEntityMap.For<T>().Keys.Select(k => k.Property.Name))}): a row is read by one column, name it with `AthenaByKeyAsync(table, e => e.Column, value)`."
+                    : $"`{typeof(T).Name}` has no key: mark a property with [AthenaKey] or name it `Id`."),
             key,
             configure,
             cancellationToken);

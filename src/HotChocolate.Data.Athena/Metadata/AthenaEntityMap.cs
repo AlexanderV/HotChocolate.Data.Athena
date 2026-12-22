@@ -80,7 +80,7 @@ public sealed class AthenaEntityMap
             .ToArray();
 
         IsPositional = type.GetCustomAttribute<AthenaRowAttribute>()?.Positional == true;
-        Key = FindKey(type, Columns);
+        Keys = FindKeys(type, Columns);
         Unnest = FindUnnest(type, Columns);
 
         _byProperty = Columns.ToDictionary(c => c.Property.Name);
@@ -158,31 +158,33 @@ public sealed class AthenaEntityMap
     }
 
     /// <summary>
-    /// The column that identifies a row: the property with <see cref="AthenaKeyAttribute"/>, else <c>Id</c>;
-    /// <c>null</c> when the entity has neither.
+    /// The columns that identify a row: the properties with <see cref="AthenaKeyAttribute"/> in the order of
+    /// <see cref="AthenaKeyAttribute.Order"/>, else <c>Id</c>; empty when the entity has neither.
     /// </summary>
-    internal AthenaColumn? Key { get; }
+    internal IReadOnlyList<AthenaColumn> Keys { get; }
 
-    private static AthenaColumn? FindKey(Type type, IReadOnlyList<AthenaColumn> columns)
+    /// <summary>The column that identifies a row, when one column does: <c>null</c> for an entity without a key and for a composite key.</summary>
+    internal AthenaColumn? Key => Keys.Count == 1 ? Keys[0] : null;
+
+    private static IReadOnlyList<AthenaColumn> FindKeys(Type type, IReadOnlyList<AthenaColumn> columns)
     {
         var marked = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.IsDefined(typeof(AthenaKeyAttribute)))
+            // A stable sort: the columns of one place stay in the order of the declaration.
+            .OrderBy(p => p.GetCustomAttribute<AthenaKeyAttribute>()!.Order)
             .ToArray();
 
-        if (marked.Length > 1)
+        if (marked.Length > 0)
         {
-            throw new InvalidOperationException(
-                $"`{type.Name}` has {marked.Length} properties with [AthenaKey] ({string.Join(", ", marked.Select(p => p.Name))}); the key is one property.");
+            return
+            [
+                .. marked.Select(property => columns.FirstOrDefault(c => c.Property == property)
+                    ?? throw new InvalidOperationException(
+                        $"`{type.Name}.{property.Name}` has [AthenaKey] but is not a column of the entity: it is ignored, read-only or a relation."))
+            ];
         }
 
-        if (marked.Length == 1)
-        {
-            return columns.FirstOrDefault(c => c.Property == marked[0])
-                ?? throw new InvalidOperationException(
-                    $"`{type.Name}.{marked[0].Name}` has [AthenaKey] but is not a column of the entity: it is ignored, read-only or a relation.");
-        }
-
-        return columns.FirstOrDefault(c => c.Property.Name == "Id");
+        return columns.FirstOrDefault(c => c.Property.Name == "Id") is { } id ? [id] : [];
     }
 
     private static IReadOnlyList<AthenaColumnRead> GetReads(Type type, AthenaColumn column, Dictionary<string, AthenaColumn> stored)
@@ -439,6 +441,38 @@ public sealed class AthenaEntityMap
 
         return FindByMember((body as MemberExpression)?.Member)
             ?? throw new ArgumentException($"`{property}` does not select a mapped property.", nameof(property));
+    }
+
+    /// <summary>
+    /// Returns the columns of the properties that <paramref name="properties"/> selects: one property (<c>x => x.Zone</c>)
+    /// or several, as an anonymous object (<c>x => new { x.Zone, x.Id }</c>) or an array (<c>x => new object[] { x.Zone, x.Id }</c>).
+    /// </summary>
+    /// <exception cref="ArgumentException">A selected member is not a mapped property, none is selected, or a property is there twice.</exception>
+    public IReadOnlyList<AthenaColumn> GetColumns(LambdaExpression properties)
+    {
+        var body = properties.Body is UnaryExpression { NodeType: ExpressionType.Convert } convert ? convert.Operand : properties.Body;
+        IReadOnlyList<Expression> parts = body switch
+        {
+            NewExpression created => created.Arguments,
+            NewArrayExpression { NodeType: ExpressionType.NewArrayInit } array => array.Expressions,
+            _ => [body]
+        };
+
+        if (parts.Count == 0)
+        {
+            throw new ArgumentException($"`{properties}` selects no property.", nameof(properties));
+        }
+
+        var columns = parts
+            .Select(part => GetColumn(Expression.Lambda(part, properties.Parameters)))
+            .ToArray();
+
+        if (columns.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            throw new ArgumentException($"`{properties}` selects `{twice.Key}` twice.", nameof(properties));
+        }
+
+        return columns;
     }
 
     public AthenaColumn? FindByColumn(string name)

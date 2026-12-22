@@ -194,7 +194,7 @@ internal sealed record AthenaEntityRegistration(
                 nameof(table));
 
         var fields = options.Fields;
-        var key = AthenaEntityMap.For(entityType).Key;
+        var keys = AthenaEntityMap.For(entityType).Keys;
         var explicitly = !options.FieldsAreDefault;
 
         if (fields == AthenaEntityFields.None && options.IcebergMetadata == AthenaIcebergMetadata.None)
@@ -214,7 +214,7 @@ internal sealed record AthenaEntityRegistration(
             fields &= ~AthenaEntityFields.ByKey;
         }
 
-        if (key is null)
+        if (keys.Count == 0)
         {
             var needKey = fields & (AthenaEntityFields.Connection | AthenaEntityFields.ByKey);
 
@@ -225,6 +225,18 @@ internal sealed record AthenaEntityRegistration(
             }
 
             fields &= ~needKey;
+        }
+        else if (keys.Count > 1 && fields.HasFlag(AthenaEntityFields.ByKey))
+        {
+            // The field by key has one argument: a composite key has no such field.
+            if (explicitly)
+            {
+                throw new InvalidOperationException(
+                    $"`{entityType.Name}` has a composite key ({string.Join(", ", keys.Select(k => k.Property.Name))}): the field by key reads a row by one column, so {nameof(AthenaEntityFields.ByKey)} is not possible. "
+                    + "The pages follow the key all the same.");
+            }
+
+            fields &= ~AthenaEntityFields.ByKey;
         }
 
         if (fields == AthenaEntityFields.None && options.IcebergMetadata == AthenaIcebergMetadata.None)

@@ -48,6 +48,12 @@ public class Query
             .Max(s => s.MaxQty, o => o.Qty)
             .CountDistinct(s => s.Days, o => o.Day));
 
+    // MIX-05: the customer is not unique and may be missing, the customer with the id is unique.
+    [UsePaging]
+    [UseSorting]
+    public Task<Connection<Order>> GetOrderKeyConnection(IResolverContext context, CancellationToken ct)
+        => context.AthenaQuery<Order>(Table).ToConnectionAsync(context, o => new { o.Customer, o.Id }, ct);
+
     [UsePaging]
     [UseSorting]
     public Task<Connection<Order>> GetOrderConnectionBothWays(IResolverContext context, CancellationToken ct)

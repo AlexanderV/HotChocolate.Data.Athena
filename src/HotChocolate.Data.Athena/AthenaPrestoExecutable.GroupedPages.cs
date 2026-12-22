@@ -94,7 +94,7 @@ public sealed partial class AthenaPrestoExecutable<T>
         }
 
         var cursor = backward ? request.Before : request.After;
-        var (orderBy, pageOrder, signingKey, binding) = GetCursorOrder([EntityKey()], backward);
+        var (orderBy, pageOrder, signingKey, binding) = GetCursorOrder(EntityKeys(), backward);
 
         // The pages of every parent are read from the same rows: the keys of the batch are the only thing that differs.
         var batch = forGroups(this);

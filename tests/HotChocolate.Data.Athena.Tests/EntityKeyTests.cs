@@ -89,12 +89,14 @@ public class EntityKeyTests
             _runner.Statements.Last(sql => sql.Contains("\"orders\"")));
     }
 
+    // MIX-05: it was a mistake before the pages could follow a key of several columns.
     [Fact]
-    public void Two_keys_are_a_mistake()
+    public void Two_keys_are_one_composite_key()
     {
-        var exception = Assert.Throws<InvalidOperationException>(() => AthenaEntityMap.For<TwoKeys>());
+        var map = AthenaEntityMap.For<TwoKeys>();
 
-        Assert.Contains("has 2 properties with [AthenaKey] (A, B)", exception.Message);
+        Assert.Equal(["A", "B"], map.Keys.Select(c => c.Property.Name));
+        Assert.Null(map.Key);
     }
 
     [Fact]

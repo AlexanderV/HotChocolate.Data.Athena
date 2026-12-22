@@ -277,7 +277,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
     /// instead of the whole result; <paramref name="max"/> is the most rows a group may have in any case.
     /// The rows of a group are numbered in the order of the query, without one in the order of <paramref name="defaultOrder"/>.
     /// </summary>
-    internal AthenaPrestoExecutable<T> LimitPerGroup(IReadOnlyList<AthenaColumn> keys, int? max, AthenaColumn? defaultOrder)
+    internal AthenaPrestoExecutable<T> LimitPerGroup(IReadOnlyList<AthenaColumn> keys, int? max, IReadOnlyList<AthenaColumn> defaultOrder)
     {
         var take = _query.Take is { } requested ? BoundTake(requested, "take") : (int?)null;
 
@@ -294,9 +294,9 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         }
 
         // The rows the client does not see are numbered by what it may sort by: a masked column by its mask.
-        var order = _query.SortOrder.Count > 0 || defaultOrder is null
+        var order = _query.SortOrder.Count > 0 || defaultOrder.Count == 0
             ? _query.SortOrder
-            : [_query.ServerSortItem(defaultOrder, descending: false)];
+            : [.. defaultOrder.Select(column => _query.ServerSortItem(column, descending: false))];
 
         return With(query with { GroupLimit = new AthenaGroupLimit(keys, _query.Skip, take, order) });
     }
@@ -893,25 +893,27 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
     /// <summary>
     /// Reads the page that the <c>first</c> / <c>after</c> or <c>last</c> / <c>before</c> arguments of an
     /// <c>[UsePaging]</c> field ask for, using keyset pagination.
-    /// <paramref name="key"/> is a unique column that makes the order deterministic.
+    /// <paramref name="key"/> is a unique column that makes the order deterministic, or several that are unique together:
+    /// <c>e => e.Id</c>, <c>e => new { e.Tenant, e.Id }</c>. The rows are ordered as the query says and then by the key, in the order it names the columns.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="key"/> selects something that is not a mapped property, or one property twice.</exception>
     public Task<Connection<T>> ToConnectionAsync<TKey>(
         IResolverContext context,
         Expression<Func<T, TKey>> key,
         CancellationToken cancellationToken = default)
-        => ReadConnectionAsync(context, () => AthenaEntityMap.For<T>().GetColumn(key), cancellationToken);
+        => ReadConnectionAsync(context, () => AthenaEntityMap.For<T>().GetColumns(key), cancellationToken);
 
     /// <summary>
     /// Reads the page that the <c>first</c> / <c>after</c> or <c>last</c> / <c>before</c> arguments of an
     /// <c>[UsePaging]</c> field ask for, ordering by the key of the entity: the property with
-    /// <see cref="AthenaKeyAttribute"/>, or <c>Id</c>.
+    /// <see cref="AthenaKeyAttribute"/> (all of them, when the key is composite), or <c>Id</c>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The entity has no key.</exception>
     public Task<Connection<T>> ToConnectionAsync(IResolverContext context, CancellationToken cancellationToken = default)
-        => ReadConnectionAsync(context, EntityKey, cancellationToken);
+        => ReadConnectionAsync(context, EntityKeys, cancellationToken);
 
     /// <summary>
-    /// Reads a page ordering by the key of the entity: the property with <see cref="AthenaKeyAttribute"/>, or <c>Id</c>.
+    /// Reads a page ordering by the key of the entity: the properties with <see cref="AthenaKeyAttribute"/>, or <c>Id</c>.
     /// </summary>
     /// <exception cref="InvalidOperationException">The entity has no key.</exception>
     public Task<Connection<T>> ToConnectionAsync(
@@ -922,7 +924,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         bool includeItems = true,
         bool includeTotalCount = false,
         CancellationToken cancellationToken = default)
-        => ReadConnectionAsync(EntityKey, first, after, last, before, includeItems, includeTotalCount, deferred: false, cancellationToken);
+        => ReadConnectionAsync(EntityKeys, first, after, last, before, includeItems, includeTotalCount, deferred: false, cancellationToken);
 
     // The DefaultPageSize of the field being resolved; `null` for a field without pages. The client did not ask for
     // it, so it is lowered to MaxLimit and never refused.
@@ -931,15 +933,16 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             ? Math.Min(size, _options.MaxLimit)
             : null;
 
-    private static AthenaColumn EntityKey()
+    private static IReadOnlyList<AthenaColumn> EntityKeys()
         => AthenaEntityMap.For<T>() is { Unnest: not null }
             ? throw new InvalidOperationException(
                 $"`{typeof(T).Name}` unnests an array: its rows share a key, so cursor pages cannot follow one another. Use offset pages ([UseOffsetPaging]).")
-            : AthenaEntityMap.For<T>().Key
-            ?? throw new InvalidOperationException(
-                $"`{typeof(T).Name}` has no key for the pages: mark a property with [AthenaKey] or name it `Id`.");
+            : AthenaEntityMap.For<T>().Keys is { Count: > 0 } keys
+                ? keys
+                : throw new InvalidOperationException(
+                    $"`{typeof(T).Name}` has no key for the pages: mark a property with [AthenaKey] or name it `Id`.");
 
-    private Task<Connection<T>> ReadConnectionAsync(IResolverContext context, Func<AthenaColumn> key, CancellationToken cancellationToken)
+    private Task<Connection<T>> ReadConnectionAsync(IResolverContext context, Func<IReadOnlyList<AthenaColumn>> key, CancellationToken cancellationToken)
     {
         // A cursor holds the values of the sorted columns of a row, and the row does not have the columns of its relation.
         if (_query.SortOrder.Any(item => item.IsJoined))
@@ -998,7 +1001,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         bool includeTotalCount = false,
         CancellationToken cancellationToken = default)
         => ReadConnectionAsync(
-            () => AthenaEntityMap.For<T>().GetColumn(key),
+            () => AthenaEntityMap.For<T>().GetColumns(key),
             first,
             after,
             last,
@@ -1009,7 +1012,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             cancellationToken);
 
     private Task<Connection<T>> ReadConnectionAsync(
-        Func<AthenaColumn> key,
+        Func<IReadOnlyList<AthenaColumn>> key,
         int? first,
         string? after,
         int? last,
@@ -1022,7 +1025,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
 
     // The key is asked for only when the pages need it: distinct rows are identified by all their columns.
     private async Task<Connection<T>> ReadPageAsync(
-        Func<AthenaColumn> key,
+        Func<IReadOnlyList<AthenaColumn>> key,
         int? first,
         string? after,
         int? last,
@@ -1053,7 +1056,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         var cursor = backward ? before : after;
 
         // Distinct rows are identified by all their columns; the key would make every row unique again.
-        var (orderBy, pageOrder, signingKey, binding) = GetCursorOrder(_query.IsDistinct ? GetDistinctKey() : [key()], backward);
+        var (orderBy, pageOrder, signingKey, binding) = GetCursorOrder(_query.IsDistinct ? GetDistinctKey() : key(), backward);
 
         var page = _query with
         {
@@ -1679,7 +1682,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
                 .Where(c => c.Kind == AthenaColumnKind.Scalar)
                 .Where(c => query.Columns.Contains((query.MaskedColumns.GetValueOrDefault(c.Name) ?? c).SelectSql))
             // The rows of an unnested entity share a key: the element tells them apart.
-            : new[] { map.Key, map.ElementColumn }.OfType<AthenaColumn>().Distinct();
+            : map.Keys.Append(map.ElementColumn).OfType<AthenaColumn>().Distinct();
 
         return query with { DefaultOrderBy = [.. keys.Select(column => query.ServerSortItem(column, descending: false))] };
     }

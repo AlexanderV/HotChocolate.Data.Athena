@@ -61,7 +61,7 @@ public sealed partial class AthenaPrestoExecutable<T>
     /// <summary>
     /// Reads the page that <paramref name="arguments"/> ask for, with keyset pagination, as a <see cref="Page{T}"/>: what a
     /// field with <c>[UsePaging]</c> and a DataLoader of pages work with. The rows are ordered as the query says and then by the
-    /// key of the entity (the property with <see cref="AthenaKeyAttribute"/>, or <c>Id</c>). A cursor is the one of
+    /// key of the entity (the properties with <see cref="AthenaKeyAttribute"/>, or <c>Id</c>). A cursor is the one of
     /// <see cref="ToConnectionAsync(int?, string?, int?, string?, bool, bool, CancellationToken)"/>: it is valid for the order
     /// and the condition it was made for, and is signed when <see cref="AthenaOptions.CursorSigningKey"/> is set.
     /// </summary>
@@ -82,7 +82,7 @@ public sealed partial class AthenaPrestoExecutable<T>
         }
 
         var connection = await ReadConnectionAsync(
-            EntityKey,
+            EntityKeys,
             arguments.First,
             arguments.After,
             arguments.Last,

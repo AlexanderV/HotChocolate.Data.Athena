@@ -62,6 +62,7 @@ WHERE ("region", "number") IN (('eu', 1), ('eu', 2), ('us', 1)) LIMIT 1001
 
 - [SRC-02](SRC-02-declarative-relations.md) — Декларативні зв'язки
 - [SRC-03](SRC-03-rows-per-parent.md) — Не більше N дочірніх рядків на кожного батька
+- [MIX-05](MIX-05-composite-key-paging.md) — Складений ключ рядка (унікальність), а не колонки з'єднання таблиць
 - [SRC-08](SRC-08-filter-by-related-rows.md) — Фільтр батьківських рядків за пов'язаною таблицею
 - [SRC-09](SRC-09-join-for-to-one-relations.md) — `JOIN` для зв'язків «до одного»
 - [COST-10](COST-10-relation-partition-pushdown.md) — Партиції батьків у запиті зв'язку

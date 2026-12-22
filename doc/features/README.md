@@ -218,6 +218,7 @@
 | [GQL-08](GQL-08-backward-cursor-paging.md) | Курсорна пагінація назад | клієнт |
 | [GQL-25](GQL-25-request-directive.md) | Директива операції `@athena` | клієнт у межах сервера |
 | [GQL-09](GQL-09-entity-key.md) | Ключ сутності `[AthenaKey]` | розробник |
+| [MIX-05](MIX-05-composite-key-paging.md) | Складений унікальний ключ у курсорній пагінації | розробник |
 | [GQL-10](GQL-10-interfaces-and-unions.md) | Інтерфейси та union над таблицею з дискримінатором | клієнт у межах сервера |
 | [GQL-11](GQL-11-defer.md) | `@defer`: `totalCount`, агрегації й зв'язки після решти відповіді | клієнт у межах сервера |
 | [GQL-12](GQL-12-partition-contract-in-the-schema.md) | Вимоги партицій у схемі: описи й обов'язковий фільтр | сервер |
