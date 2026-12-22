@@ -69,6 +69,7 @@ SELECT "name", "id" FROM "keepers" WHERE "id" IN ('k-1') LIMIT 1001
 - [SRC-09](SRC-09-join-for-to-one-relations.md) — `JOIN` для зв'язків «до одного»
 - [SRC-12](SRC-12-composite-relation-keys.md) — Складені ключі зв'язків
 - [SRC-29](SRC-29-relation-settings.md) — Налаштування зв'язку на сервері
+- [MIX-09](MIX-09-aggregate-relations.md) — Зв'язок у типі результату агрегації
 
 ---
 

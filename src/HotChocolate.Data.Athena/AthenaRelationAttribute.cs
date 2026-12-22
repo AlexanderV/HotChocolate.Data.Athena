@@ -17,13 +17,16 @@ namespace HotChocolate.Data.Athena;
 /// Declares a relation to another table. The related rows of all parents of a page are read with one
 /// query; the selection set, <c>where</c> and <c>order</c> of the field shape that query.
 /// A collection property is a to-many relation, any other property a to-one relation.
+/// The declaring class is an entity, or the type of the result of an aggregate (<c>AthenaAggregate&lt;TSource, TResult&gt;</c>):
+/// the key of a group, or a value a function computes, then leads to the related rows (MIX-09).
 /// </summary>
 /// <param name="tableName">
 /// The table of the related entity, optionally qualified: <c>zoo_db.animals</c>. With <see cref="Database"/>
 /// set it is the bare table name and is not split at dots.
 /// </param>
 /// <param name="parentKey">
-/// The property of the declaring class that holds the key. A key of several columns names them all, separated by commas:
+/// The property of the declaring class that holds the key; in the result of an aggregate a key of the groups or a value of a function.
+/// A key of several columns names them all, separated by commas:
 /// <c>"Region,Number"</c>.
 /// </param>
 /// <param name="childKey">
@@ -129,7 +132,8 @@ public class AthenaRelationAttribute(string tableName, string parentKey, string 
     /// table, so the related rows cost no query of their own (SRC-09). The related table is read whole, with the
     /// conditions of its row filters, and joined by the engine: use it for small tables, such as dictionaries. A field
     /// that has arguments, a related table whose partition the query does not narrow, and a request of a server that
-    /// turned <see cref="AthenaOptions.JoinRelations"/> off are read the usual way, by a query of their own.
+    /// turned <see cref="AthenaOptions.JoinRelations"/> off are read the usual way, by a query of their own; so is a relation of the
+    /// groups of an aggregate, which have no statement of a parent to join into (MIX-09).
     /// </summary>
     public bool Join { get; set; }
 

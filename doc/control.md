@@ -382,6 +382,7 @@
 | [MIX-05](features/MIX-05-composite-key-paging.md) складений ключ курсорної пагінації | сторінки й курсори йдуть за всіма колонками ключа; клієнт ключа не бачить | кілька `[AthenaKey]` (`Order`) або `new { l.Tenant, l.Number }` у `ToConnectionAsync`; маска колонки ключа відхиляє сторінки | поле «за ключем» і глобальні ID зі складеним ключем, складений ключ у таблиці з каталогу (HC-10 – HC-12) |
 | [MIX-06](features/MIX-06-snapshot-cursors.md) знімок Iceberg у курсорі | клієнт нічого не вибирає: курсор несе знімок, а обхід з першої сторінки читає тоді нинішній | `SnapshotCursors` (глобально, сутність, поле: `[AthenaSettings(SnapshotCursors = true)]`), потрібен `CursorSigningKey`; налаштування користувача | сторінки зв'язку (HC-06) і інші таблиці запиту знімка не мають |
 | [MIX-08](features/MIX-08-nested-sort-cursors.md) курсорні сторінки за полем рядка | `order` за полем рядка на сторінках з `first` / `after` / `last` / `before`: курсор несе значення поля | нічого окремо: поля в `order` обмежує тип сортування ([MIX-01](features/MIX-01-nested-row-sorting.md)) | `distinct` і групи агрегації за вкладеним об'єктом не упорядковуються |
+| [MIX-09](features/MIX-09-aggregate-relations.md) зв'язок у типі результату агрегації | клієнт вибирає поле-зв'язок у відповіді (`info { name }`, `logs(take: 2) { id }`) | `[AthenaRelation]` на властивості типу результату `AthenaAggregate<TSource, TResult>` | клієнтська агрегація (`UseAthenaAggregation`) поля-зв'язку в `keys` не має |
 | [GQL-10](features/GQL-10-interfaces-and-unions.md) інтерфейси та union | фрагменти за типом: `... on Click { url }` | `[AthenaDiscriminator]`, `[AthenaSubtype]`, `[InterfaceType]` / `[UnionType]`; які види рядків є, вирішує сервер | фільтр базового типу за колонками підтипів |
 | [GQL-11](features/GQL-11-defer.md) `@defer` | `... @defer { totalCount }`, агрегації, зв'язки | `AddAthenaDefer()` вмикає директиву (типово немає); `DeferTotalCount` — глобально, сутність, поле | `@stream` (API-12) |
 | [GQL-12](features/GQL-12-partition-contract-in-the-schema.md) партиції у схемі | не потрібно: клієнт читає контракт в інтроспекції | `[UseAthenaRequiredFiltering<T>]` на полі, `RequiredFiltering` агрегації й згенерованих полів; описи — з атрибутів партицій | |
@@ -468,7 +469,7 @@
 | SRC-24, SRC-27 | аргументи на полі сутності: ключ `map`, шлях JSON, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
 | AGG-13 – AGG-16, AGG-19, AGG-20 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
-| AGG-17, SRC-23, MIX-09 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
+| AGG-17, SRC-23 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | PERF-09 | `maxAge` | строк кешу й повторного використання на поле; клієнт лише звужує |
 | HC-16 | opt-in для дорогих полів | сервер вмикає на полі |

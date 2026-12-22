@@ -88,6 +88,7 @@ builder.Services.AddScoped<IAthenaColumnMasker, PiiMasker>();
 - [SEC-17](SEC-17-column-authorization-in-factory-queries.md) — Авторизація колонок у запитах фабрики
 - [SEC-09](SEC-09-server-predicate-expressions.md) — Серверні предикати: порівнюють справжні значення
 - [SEC-03](SEC-03-row-filters.md) — Глобальні фільтри рядків
+- [MIX-09](MIX-09-aggregate-relations.md) — Зв'язок у типі результату агрегації: агрегат сервера групує за справжнім ключем
 
 ---
 

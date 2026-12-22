@@ -80,6 +80,6 @@ FROM "logs" WHERE "species" <> 'x' AND "zone" IN ('A', 'B', 'C') GROUP BY "zone"
 - [AGG-01](AGG-01-aggregations.md) — агрегат, який пише сервер
 - [COST-02](COST-02-partition-filter-guard.md) — обов'язковий фільтр по партиціях
 - [BUG-17](BUG-17-truncated-results.md) — повнота пакетних читань
-- [MIX-09](../checklist.md) — зв'язок у типі результату агрегації
+- [MIX-09](MIX-09-aggregate-relations.md) — зв'язок у типі результату агрегації: агрегат рядків групи у типі результату
 
 [Усі можливості](README.md) · [Чекліст](../checklist.md)

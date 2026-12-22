@@ -78,6 +78,15 @@ public class Query
     public Task<Connection<Order>> GetOrderConnectionBothWays(IResolverContext context, CancellationToken ct)
         => context.AthenaQuery<Order>(Table).ToConnectionAsync(context, o => o.Id, ct);
 
+    // MIX-09: the groups of the orders by customer carry the row of the customer and the orders of the group.
+    [UseFiltering(typeof(Order))]
+    [UseSorting]
+    public IExecutable<CustomerGroup> GetCustomerGroups(IResolverContext context)
+        => context.AthenaAggregate<Order, CustomerGroup>(Table, g => g
+            .Key(s => s.Customer, o => o.Customer)
+            .Count(s => s.Count)
+            .Sum(s => s.Total, o => o.Amount));
+
     public IExecutable<CustomerStats> GetRollupStats(IResolverContext context, int minCount)
         => context.AthenaAggregate<Order, CustomerStats>(Table, g => g
             .Key(s => s.Customer, o => o.Customer)
@@ -1279,6 +1288,27 @@ public class CityTotals
     public long? Zips { get; set; }
 
     public long Count { get; set; }
+}
+
+// MIX-09
+public class CustomerGroup
+{
+    public string? Customer { get; set; }
+
+    public long Count { get; set; }
+
+    public decimal? Total { get; set; }
+
+    [AthenaRelation("memory.default.customers", nameof(Customer), nameof(IntegrationTests.Customer.Id))]
+    public Customer? Account { get; set; }
+
+    [AthenaRelation("memory.default.orders", nameof(Customer), nameof(Order.Customer))]
+    [UseAthenaArguments(AthenaArguments.Paging)]
+    [UseSorting]
+    public List<Order> Orders { get; set; } = [];
+
+    [AthenaRelationAggregate<Order>("memory.default.orders", nameof(Customer), nameof(Order.Customer), Predicate = "\"amount\" > 15", Name = "BigOrderStats")]
+    public AthenaAggregateRow? BigOrders { get; set; }
 }
 
 public class CustomerStats
