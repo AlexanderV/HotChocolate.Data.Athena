@@ -116,6 +116,7 @@ descriptor.Field("report")
 - [AGG-08](AGG-08-collecting-aggregates.md) — Збиральні агрегати
 - [AGG-11](AGG-11-group-by-array-elements.md) — Групування за елементами масиву
 - [AGG-25](AGG-25-rolled-up-marks.md) — Позначка підсумкового рядка в `ROLLUP`, `CUBE` і `GROUPING SETS`
+- [AGG-13](AGG-13-statistical-aggregates.md) — Прапорці `StddevSamp` … `RegrIntercept` (біти 16–27) і набори `Statistics`, `Correlations`; `All` тепер 268435455 (було 65535)
 
 ---
 

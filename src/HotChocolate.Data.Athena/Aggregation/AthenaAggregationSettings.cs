@@ -23,7 +23,50 @@ public enum AthenaAggregateFunctions
     ArrayAgg = 8192,
     ListAgg = 16384,
     MapAgg = 32768,
-    All = 65535
+
+    /// <summary><c>stddev_samp</c>, the field <c>stddevSamp</c> (AGG-13).</summary>
+    StddevSamp = 65536,
+
+    /// <summary><c>stddev_pop</c>, the field <c>stddevPop</c> (AGG-13).</summary>
+    StddevPop = 131072,
+
+    /// <summary><c>var_samp</c>, the field <c>varSamp</c> (AGG-13).</summary>
+    VarSamp = 262144,
+
+    /// <summary><c>var_pop</c>, the field <c>varPop</c> (AGG-13).</summary>
+    VarPop = 524288,
+
+    /// <summary><c>skewness</c> (AGG-13).</summary>
+    Skewness = 1048576,
+
+    /// <summary><c>kurtosis</c> (AGG-13).</summary>
+    Kurtosis = 2097152,
+
+    /// <summary><c>geometric_mean</c>, the field <c>geometricMean</c> (AGG-13).</summary>
+    GeometricMean = 4194304,
+
+    /// <summary><c>corr(y, x)</c>: the fields of the columns have the argument <c>x</c> (AGG-13).</summary>
+    Corr = 8388608,
+
+    /// <summary><c>covar_pop(y, x)</c>, the field <c>covarPop</c> (AGG-13).</summary>
+    CovarPop = 16777216,
+
+    /// <summary><c>covar_samp(y, x)</c>, the field <c>covarSamp</c> (AGG-13).</summary>
+    CovarSamp = 33554432,
+
+    /// <summary><c>regr_slope(y, x)</c>, the field <c>regrSlope</c> (AGG-13).</summary>
+    RegrSlope = 67108864,
+
+    /// <summary><c>regr_intercept(y, x)</c>, the field <c>regrIntercept</c> (AGG-13).</summary>
+    RegrIntercept = 134217728,
+
+    /// <summary>The statistics of one column: <c>StddevSamp</c> to <c>GeometricMean</c> (AGG-13).</summary>
+    Statistics = StddevSamp | StddevPop | VarSamp | VarPop | Skewness | Kurtosis | GeometricMean,
+
+    /// <summary>The statistics of two columns: <c>Corr</c> to <c>RegrIntercept</c> (AGG-13).</summary>
+    Correlations = Corr | CovarPop | CovarSamp | RegrSlope | RegrIntercept,
+
+    All = 268435455
 }
 
 /// <summary>The subtotals a client may ask for, see <see cref="AthenaAggregationSettings.Groupings"/>.</summary>
@@ -262,6 +305,9 @@ internal sealed class AthenaAggregationModel
     public bool HasElements => ElementColumns.Length > 0;
 
     public AthenaColumn[] ValueColumns { get; }
+
+    /// <summary>The value columns that are numbers: the ones the statistics (AGG-13) take.</summary>
+    public AthenaColumn[] NumericColumns => ValueColumns.Where(AthenaAggregateSchema.IsNumeric).ToArray();
 
     /// <summary>The key columns <c>timeBuckets</c> can group by.</summary>
     public AthenaColumn[] TimeColumns { get; }

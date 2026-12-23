@@ -22,7 +22,19 @@ public enum AthenaAggregateFunction
     MaxBy,
     ArrayAgg,
     ListAgg,
-    MapAgg
+    MapAgg,
+    StddevSamp,
+    StddevPop,
+    VarSamp,
+    VarPop,
+    Skewness,
+    Kurtosis,
+    GeometricMean,
+    Corr,
+    CovarPop,
+    CovarSamp,
+    RegrSlope,
+    RegrIntercept
 }
 
 public enum AthenaSortDirection
@@ -292,10 +304,84 @@ internal static class AthenaAggregateSchema
     public static bool Collects(AthenaAggregateFunction function) => function is AthenaAggregateFunction.ArrayAgg or AthenaAggregateFunction.ListAgg;
 
     /// <summary>
+    /// The statistics of the values of one numeric column (AGG-13): the result is a <c>double</c> whatever the type of the column,
+    /// <c>NULL</c> when the rows of the group have too few values.
+    /// </summary>
+    public static bool IsStatistic(AthenaAggregateFunction function)
+        => function is AthenaAggregateFunction.StddevSamp or AthenaAggregateFunction.StddevPop or AthenaAggregateFunction.VarSamp
+            or AthenaAggregateFunction.VarPop or AthenaAggregateFunction.Skewness or AthenaAggregateFunction.Kurtosis
+            or AthenaAggregateFunction.GeometricMean;
+
+    /// <summary>
+    /// The statistics of two numeric columns of a row, <c>corr(y, x)</c> (AGG-13): the field of the column <c>y</c> has an
+    /// argument <see cref="PairArgument"/> that names the column <c>x</c>.
+    /// </summary>
+    public static bool IsPair(AthenaAggregateFunction function)
+        => function is AthenaAggregateFunction.Corr or AthenaAggregateFunction.CovarPop or AthenaAggregateFunction.CovarSamp
+            or AthenaAggregateFunction.RegrSlope or AthenaAggregateFunction.RegrIntercept;
+
+    /// <summary>The argument of the field of a function of two columns that names the second one.</summary>
+    public const string PairArgument = "x";
+
+    /// <summary>
     /// The function has no single number to compare with or to sort by: it cannot be named by <c>field</c>
     /// alone in <c>having</c> and <c>order</c>.
     /// </summary>
-    public static bool IsFieldOnly(AthenaAggregateFunction function) => NeedsBy(function) || Collects(function) || function == AthenaAggregateFunction.MapAgg;
+    public static bool IsFieldOnly(AthenaAggregateFunction function)
+        => NeedsBy(function) || IsPair(function) || Collects(function) || function == AthenaAggregateFunction.MapAgg;
+
+    /// <summary>The name of a statistical function in SQL.</summary>
+    public static string StatisticName(AthenaAggregateFunction function)
+        => function switch
+        {
+            AthenaAggregateFunction.StddevSamp => "stddev_samp",
+            AthenaAggregateFunction.StddevPop => "stddev_pop",
+            AthenaAggregateFunction.VarSamp => "var_samp",
+            AthenaAggregateFunction.VarPop => "var_pop",
+            AthenaAggregateFunction.Skewness => "skewness",
+            AthenaAggregateFunction.Kurtosis => "kurtosis",
+            AthenaAggregateFunction.GeometricMean => "geometric_mean",
+            AthenaAggregateFunction.Corr => "corr",
+            AthenaAggregateFunction.CovarPop => "covar_pop",
+            AthenaAggregateFunction.CovarSamp => "covar_samp",
+            AthenaAggregateFunction.RegrSlope => "regr_slope",
+            AthenaAggregateFunction.RegrIntercept => "regr_intercept",
+            _ => throw new ArgumentOutOfRangeException(nameof(function))
+        };
+
+    // The engine takes an integer or a decimal where it has a real and a double form of the function, and then chooses the real
+    // one: `corr` and `geometric_mean` of a decimal column keep seven digits. The double form is asked for.
+    private static string AsDouble(AthenaColumn column) => $"CAST({column.Sql} AS double)";
+
+    /// <summary><c>stddev_samp("amount")</c>: a statistic of the values of one column.</summary>
+    public static string StatisticSql(AthenaAggregateFunction function, AthenaColumn column)
+        => $"{StatisticName(function)}({(function == AthenaAggregateFunction.GeometricMean ? AsDouble(column) : column.Sql)})";
+
+    /// <summary>
+    /// <c>corr(CAST("price" AS double), CAST("qty" AS double))</c>: a statistic of the pairs of <paramref name="column"/> (the
+    /// dependent value <c>y</c>) and <paramref name="x"/>; a row where either is <c>NULL</c> is left out.
+    /// </summary>
+    public static string PairSql(AthenaAggregateFunction function, AthenaColumn column, AthenaColumn x)
+        => $"{StatisticName(function)}({AsDouble(column)}, {AsDouble(x)})";
+
+    /// <summary>What the field of a statistical function tells the client, <c>null</c> for the other functions.</summary>
+    public static string? Describe(AthenaAggregateFunction function)
+        => function switch
+        {
+            AthenaAggregateFunction.StddevSamp => "The sample standard deviation of the values of the group; null for fewer than two values.",
+            AthenaAggregateFunction.StddevPop => "The population standard deviation of the values of the group; 0 for one value.",
+            AthenaAggregateFunction.VarSamp => "The sample variance of the values of the group; null for fewer than two values.",
+            AthenaAggregateFunction.VarPop => "The population variance of the values of the group; 0 for one value.",
+            AthenaAggregateFunction.Skewness => "The skewness of the values of the group; null for fewer than three values, NaN when they are all equal.",
+            AthenaAggregateFunction.Kurtosis => "The excess kurtosis of the values of the group; null for fewer than four values, NaN when they are all equal.",
+            AthenaAggregateFunction.GeometricMean => "The geometric mean of the values of the group; 0 when one of them is 0, NaN when one is negative.",
+            AthenaAggregateFunction.Corr => "The correlation coefficient of the column and `x`; null for fewer than two rows where both are not null, or when one of them is constant.",
+            AthenaAggregateFunction.CovarPop => "The population covariance of the column and `x`; 0 for one row where both are not null.",
+            AthenaAggregateFunction.CovarSamp => "The sample covariance of the column and `x`; null for fewer than two rows where both are not null.",
+            AthenaAggregateFunction.RegrSlope => "The slope of the line that fits the column (the dependent value) to `x` (the independent value); null for fewer than two rows where both are not null, or when `x` is constant.",
+            AthenaAggregateFunction.RegrIntercept => "The intercept of the line that fits the column (the dependent value) to `x` (the independent value); null for fewer than two rows where both are not null, or when `x` is constant.",
+            _ => null
+        };
 
     /// <summary>The longest separator of <c>listAgg</c>.</summary>
     public const int MaxSeparator = 16;
@@ -364,7 +450,7 @@ internal static class AthenaAggregateSchema
         return $"listagg({text}, {PrestoSqlFormatter.FormatValue(separator)}{overflow}) WITHIN GROUP (ORDER BY {order} {(descending ? "DESC" : "ASC")})";
     }
 
-    /// <summary><c>maxby_status_updated</c>: the value column and the column that picks the row.</summary>
+    /// <summary><c>maxby_status_updated</c>, <c>corr_price_qty</c>: the column of the field and the second column of the function.</summary>
     public static string ByAlias(AthenaAggregateFunction function, AthenaColumn column, AthenaColumn by)
         => $"{function.ToString().ToLowerInvariant()}_{column.Name}_{by.Name}";
 
@@ -437,6 +523,7 @@ internal static class AthenaAggregateSchema
             AthenaAggregateFunction.CountIf => $"count_if({column!.Sql})",
             AthenaAggregateFunction.BoolAnd => $"bool_and({column!.Sql})",
             AthenaAggregateFunction.BoolOr => $"bool_or({column!.Sql})",
+            _ when IsStatistic(function) => StatisticSql(function, column!),
             _ => throw new ArgumentOutOfRangeException(nameof(function))
         };
 
@@ -445,6 +532,7 @@ internal static class AthenaAggregateSchema
         {
             AthenaAggregateFunction.Sum or AthenaAggregateFunction.Avg or AthenaAggregateFunction.ApproxPercentile => IsNumeric(column),
             AthenaAggregateFunction.CountIf or AthenaAggregateFunction.BoolAnd or AthenaAggregateFunction.BoolOr => IsBoolean(column),
+            _ when IsStatistic(function) || IsPair(function) => IsNumeric(column),
             _ => true
         };
 
@@ -478,6 +566,8 @@ internal static class AthenaAggregateSchema
                 return typeof(string);
             case AthenaAggregateFunction.MapAgg:
                 return MapType(column);
+            case var statistic when IsStatistic(statistic) || IsPair(statistic):
+                return typeof(double?);
             default:
                 return typeof(long?);
         }
@@ -491,7 +581,7 @@ internal static class AthenaAggregateSchema
 
     private static bool IsBoolean(AthenaColumn column) => Unwrap(column) == typeof(bool);
 
-    private static bool IsNumeric(AthenaColumn column)
+    internal static bool IsNumeric(AthenaColumn column)
         => s_integers.Contains(Unwrap(column)) || s_fractions.Contains(Unwrap(column));
 
     internal static Type Unwrap(AthenaColumn column)

@@ -93,6 +93,7 @@ GROUP BY ROLLUP ("customer") HAVING count(*) >= 2 ORDER BY sum("amount") DESC LI
 - [AGG-25](AGG-25-rolled-up-marks.md) — Позначка підсумкового рядка в `ROLLUP`, `CUBE` і `GROUPING SETS`
 - [MIX-09](MIX-09-aggregate-relations.md) — Зв'язок у типі результату агрегації: так само для агрегату, який пише сервер
 - [MIX-10](MIX-10-aggregation-key-relations.md) — Зв'язок у `keys` клієнтської агрегації: рядок довідника за ключем групи
+- [AGG-13](AGG-13-statistical-aggregates.md) — Статистичні функції в полях агрегації
 
 ---
 

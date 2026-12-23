@@ -158,6 +158,7 @@
 | [AGG-10](AGG-10-latest-row-per-key.md) | Останній рядок на ключ (дедуплікація потоку змін) | сервер |
 | [AGG-11](AGG-11-group-by-array-elements.md) | Групування за елементами масиву | клієнт |
 | [AGG-12](AGG-12-grouping-sets.md) | `GROUPING SETS` з довільними наборами ключів | клієнт |
+| [AGG-13](AGG-13-statistical-aggregates.md) | Статистичні агрегати: відхилення, дисперсія, кореляція, регресія | клієнт |
 | [AGG-22](AGG-22-filter-by-window.md) | Відбір груп за результатом вікна | сервер |
 | [AGG-23](AGG-23-conditions-on-aggregate-fields.md) | Умова клієнта на полі функції агрегації | клієнт |
 | [AGG-24](AGG-24-map-aggregate.md) | `map_agg` з GraphQL | клієнт |

@@ -205,6 +205,132 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         => Add(target, $"map_agg({SourceColumn(key).ValueSql}, {SourceColumn(value).ValueSql})");
 
     /// <summary>
+    /// <c>stddev_samp(column)</c>, <c>stddev</c> of SQL: the sample standard deviation. The result is a <c>double</c>, <c>NULL</c>
+    /// for a group with fewer than two values. A row where the column is <c>NULL</c> is left out, like in every aggregate.
+    /// </summary>
+    /// <exception cref="ArgumentException">The column is not a number.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> StddevSamp<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> source)
+        => Statistic(target, AthenaAggregateFunction.StddevSamp, source);
+
+    /// <summary><c>stddev_pop(column)</c>: the population standard deviation, 0 for one value.</summary>
+    /// <exception cref="ArgumentException">The column is not a number.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> StddevPop<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> source)
+        => Statistic(target, AthenaAggregateFunction.StddevPop, source);
+
+    /// <summary><c>var_samp(column)</c>, <c>variance</c> of SQL: the sample variance, <c>NULL</c> for fewer than two values.</summary>
+    /// <exception cref="ArgumentException">The column is not a number.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> VarSamp<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> source)
+        => Statistic(target, AthenaAggregateFunction.VarSamp, source);
+
+    /// <summary><c>var_pop(column)</c>: the population variance, 0 for one value.</summary>
+    /// <exception cref="ArgumentException">The column is not a number.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> VarPop<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> source)
+        => Statistic(target, AthenaAggregateFunction.VarPop, source);
+
+    /// <summary><c>skewness(column)</c>: <c>NULL</c> for fewer than three values, <c>NaN</c> when the values are all equal.</summary>
+    /// <exception cref="ArgumentException">The column is not a number.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> Skewness<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> source)
+        => Statistic(target, AthenaAggregateFunction.Skewness, source);
+
+    /// <summary><c>kurtosis(column)</c>, the excess kurtosis: <c>NULL</c> for fewer than four values, <c>NaN</c> when the values are all equal.</summary>
+    /// <exception cref="ArgumentException">The column is not a number.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> Kurtosis<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> source)
+        => Statistic(target, AthenaAggregateFunction.Kurtosis, source);
+
+    /// <summary>
+    /// <c>geometric_mean(column)</c>: 0 when a value is 0, <c>NaN</c> when one is negative. The column is cast to <c>double</c>:
+    /// for an integer or a decimal the engine would answer with a <c>real</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The column is not a number.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> GeometricMean<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> source)
+        => Statistic(target, AthenaAggregateFunction.GeometricMean, source);
+
+    /// <summary>
+    /// <c>corr(y, x)</c>: the correlation coefficient of two columns over the rows where neither is <c>NULL</c>; <c>NULL</c> for
+    /// fewer than two such rows or when a column is constant. Both columns are cast to <c>double</c>: for an integer or a decimal
+    /// the engine would answer with a <c>real</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">A column is not a number.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> Corr<TTarget, TY, TX>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TY>> y,
+        Expression<Func<TSource, TX>> x)
+        => Pair(target, AthenaAggregateFunction.Corr, y, x);
+
+    /// <summary><c>covar_pop(y, x)</c>: the population covariance, 0 for one row where neither is <c>NULL</c>.</summary>
+    /// <exception cref="ArgumentException">A column is not a number.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> CovarPop<TTarget, TY, TX>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TY>> y,
+        Expression<Func<TSource, TX>> x)
+        => Pair(target, AthenaAggregateFunction.CovarPop, y, x);
+
+    /// <summary><c>covar_samp(y, x)</c>: the sample covariance, <c>NULL</c> for fewer than two rows where neither is <c>NULL</c>.</summary>
+    /// <exception cref="ArgumentException">A column is not a number.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> CovarSamp<TTarget, TY, TX>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TY>> y,
+        Expression<Func<TSource, TX>> x)
+        => Pair(target, AthenaAggregateFunction.CovarSamp, y, x);
+
+    /// <summary>
+    /// <c>regr_slope(y, x)</c>: the slope of the line that fits <paramref name="y"/> (the dependent value) to <paramref name="x"/>
+    /// (the independent one); <c>NULL</c> for fewer than two rows where neither is <c>NULL</c> or when <paramref name="x"/> is constant.
+    /// </summary>
+    /// <exception cref="ArgumentException">A column is not a number.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> RegrSlope<TTarget, TY, TX>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TY>> y,
+        Expression<Func<TSource, TX>> x)
+        => Pair(target, AthenaAggregateFunction.RegrSlope, y, x);
+
+    /// <summary><c>regr_intercept(y, x)</c>: where the line of <see cref="RegrSlope{TTarget, TY, TX}"/> crosses the axis of <paramref name="y"/>.</summary>
+    /// <exception cref="ArgumentException">A column is not a number.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> RegrIntercept<TTarget, TY, TX>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TY>> y,
+        Expression<Func<TSource, TX>> x)
+        => Pair(target, AthenaAggregateFunction.RegrIntercept, y, x);
+
+    private AthenaAggregateBuilder<TSource, TResult> Statistic(
+        LambdaExpression target,
+        AthenaAggregateFunction function,
+        LambdaExpression source)
+        => Add(target, AthenaAggregateSchema.StatisticSql(function, NumericSource(function, source)));
+
+    private AthenaAggregateBuilder<TSource, TResult> Pair(
+        LambdaExpression target,
+        AthenaAggregateFunction function,
+        LambdaExpression y,
+        LambdaExpression x)
+        => Add(target, AthenaAggregateSchema.PairSql(function, NumericSource(function, y), NumericSource(function, x)));
+
+    // The statistics take numbers; a column of another type would be cast to a double and give a number nobody asked for.
+    private AthenaColumn NumericSource(AthenaAggregateFunction function, LambdaExpression property)
+    {
+        var column = SourceColumn(property);
+
+        return AthenaAggregateSchema.IsNumeric(column)
+            ? column
+            : throw new ArgumentException(
+                $"`{typeof(TSource).Name}.{column.Property.Name}` is not a number: `{AthenaAggregateSchema.StatisticName(function)}` takes numeric columns.");
+    }
+
+    /// <summary>
     /// Restricts the aggregate declared last to the rows that satisfy <paramref name="condition"/>:
     /// <c>FILTER (WHERE ...)</c>. The other aggregates of the group still see all of its rows.
     /// </summary>

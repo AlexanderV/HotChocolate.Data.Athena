@@ -376,7 +376,14 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
                     var (condition, suffix) = Where(field.Selection);
 
-                    if (AthenaAggregateSchema.NeedsBy(function))
+                    if (AthenaAggregateSchema.IsPair(function))
+                    {
+                        var x = GetColumn(context, field.Selection, AthenaAggregateSchema.PairArgument, byEnum)
+                            ?? throw new GraphQLException($"`{field.Field.Name}` needs `{AthenaAggregateSchema.PairArgument}`: the second column of `{selected.Field.Name}`.");
+                        guard.Demand(x, AthenaColumnUsage.Aggregate);
+                        items.Add($"{AthenaFieldFilters.With(AthenaAggregateSchema.PairSql(function, column, x), condition)} AS {Quote(AthenaAggregateSchema.ByAlias(function, column, x) + suffix)}");
+                    }
+                    else if (AthenaAggregateSchema.NeedsBy(function))
                     {
                         var by = GetBy(context, field.Selection, byEnum) ?? throw new GraphQLException($"`{field.Field.Name}` needs `by`: the field that picks the row.");
                         guard.Demand(by, AthenaColumnUsage.Aggregate);
@@ -572,7 +579,11 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
     /// <summary>The argument <c>by</c> of a field of <c>minBy</c> or <c>maxBy</c>: the column that picks the row.</summary>
     private static AthenaColumn? GetBy(IResolverContext context, Selection selection, Dictionary<string, AthenaColumn> byEnum)
-        => GetArgument(context, selection, "by") is EnumValueNode name && byEnum.TryGetValue(name.Value, out var column) ? column : null;
+        => GetColumn(context, selection, "by", byEnum);
+
+    /// <summary>The column that an argument of a selected field names, a literal or the value of a variable.</summary>
+    private static AthenaColumn? GetColumn(IResolverContext context, Selection selection, string argument, Dictionary<string, AthenaColumn> byEnum)
+        => GetArgument(context, selection, argument) is EnumValueNode name && byEnum.TryGetValue(name.Value, out var column) ? column : null;
 
     /// <summary>The select item of a field of <c>mapAgg</c>: the values of the column by the values of <c>key</c>.</summary>
     private static string GetMap(

@@ -62,6 +62,7 @@ FROM "logs" WHERE "zone" = 'A' GROUP BY "species" ORDER BY "count" DESC LIMIT 10
 - [MIX-02](MIX-02-nested-row-aggregates.md) — Ключі й значення за полями рядка: `o => o.Address.City`
 - [AGG-11](AGG-11-group-by-array-elements.md) — Групування за елементами масиву
 - [MIX-09](MIX-09-aggregate-relations.md) — Зв'язок у типі результату агрегації: рядок довідника за ключем групи
+- [AGG-13](AGG-13-statistical-aggregates.md) — Статистичні функції в полях агрегації
 
 ---
 

@@ -61,6 +61,7 @@ FROM "ledger" GROUP BY "account" LIMIT 100
 - [AGG-06](AGG-06-conditional-aggregates.md) — Умовні агрегати
 - [AGG-08](AGG-08-collecting-aggregates.md) — Збиральні агрегати
 - [AGG-23](AGG-23-conditions-on-aggregate-fields.md) — Умова клієнта на полі функції агрегації
+- [AGG-13](AGG-13-statistical-aggregates.md) — Так само поле значення має аргумент з другою колонкою (`x`)
 
 ---
 

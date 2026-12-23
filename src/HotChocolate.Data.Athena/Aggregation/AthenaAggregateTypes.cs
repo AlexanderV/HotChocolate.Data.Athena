@@ -514,7 +514,22 @@ internal sealed class AthenaAggregationTypes
                 var type = AthenaAggregateSchema.ResultType(function, column);
                 var field = descriptor.Field(AthenaAggregateSchema.FieldName(column)).Type(type);
 
-                if (AthenaAggregateSchema.NeedsBy(function))
+                if (AthenaAggregateSchema.Describe(function) is { } description)
+                {
+                    field.Description(description);
+                }
+
+                if (AthenaAggregateSchema.IsPair(function))
+                {
+                    // The column of the field is `y`, the argument is the other column: the two make the alias.
+                    field
+                        .Argument(AthenaAggregateSchema.PairArgument, a => a.Extend().Configuration.Type = use.NonNull(NumericEnum(model)))
+                        .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(
+                            AthenaAggregateSchema.ByAlias(function, column, byName[context.ArgumentValue<string>(AthenaAggregateSchema.PairArgument)])
+                                + AthenaFieldFilters.Suffix(context.Selection, context),
+                            type));
+                }
+                else if (AthenaAggregateSchema.NeedsBy(function))
                 {
                     field
                         .Description(function == AthenaAggregateFunction.MaxBy
@@ -659,6 +674,13 @@ internal sealed class AthenaAggregationTypes
     /// <summary>The columns the client may apply a function to, e.g. <c>OrderField</c> or <c>SalesValueField</c>.</summary>
     private AthenaTypeRef ValueEnum(AthenaAggregationModel model) => ColumnEnum(model, model.ValueColumns, "Value");
 
+    /// <summary>
+    /// The columns the client may name as <c>x</c> of a function of two columns: the numbers among the values, e.g.
+    /// <c>SalesNumericField</c>; when all the values are numbers it is <see cref="ValueEnum"/>.
+    /// </summary>
+    private AthenaTypeRef NumericEnum(AthenaAggregationModel model)
+        => model.NumericColumns.Length == model.ValueColumns.Length ? ValueEnum(model) : ColumnEnum(model, model.NumericColumns, "Numeric");
+
     // The enum of all columns keeps the plain name, a narrowed one says what it is for.
     private AthenaTypeRef ColumnEnum(AthenaAggregationModel model, AthenaColumn[] columns, string kind)
         => Columns(
@@ -748,12 +770,15 @@ internal sealed class AthenaAggregationTypes
     public AthenaTypeRef GroupingEnum(AthenaAggregationModel model)
         => Values(model, "AthenaGroupingMode", "GroupingMode", model.Groupings);
 
-    // The functions an entity without a boolean column gets: the enum of all of them keeps its name.
+    // The functions an entity without a boolean column gets (the statistics of AGG-13 are among them): the enum of all of them keeps its name.
     private static readonly AthenaAggregateFunction[] s_numericFunctions =
     [
         AthenaAggregateFunction.Count, AthenaAggregateFunction.CountDistinct, AthenaAggregateFunction.ApproxDistinct,
         AthenaAggregateFunction.Sum, AthenaAggregateFunction.Avg, AthenaAggregateFunction.Min,
-        AthenaAggregateFunction.Max, AthenaAggregateFunction.ApproxPercentile
+        AthenaAggregateFunction.Max, AthenaAggregateFunction.ApproxPercentile,
+        AthenaAggregateFunction.StddevSamp, AthenaAggregateFunction.StddevPop, AthenaAggregateFunction.VarSamp,
+        AthenaAggregateFunction.VarPop, AthenaAggregateFunction.Skewness, AthenaAggregateFunction.Kurtosis,
+        AthenaAggregateFunction.GeometricMean
     ];
 
     private AthenaTypeRef FunctionEnum(AthenaAggregationModel model)

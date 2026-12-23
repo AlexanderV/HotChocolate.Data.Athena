@@ -89,7 +89,7 @@ public class ConditionalAggregateTests
         Assert.Matches(@"(?s)paid\(.*?\): Boolean", Block(schema, "type PaymentBoolAndFields"));
         Assert.DoesNotContain("amount", Block(schema, "type PaymentBoolAndFields"));
         Assert.Equal(
-            "COUNT, COUNT_DISTINCT, APPROX_DISTINCT, SUM, AVG, MIN, MAX, APPROX_PERCENTILE, COUNT_IF, BOOL_AND, BOOL_OR",
+            "COUNT, COUNT_DISTINCT, APPROX_DISTINCT, SUM, AVG, MIN, MAX, APPROX_PERCENTILE, COUNT_IF, BOOL_AND, BOOL_OR, STDDEV_SAMP, STDDEV_POP, VAR_SAMP, VAR_POP, SKEWNESS, KURTOSIS, GEOMETRIC_MEAN",
             string.Join(", ", Block(schema, "enum PaymentAggregateFunction ").Split('\n', StringSplitOptions.TrimEntries)));
 
         // An entity without a boolean column keeps the enum it always had.

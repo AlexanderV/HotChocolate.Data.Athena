@@ -70,6 +70,8 @@ public sealed class AthenaSqlSources
         // Aggregations.
         "count", "sum", "avg", "min", "max", "approx_distinct", "approx_percentile", "grouping", "date_trunc",
         "count_if", "bool_and", "bool_or", "min_by", "max_by", "array_agg", "listagg", "map_agg",
+        "stddev_samp", "stddev_pop", "var_samp", "var_pop", "skewness", "kurtosis", "geometric_mean",
+        "corr", "covar_pop", "covar_samp", "regr_slope", "regr_intercept",
         "array_sort", "unnest", "abs", "floor", "ceil", "sqrt", "round", "power", "greatest", "least", "nullif", "coalesce",
 
         // The rows of each parent of a relation.

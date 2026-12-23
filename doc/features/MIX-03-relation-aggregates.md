@@ -82,5 +82,6 @@ FROM "logs" WHERE "species" <> 'x' AND "zone" IN ('A', 'B', 'C') GROUP BY "zone"
 - [BUG-17](BUG-17-truncated-results.md) — повнота пакетних читань
 - [MIX-09](MIX-09-aggregate-relations.md) — зв'язок у типі результату агрегації: агрегат рядків групи у типі результату
 - [MIX-10](MIX-10-aggregation-key-relations.md) — Зв'язок у `keys` клієнтської агрегації: агрегат пов'язаних рядків групи
+- [AGG-13](AGG-13-statistical-aggregates.md) — Агрегат зв'язаних рядків отримує ті самі статистичні поля
 
 [Усі можливості](README.md) · [Чекліст](../checklist.md)

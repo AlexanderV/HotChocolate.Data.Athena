@@ -62,7 +62,7 @@ public class AggregationSettingsTests
 
         Assert.Equal("ID, DAY, CUSTOMER, REGION, AMOUNT, QTY, CREATED", Values(schema, "enum OrderField"));
         Assert.Equal(
-            "COUNT, COUNT_DISTINCT, APPROX_DISTINCT, SUM, AVG, MIN, MAX, APPROX_PERCENTILE",
+            "COUNT, COUNT_DISTINCT, APPROX_DISTINCT, SUM, AVG, MIN, MAX, APPROX_PERCENTILE, STDDEV_SAMP, STDDEV_POP, VAR_SAMP, VAR_POP, SKEWNESS, KURTOSIS, GEOMETRIC_MEAN",
             Values(schema, "enum AthenaAggregateFunction"));
         Assert.Equal("DEFAULT, ROLLUP, CUBE", Values(schema, "enum AthenaGroupingMode"));
         Assert.DoesNotContain("OrderKeyField", schema);
