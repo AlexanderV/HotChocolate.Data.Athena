@@ -685,6 +685,14 @@ public sealed class AthenaOptions
     public int MetricDimensionLimit { get; set; } = 100;
 
     /// <summary>
+    /// The retries of the AWS SDK inside the Athena client (API-32), next to <see cref="MaxRetries"/>: the SDK retries a call before the
+    /// gateway sees a failure, so a throttled call is the SDK's attempts times the gateway's. Nothing is set by default, the SDK does what it
+    /// does on its own; <c>SdkRetries.MaxErrorRetry = 0</c> leaves every retry to the gateway or to the call policy (<see cref="IAthenaCallPolicy"/>).
+    /// It is put into the client the gateway creates itself; a client of the application takes it with <see cref="AthenaSdkRetryOptions.ApplyTo"/>.
+    /// </summary>
+    public AthenaSdkRetryOptions SdkRetries { get; set; } = new();
+
+    /// <summary>
     /// Stops sending queries to Athena after it failed several times in a row (PERF-05): new queries are then refused at once
     /// with <see cref="AthenaErrorCodes.CircuitOpen"/>, without waiting for a failure of their own, until a query that is let
     /// through after the break finds Athena answering again. <c>null</c>, the default, has no circuit breaker.

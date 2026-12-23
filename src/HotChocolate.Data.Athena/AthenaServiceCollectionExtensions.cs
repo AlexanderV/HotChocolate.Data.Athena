@@ -74,7 +74,7 @@ public static class AthenaServiceCollectionExtensions
 
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<AthenaOptions>, AthenaOptionsValidator>());
 
-        services.TryAddSingleton<IAmazonAthena>(_ => new AmazonAthenaClient());
+        services.TryAddSingleton<IAmazonAthena>(sp => sp.GetRequiredService<IOptions<AthenaOptions>>().Value.SdkRetries.CreateClient());
         services.TryAddSingleton<IAmazonS3>(_ => new AmazonS3Client());
         services.TryAddSingleton(sp => new AthenaQueryRunner(
             sp.GetRequiredService<IAmazonAthena>(),

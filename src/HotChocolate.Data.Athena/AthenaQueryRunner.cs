@@ -61,8 +61,11 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         _options = options.Value;
         _policy = callPolicy;
         _metricTags = metricTags ?? new AthenaMetricTags(_options);
-        _clients = new AthenaClientPool(athenaClient, clientFactory, _options);
         _logger = logger ?? NullLogger<AthenaQueryRunner>.Instance;
+        _clients = new AthenaClientPool(
+            athenaClient,
+            clientFactory is null ? null : new AthenaSdkRetryReporter(clientFactory, _options, callPolicy is not null, _logger),
+            _options);
         _events = new AthenaDiagnosticEvents(listeners, _logger);
         _scheduler = new AthenaQueryScheduler(_options);
         _breaker = _options.CircuitBreaker is { } breaker

@@ -177,12 +177,28 @@ internal sealed class AthenaStartupCheck(
     AthenaWorkGroupChecker workGroups,
     AthenaTableChecker tables,
     IOptions<AthenaOptions> options,
+    IAmazonAthena athena,
+    IAthenaCallPolicy? callPolicy = null,
     ILogger<AthenaStartupCheck>? logger = null) : IHostedService
 {
     private readonly ILogger _logger = logger ?? NullLogger<AthenaStartupCheck>.Instance;
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        // The retries of the SDK next to those of the gateway (API-32): read from the configuration of the client, Athena is not called.
+        if (options.Value.SdkRetries.Check != AthenaStartupCheckMode.Off)
+        {
+            var sdk = AthenaSdkRetryCheck.Evaluate("default", athena.Config, options.Value, callPolicy is not null);
+
+            if (sdk.Findings.Count > 0 && options.Value.SdkRetries.Check == AthenaStartupCheckMode.Fail)
+            {
+                throw new InvalidOperationException(
+                    "The Athena SDK retries check failed:" + Environment.NewLine + string.Join(Environment.NewLine, sdk.Findings));
+            }
+
+            AthenaSdkRetryCheck.Log(_logger, sdk);
+        }
+
         await RunAsync("workgroup", options.Value.WorkGroupCheck.Mode, workGroups.CheckAsync, cancellationToken);
         await RunAsync("table", options.Value.TableCheck.Mode, tables.CheckAsync, cancellationToken);
     }

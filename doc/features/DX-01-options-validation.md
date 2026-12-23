@@ -88,6 +88,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 - [PERF-14](PERF-14-priority-classes.md) — Класи пріоритету й призначені класи перевіряються під час старту
 - [DX-03](DX-03-roslyn-analyzers.md) — Аналізатори Roslyn: перевірка коду під час збирання
 - [DX-06](DX-06-configuration-binding.md) — Перевірка секції конфігурації йде до перевірки значень
+- [API-32](API-32-sdk-retries.md) — `SdkRetries.MaxErrorRetry`, `Mode` і `Check` перевіряються разом з рештою
 
 ---
 

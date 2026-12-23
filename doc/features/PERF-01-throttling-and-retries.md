@@ -41,6 +41,7 @@ builder.Services.AddAthenaGateway(o =>
 - [OBS-06](OBS-06-more-metrics.md) — Метрики повторів і тротлінгу: `athena.query.retries`, `athena.api.throttled`, `athena.polls`
 - [DOC-04](../errors.md) — Довідник кодів помилок: що бачить клієнт, чи повторює шлюз, як рахує circuit breaker
 - [DX-04](DX-04-testing-package.md) — Тротлінг, що пережив повтори, застосунок перевіряє через `AthenaFailures.Throttled()` у пакеті для тестів
+- [API-32](API-32-sdk-retries.md) — `MaxRetries` рахує спроби шлюзу, а не запити до Athena, якщо SDK повторює сам (до 3 запитів на спробу)
 
 ---
 

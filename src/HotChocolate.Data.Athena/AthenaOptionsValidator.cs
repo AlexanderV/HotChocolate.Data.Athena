@@ -89,6 +89,8 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             check.Fail($"{nameof(options.MetricDimensions)} ({options.MetricDimensions}) names a dimension that does not exist.");
         }
 
+        check.SdkRetries(options.SdkRetries);
+
         check.NotNegative(nameof(options.RelationBatchWindow), options.RelationBatchWindow);
 
         if (options.DistributedCache is not { } shared)
@@ -292,6 +294,29 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         public List<string> Failures { get; } = [];
 
         public void Fail(string message) => Failures.Add($"AthenaOptions.{message}");
+
+        public void SdkRetries(AthenaSdkRetryOptions? sdk)
+        {
+            const string at = nameof(AthenaOptions.SdkRetries);
+
+            if (sdk is null)
+            {
+                Fail($"{at} must not be null.");
+                return;
+            }
+
+            NotNegative($"{at}.{nameof(sdk.MaxErrorRetry)}", sdk.MaxErrorRetry);
+
+            if (sdk.Mode is { } mode && !Enum.IsDefined(mode))
+            {
+                Fail($"{at}.{nameof(sdk.Mode)} ({(int)mode}) is not a retry mode of the AWS SDK.");
+            }
+
+            if (!Enum.IsDefined(sdk.Check))
+            {
+                Fail($"{at}.{nameof(sdk.Check)} ({(int)sdk.Check}) is not a check mode.");
+            }
+        }
 
         public void Rate(string at, AthenaApiRate? rate)
         {

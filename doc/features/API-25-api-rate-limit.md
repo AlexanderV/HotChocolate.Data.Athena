@@ -50,6 +50,7 @@ builder.Services.AddAthenaGateway(o =>
 - [OBS-01](OBS-01-statistics-and-logging.md) — Статистика запиту й журналювання
 - [PERF-15](PERF-15-resilience-policy.md) — Політика викликів ззовні: кожна спроба конвеєра чекає свого місця під обмежувачем
 - [HC-09](HC-09-diagnostic-event-listener.md) — Виклик, який чекав обмежувача, приходить слухачеві як `ApiThrottled` із `Source = Gateway`
+- [API-32](API-32-sdk-retries.md) — обмежувач бачить лише спроби шлюзу, запити SDK токен не беруть; з `MaxErrorRetry = 0` кожен запит бере токен
 
 ---
 

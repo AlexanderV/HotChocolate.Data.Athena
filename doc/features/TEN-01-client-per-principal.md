@@ -128,6 +128,7 @@ throw new GraphQLException(ErrorBuilder.New().SetMessage("Unknown tenant.").SetC
 - [TEN-05](TEN-05-table-sets.md) — Безпечний вибір таблиці: набір таблиць із білим списком
 - [PERF-07](PERF-07-distributed-cache.md) — Суб'єкт входить у ключ розподіленого кешу
 - [PERF-08](PERF-08-execution-index.md) — Результат у Athena читається клієнтом суб'єкта, який питає
+- [API-32](API-32-sdk-retries.md) — клієнтам принципалів повтори SDK задає фабрика застосунку: `SdkRetries.ApplyTo(config)`
 
 ---
 

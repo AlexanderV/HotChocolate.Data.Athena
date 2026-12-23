@@ -65,6 +65,7 @@ builder.Services.AddAthenaGateway(o =>
 - [DOC-04](../errors.md) — Довідник кодів помилок: що бачить клієнт, чи повторює шлюз, як рахує circuit breaker
 - [DX-04](DX-04-testing-package.md) — `AthenaFailures.CircuitOpen(retryAfter)` дає ту саму помилку
 - [OBS-11](OBS-11-deep-readiness-check.md) — Готовність читає стан кола; проба коло не чіпає
+- [API-32](API-32-sdk-retries.md) — коло рахує запити, а не спроби й не запити SDK
 
 ---
 
