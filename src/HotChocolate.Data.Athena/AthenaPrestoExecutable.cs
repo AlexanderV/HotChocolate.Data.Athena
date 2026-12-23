@@ -1737,7 +1737,17 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
     // A list is a page when it has a `skip`, 0 included: a sort costs, and most lists are read whole or as a sample.
     private static AthenaQueryDefinition InPageOrder(AthenaQueryDefinition query, bool paged)
     {
-        if (!paged || query.IsAggregate || query.GroupLimit is not null || query.SortOrder.Count + query.OrderByExpressions.Count > 0)
+        if (!paged || query.GroupLimit is not null)
+        {
+            return query;
+        }
+
+        if (query.IsAggregate)
+        {
+            return query.WithGroupKeysInOrder();
+        }
+
+        if (query.SortOrder.Count + query.OrderByExpressions.Count > 0)
         {
             return query;
         }

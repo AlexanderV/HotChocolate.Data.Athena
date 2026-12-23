@@ -122,7 +122,7 @@ public class LimitOverflowTests
     [Theory]
     [InlineData("{ events(skip: 20000) { id } }", """SELECT "id" FROM "events" ORDER BY "id" ASC OFFSET 10000 LIMIT 100""")]
     [InlineData("{ pages(skip: 20000, take: 5) { items { id } } }", """SELECT "id" FROM "events" ORDER BY "id" ASC OFFSET 10000 LIMIT 6""")]
-    [InlineData("{ eventsAggregate(groupBy: [KIND], skip: 20000) { count } }", """SELECT "kind" AS "k_kind", count(*) AS "count" FROM "events" GROUP BY "kind" OFFSET 10000 LIMIT 100""")]
+    [InlineData("{ eventsAggregate(groupBy: [KIND], skip: 20000) { count } }", """SELECT "kind" AS "k_kind", count(*) AS "count" FROM "events" GROUP BY "kind" ORDER BY "kind" ASC OFFSET 10000 LIMIT 100""")]
     public async Task The_server_can_lower_a_skip_above_the_limit(string query, string expected)
     {
         var json = await ExecuteAsync(query, o => o.SkipOverLimit = AthenaLimitHandling.Clamp);

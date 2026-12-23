@@ -453,7 +453,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
                 Argument<string?>(context, "after"));
         }
 
-        return query with
+        var shaped = query with
         {
             Columns = items.Distinct().ToArray(),
             GroupBy = keys.Select(k => k.Sql).ToArray(),
@@ -470,6 +470,9 @@ public sealed class AthenaAggregationQuery<T> where T : class
             Skip = Argument<int?>(context, "skip"),
             Take = Argument<int?>(context, "take")
         };
+
+        // A list is a page when it has a `skip`, 0 included, as it is for the rows of an entity; a connection has its keys in the order already.
+        return model.IsConnection || shaped.Skip is null ? shaped : shaped.WithGroupKeysInOrder();
     }
 
     // The key of every name in every set: the bucket of a column that has one, the column otherwise.

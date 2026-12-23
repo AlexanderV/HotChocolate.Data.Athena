@@ -49,7 +49,7 @@ FROM "logs" WHERE "zone" = 'A' GROUP BY "species" ORDER BY "count" DESC LIMIT 10
 - Без `Key` виходить один рядок із підсумками по всій вибірці.
 - `where` фільтрує рядки до групування. Умови на результат (`HAVING`) — пункт [AGG-04](AGG-04-having-approximate-rollup.md).
 - Перевірка партицій ([COST-02](COST-02-partition-filter-guard.md)) діє по вихідній таблиці. Серверні предикати ([SEC-02](SEC-02-server-predicates.md)) задаються в описі агрегата: `g.Where(l => l.Tenant, tenant)`, `g.WhereIn(...)`.
-- `skip` / `take` та `ToCollectionSegmentAsync` працюють по групах; `totalCount` — кількість груп.
+- `skip` / `take` та `ToCollectionSegmentAsync` працюють по групах; `totalCount` — кількість груп. Сторінка груп (список із `skip`, також нуль, чи `ToCollectionSegmentAsync`) завжди впорядкована: порядок клієнта, потім ключі групування за зростанням ([BUG-36](BUG-36-group-pages-without-order.md)).
 
 ## Пов'язані пункти
 
@@ -64,6 +64,7 @@ FROM "logs" WHERE "zone" = 'A' GROUP BY "species" ORDER BY "count" DESC LIMIT 10
 - [MIX-09](MIX-09-aggregate-relations.md) — Зв'язок у типі результату агрегації: рядок довідника за ключем групи
 - [AGG-13](AGG-13-statistical-aggregates.md) — Статистичні функції в полях агрегації
 - [TYPE-12](TYPE-12-interval-timespan.md) — Агрегати над `TimeSpan`
+- [BUG-36](BUG-36-group-pages-without-order.md) — Сторінки груп за `skip` мають порядок: порядок клієнта й ключі групування
 
 ---
 

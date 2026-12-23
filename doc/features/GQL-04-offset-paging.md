@@ -50,6 +50,7 @@ SELECT count(*) FROM "events"                                    -- лише я�
 - [HC-01](HC-01-settings-consistency-check.md) — Узгодження `MaxPageSize` і `MaxLimit`
 - [GQL-16](GQL-16-server-sort-order.md) — Сортування з боку сервера
 - [GQL-11](GQL-11-defer.md) — `@defer` для `totalCount`
+- [BUG-36](BUG-36-group-pages-without-order.md) — Те саме правило для сторінок груп агрегації
 
 ---
 

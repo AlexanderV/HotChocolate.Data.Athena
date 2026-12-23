@@ -59,7 +59,7 @@ public class AggregationTests
 
         Assert.Equal(
             [
-                """SELECT "species" AS "species", count(*) AS "count" FROM "logs" GROUP BY "species" OFFSET 1 LIMIT 2""",
+                """SELECT "species" AS "species", count(*) AS "count" FROM "logs" GROUP BY "species" ORDER BY "species" ASC OFFSET 1 LIMIT 2""",
                 """SELECT count(*) FROM (SELECT 1 FROM "logs" GROUP BY "species")"""
             ],
             _runner.Statements.Order());
@@ -125,7 +125,7 @@ public class AggregationTests
 
         Assert.Equal(
             [
-                """SELECT "zone" AS "zone", "species" AS "species" FROM "logs" GROUP BY CUBE ("zone", "species") HAVING count(*) > 5 LIMIT 11""",
+                """SELECT "zone" AS "zone", "species" AS "species" FROM "logs" GROUP BY CUBE ("zone", "species") HAVING count(*) > 5 ORDER BY "zone" ASC, "species" ASC LIMIT 11""",
                 """SELECT count(*) FROM (SELECT 1 FROM "logs" GROUP BY CUBE ("zone", "species") HAVING count(*) > 5)"""
             ],
             _runner.Statements.Order(StringComparer.Ordinal));

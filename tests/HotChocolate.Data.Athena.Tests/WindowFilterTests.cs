@@ -43,7 +43,7 @@ public class WindowFilterTests
     {
         await ExecuteAsync("{ topDaysPage(order: [{ total: DESC }], skip: 1, take: 5) { items { zone total } } }");
 
-        Assert.EndsWith("""WHERE "position" <= 2 ORDER BY "total" DESC OFFSET 1 LIMIT 6""", _runner.Statements.First(s => !s.StartsWith("SELECT count(*)")));
+        Assert.EndsWith("""WHERE "position" <= 2 ORDER BY "total" DESC, "zone" ASC, "day" ASC OFFSET 1 LIMIT 6""", _runner.Statements.First(s => !s.StartsWith("SELECT count(*)")));
     }
 
     [Fact]

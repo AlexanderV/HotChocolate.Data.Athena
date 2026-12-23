@@ -342,6 +342,7 @@
 | [BUG-33](BUG-33-percentile-of-decimal.md) | Перцентиль колонки `decimal` | бібліотека |
 | [BUG-34](BUG-34-computed-sort-key-behind-select-item.md) | Сортування за обчислюваною колонкою, джерело якої вибрано виразом | бібліотека |
 | [BUG-35](BUG-35-factory-limits-per-field.md) | Запити фабрики рахувалися окремо для кожного поля | бібліотека |
+| [BUG-36](BUG-36-group-pages-without-order.md) | Сторінки груп агрегації без порядку | бібліотека |
 
 ## Як додати сторінку
 

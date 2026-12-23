@@ -530,6 +530,20 @@ public sealed partial record AthenaQueryDefinition
             : throw new InvalidOperationException(
                 $"`{column.Property.Name}` in the order of the server is an array, an object or a binary value, which cannot be sorted.");
 
+    /// <summary>
+    /// The groups of a page follow one another by what the client orders them by and then by their keys, which tell two groups apart: without
+    /// them the engine may pick another order for every page, and the pages would overlap and skip groups. A key that the order has is kept
+    /// where it is, with its own direction.
+    /// </summary>
+    internal AthenaQueryDefinition WithGroupKeysInOrder()
+    {
+        var keys = GroupBy
+            .Where(key => OrderByExpressions.All(item => item != key && !item.StartsWith($"{key} ", StringComparison.Ordinal)))
+            .Select(key => $"{key} ASC");
+
+        return this with { OrderByExpressions = [.. OrderByExpressions, .. keys] };
+    }
+
     /// <summary>Takes the order of the server from <see cref="AthenaOptions.DefaultOrder"/> and <see cref="AthenaOptions.ForcedOrder"/>.</summary>
     /// <exception cref="InvalidOperationException">The order names what is not a column of <paramref name="entityType"/>.</exception>
     internal AthenaQueryDefinition WithServerOrder(string? defaultOrder, string? forcedOrder, Type entityType)

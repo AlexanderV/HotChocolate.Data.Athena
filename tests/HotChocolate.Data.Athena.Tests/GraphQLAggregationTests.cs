@@ -79,6 +79,47 @@ public class GraphQLAggregationTests
             _runner.Sql);
     }
 
+    // Pages of groups read by `skip` follow one another only in a fixed order: the keys complete what the client orders by, as the key
+    // does for the rows of an entity, where the engine would otherwise pick a different order for every page.
+    [Theory]
+    // No order: the keys. A `skip` of 0 makes the list a page, as it does for the rows.
+    [InlineData(
+        "{ ordersAggregate(groupBy: [DAY, CUSTOMER], skip: 5) { count } }",
+        """SELECT "day" AS "k_day", "customer" AS "k_customer", count(*) AS "count" FROM "orders" GROUP BY "day", "customer" ORDER BY "day" ASC, "customer" ASC OFFSET 5 LIMIT 100""")]
+    [InlineData(
+        "{ ordersAggregate(groupBy: [CUSTOMER], skip: 0) { count } }",
+        """SELECT "customer" AS "k_customer", count(*) AS "count" FROM "orders" GROUP BY "customer" ORDER BY "customer" ASC LIMIT 100""")]
+    // The order of the client comes first, the keys break its ties.
+    [InlineData(
+        "{ ordersAggregate(groupBy: [CUSTOMER], order: [{ function: COUNT, direction: DESC }], skip: 5) { count } }",
+        """SELECT "customer" AS "k_customer", count(*) AS "count" FROM "orders" GROUP BY "customer" ORDER BY count(*) DESC, "customer" ASC OFFSET 5 LIMIT 100""")]
+    // A key that the client orders by is not added a second time, in its own direction and with its own nulls.
+    [InlineData(
+        "{ ordersAggregate(groupBy: [DAY, CUSTOMER], order: [{ key: CUSTOMER, direction: DESC, nulls: FIRST }], skip: 5) { count } }",
+        """SELECT "day" AS "k_day", "customer" AS "k_customer", count(*) AS "count" FROM "orders" GROUP BY "day", "customer" ORDER BY "customer" DESC NULLS FIRST, "day" ASC OFFSET 5 LIMIT 100""")]
+    // Subtotals are groups too.
+    [InlineData(
+        "{ ordersAggregate(groupBy: [DAY, CUSTOMER], grouping: ROLLUP, skip: 1) { count } }",
+        """SELECT "day" AS "k_day", "customer" AS "k_customer", count(*) AS "count" FROM "orders" GROUP BY ROLLUP ("day", "customer") ORDER BY "day" ASC, "customer" ASC OFFSET 1 LIMIT 100""")]
+    // Without a `skip` the list is not a page: a sort costs, and most lists are read whole.
+    [InlineData(
+        "{ ordersAggregate(groupBy: [CUSTOMER]) { count } }",
+        """SELECT "customer" AS "k_customer", count(*) AS "count" FROM "orders" GROUP BY "customer" LIMIT 100""")]
+    [InlineData(
+        "{ ordersAggregate(groupBy: [CUSTOMER], take: 3) { count } }",
+        """SELECT "customer" AS "k_customer", count(*) AS "count" FROM "orders" GROUP BY "customer" LIMIT 3""")]
+    // The totals are one row, there is nothing to order.
+    [InlineData(
+        "{ ordersAggregate(skip: 0) { count } }",
+        """SELECT count(*) AS "count" FROM "orders" LIMIT 100""")]
+    public async Task A_page_of_groups_is_ordered_by_the_keys_after_the_order_of_the_client(string query, string expected)
+    {
+        var json = await ExecuteAsync(query);
+
+        Assert.False(json.Contains("\"errors\""), json);
+        Assert.Equal(expected, _runner.Sql);
+    }
+
     [Fact]
     public async Task Having_and_order_can_use_aggregates_that_are_not_selected()
     {
