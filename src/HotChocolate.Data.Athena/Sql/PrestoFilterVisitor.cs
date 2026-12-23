@@ -599,6 +599,8 @@ public class PrestoFilterVisitor
             or AthenaFilterOperations.Matches or AthenaFilterOperations.IEquals
             or AthenaFilterOperations.IContains or AthenaFilterOperations.IStartsWith
             or AthenaFilterOperations.IEndsWith
+            or AthenaFilterOperations.Like or AthenaFilterOperations.NotLike
+            or AthenaFilterOperations.ILike or AthenaFilterOperations.NotILike
             ? $"rtrim({expression})"
             : expression;
 
@@ -727,14 +729,18 @@ public class PrestoFilterVisitor
         };
 
     private static bool IsNarrowing(IFilterOperationInfo operation)
-        => operation.Field.Id is DefaultFilterOperations.Equals
+        => (operation.Field.Id is DefaultFilterOperations.Equals
                 or DefaultFilterOperations.In
                 or DefaultFilterOperations.GreaterThan
                 or DefaultFilterOperations.GreaterThanOrEquals
                 or DefaultFilterOperations.LowerThan
                 or DefaultFilterOperations.LowerThanOrEquals
                 or DefaultFilterOperations.StartsWith
-            && operation.Value is IFilterValue { Value: not null };
+            && operation.Value is IFilterValue { Value: not null })
+            // A pattern that starts with a character that must be there narrows like startsWith (FLT-13).
+            || (operation.Field.Id == AthenaFilterOperations.Like
+            && operation.Value is IFilterValue { Value: string pattern }
+            && AthenaLikePattern.HasLiteralPrefix(pattern));
 
     private string? VisitCombinator(
         IFilterValueNode? value,
@@ -882,6 +888,15 @@ public class PrestoFilterVisitor
             case AthenaFilterOperations.IEndsWith:
                 return Like(column, value, operation, anyPrefix: true, anySuffix: false, negate: false, ignoreCase: true);
 
+            case AthenaFilterOperations.Like:
+                return ClientLike(column, value, operation, negate: false, ignoreCase: false);
+            case AthenaFilterOperations.NotLike:
+                return ClientLike(column, value, operation, negate: true, ignoreCase: false);
+            case AthenaFilterOperations.ILike:
+                return ClientLike(column, value, operation, negate: false, ignoreCase: true);
+            case AthenaFilterOperations.NotILike:
+                return ClientLike(column, value, operation, negate: true, ignoreCase: true);
+
             case AthenaFilterOperations.IsNaN:
                 return Flag(value, operation) ? $"is_nan({column})" : $"NOT is_nan({column})";
             case AthenaFilterOperations.IsFinite:
@@ -926,7 +941,23 @@ public class PrestoFilterVisitor
         bool negate,
         bool ignoreCase = false)
     {
-        var pattern = PrestoSqlFormatter.FormatLikePattern(Text(value, operation), anyPrefix, anySuffix);
+        return LikeSql(column, PrestoSqlFormatter.FormatLikePattern(Text(value, operation), anyPrefix, anySuffix), negate, ignoreCase);
+    }
+
+    // The pattern of the client (FLT-13): its % and _ are wildcards and a backslash takes the next character literally,
+    // which is what ESCAPE '\' says. It is a literal of the statement like every other value, so a quote in it is doubled
+    // and, where the server uses execution parameters, it travels as one.
+    private static string ClientLike(string column, object? value, IFilterOperationInfo operation, bool negate, bool ignoreCase)
+    {
+        var text = Text(value, operation);
+
+        AthenaLikePattern.Check(text, operation.Field.Name);
+
+        return LikeSql(column, PrestoSqlFormatter.FormatString(text), negate, ignoreCase);
+    }
+
+    private static string LikeSql(string column, string pattern, bool negate, bool ignoreCase)
+    {
         var escape = PrestoSqlFormatter.FormatString(PrestoSqlFormatter.LikeEscape);
 
         if (ignoreCase)

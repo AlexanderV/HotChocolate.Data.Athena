@@ -55,6 +55,7 @@ SELECT "id" FROM "zoo_db"."analytics_logs" WHERE "age" > 3 AND ("species" = 'lio
 - [FLT-03](FLT-03-string-operators.md) — Розширені оператори рядків
 - [FLT-08](FLT-08-relative-time-bounds.md) — Відносні межі часу
 - [FLT-09](FLT-09-date-part-filters.md) — Фільтр за частинами дати
+- [FLT-13](FLT-13-like-operator.md) — `like` із шаблоном клієнта
 
 ---
 

@@ -15,7 +15,7 @@
 | `MaxPredicates` | умови у `where`: кожен оператор кожного поля (`eq`, `gt`, `in`…), також усередині `some` / `all` / `none` | 100 |
 | `MaxDepth` | вкладеність `and` / `or` / `some` / `all` / `none` одне в одне | 8 |
 | `MaxListSize` | кількість значень в одному списку `in` / `nin` | 1000 |
-| `MaxPatternLength` | довжина рядка в `contains`, `startsWith`, `endsWith`, їхніх запереченнях і варіантах без урахування регістру, та в `matches` | 256 |
+| `MaxPatternLength` | довжина рядка в `contains`, `startsWith`, `endsWith`, їхніх запереченнях і варіантах без урахування регістру, у `like`, `nlike`, `ilike`, `nilike` ([FLT-13](FLT-13-like-operator.md)) та в `matches` | 256 |
 | `MaxRelationFilters` | умови на пов'язану таблицю (`logs: { some: … }`): кожна — підзапит, який читає ту таблицю; `0` вимикає такі умови ([SRC-08](SRC-08-filter-by-related-rows.md)) | 4 |
 
 ## Використання
@@ -78,6 +78,7 @@ public IExecutable<Product> GetProducts(IResolverContext context)
 - [COST-03](COST-03-offset-limit.md) — Межа для `skip`
 - [OBS-13](OBS-13-audit-of-refusals.md) — Аудит відмов до запиту: фільтр понад межу має запис аудиту
 - [SRC-08](SRC-08-filter-by-related-rows.md) — Фільтр батьківських рядків за пов'язаною таблицею
+- [FLT-13](FLT-13-like-operator.md) — `MaxPatternLength` діє й на `like`
 
 ---
 

@@ -55,6 +55,7 @@ builder.Services.AddAthenaUserSettings(c => c.Principal == "free"
 - [API-20](API-20-settings-layers.md) — Шари серверних налаштувань
 - [TEN-04](TEN-04-user-settings.md) — Шар користувача в налаштуваннях
 - [SEC-05](SEC-05-filter-complexity-limits.md) — Обмеження складності фільтра
+- [FLT-13](FLT-13-like-operator.md) — Чотири оператори `like` вимикаються окремо
 
 ---
 

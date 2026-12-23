@@ -85,6 +85,21 @@ public static class AthenaFilterOperations
     /// <summary>As <see cref="SameYearAs"/> for the hour.</summary>
     public const int SameHourAs = 1024;
 
+    /// <summary>
+    /// <c>column LIKE pattern ESCAPE '\'</c> (FLT-13): the client writes <c>%</c> and <c>_</c> itself, and takes one of them or the
+    /// backslash literally by putting a backslash in front of it.
+    /// </summary>
+    public const int Like = 1025;
+
+    /// <summary><c>column NOT LIKE pattern ESCAPE '\'</c>: <see cref="Like"/> that is not true. The rows without a value are not there.</summary>
+    public const int NotLike = 1026;
+
+    /// <summary>Case insensitive <see cref="Like"/>: <c>lower(column) LIKE lower(pattern) ESCAPE '\'</c>.</summary>
+    public const int ILike = 1027;
+
+    /// <summary>Case insensitive <see cref="NotLike"/>.</summary>
+    public const int NotILike = 1028;
+
     /// <summary><c>and</c> of a filter with required fields (GQL-12): it takes conditions that require nothing.</summary>
     internal const int BranchAnd = 1100;
 

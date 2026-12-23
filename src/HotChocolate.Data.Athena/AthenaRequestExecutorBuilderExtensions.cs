@@ -11,6 +11,7 @@ using HotChocolate.Types;
 using HotChocolate.Execution;
 using HotChocolate.Execution.Configuration;
 using HotChocolate.Execution.Instrumentation;
+using HotChocolate.Data.Athena.Sql;
 using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -20,7 +21,7 @@ public static class AthenaRequestExecutorBuilderExtensions
     /// <summary>
     /// Adds filtering with the default operations of Hot Chocolate plus the string operations of
     /// <see cref="AthenaFilterOperations"/>: <c>matches</c>, <c>ieq</c>, <c>icontains</c>,
-    /// <c>istartsWith</c>, <c>iendsWith</c>, <c>isNan</c> and <c>isFinite</c> for floating point fields,
+    /// <c>istartsWith</c>, <c>iendsWith</c>, <c>like</c>, <c>nlike</c>, <c>ilike</c>, <c>nilike</c>, <c>isNan</c> and <c>isFinite</c> for floating point fields,
     /// and <c>neqOrNull</c>, <c>ninOrNull</c> beside every <c>neq</c> and <c>nin</c>.
     /// </summary>
     /// <param name="builder">The schema builder.</param>
@@ -58,6 +59,10 @@ public static class AthenaRequestExecutorBuilderExtensions
             convention.Operation(AthenaFilterOperations.IContains).Name("icontains");
             convention.Operation(AthenaFilterOperations.IStartsWith).Name("istartsWith");
             convention.Operation(AthenaFilterOperations.IEndsWith).Name("iendsWith");
+            convention.Operation(AthenaFilterOperations.Like).Name("like");
+            convention.Operation(AthenaFilterOperations.NotLike).Name("nlike");
+            convention.Operation(AthenaFilterOperations.ILike).Name("ilike");
+            convention.Operation(AthenaFilterOperations.NotILike).Name("nilike");
 
             convention.Configure<StringOperationFilterInputType>(type =>
             {
@@ -66,6 +71,10 @@ public static class AthenaRequestExecutorBuilderExtensions
                 type.Operation(AthenaFilterOperations.IContains).Type<StringType>();
                 type.Operation(AthenaFilterOperations.IStartsWith).Type<StringType>();
                 type.Operation(AthenaFilterOperations.IEndsWith).Type<StringType>();
+                type.Operation(AthenaFilterOperations.Like).Type<StringType>().Description(AthenaLikePattern.LikeDescription);
+                type.Operation(AthenaFilterOperations.NotLike).Type<StringType>().Description(AthenaLikePattern.NotLikeDescription);
+                type.Operation(AthenaFilterOperations.ILike).Type<StringType>().Description(AthenaLikePattern.ILikeDescription);
+                type.Operation(AthenaFilterOperations.NotILike).Type<StringType>().Description(AthenaLikePattern.NotILikeDescription);
             });
 
             convention.Operation(AthenaFilterOperations.IsNaN).Name("isNan");

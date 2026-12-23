@@ -291,6 +291,7 @@
 | [FLT-01](features/FLT-01-scalar-filters.md) скалярні фільтри | `where` | `[UseFiltering]` на поле, тип фільтра обмежує поля | межі складності (SEC-05) |
 | [FLT-02](features/FLT-02-array-and-nested-filters.md) масиви і вкладені структури | `where`: `some`, `none`, `all`, `any`, вкладені поля | те саме | SEC-05 |
 | [FLT-03](features/FLT-03-string-operators.md) оператори рядків | `matches`, `ieq`, `icontains`… | з'являються всі разом з `AddAthenaFiltering()` | |
+| [FLT-13](features/FLT-13-like-operator.md) оператор `like` | `like`, `nlike`, `ilike`, `nilike` у `where` | з'являються разом з `AddAthenaFiltering()`; `disabledOperators`, `FilterOperators` (FLT-23) на кожному шарі, `MaxPatternLength` | клієнт не вибирає символ екранування |
 | [FLT-04](features/FLT-04-map-filters.md) фільтри за `map` | `where`: `some`, `all`, `none`, `any` над записами `key` / `value`, `hasKey` | з'являються з `AddAthenaFiltering()`; `BindAthenaMap<T>()` для інших типів значень | мапи з нерядковими ключами (TYPE-17) |
 | [FLT-05](features/FLT-05-json-field-filters.md) фільтри за JSON у тексті | `where`: поле, яке оголосив сервер, з операторами свого типу | `[AthenaJsonField(ім'я, шлях, Type)]` на властивості; шлях клієнт не надсилає | елементи масиву всередині JSON |
 | [FLT-08](features/FLT-08-relative-time-bounds.md) відносні межі часу | `inLast`, `inNext` з проміжком у роках, місяцях, днях, годинах, хвилинах, секундах | з'являються з `AddAthenaFiltering()`; межа проміжку — 1 000 000 на частину; діапазон партиції перевіряє `MaxRange` | партиції в іншій формі (COST-08) |
@@ -485,7 +486,7 @@
 | Пункти | З GraphQL | На сервері |
 | --- | --- | --- |
 | FLT-20 | значення й поля в `order`: без урахування регістру | тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) |
-| FLT-11, FLT-13 – FLT-19, FLT-22 | нові оператори у `where` | конвенція фільтра; вимкнення — [FLT-23](features/FLT-23-disable-filter-operators.md); складність — SEC-05 |
+| FLT-11, FLT-14 – FLT-19, FLT-22 | нові оператори у `where` | конвенція фільтра; вимкнення — [FLT-23](features/FLT-23-disable-filter-operators.md); складність — SEC-05 |
 | SRC-24, SRC-27 | аргументи на полі сутності: ключ `map`, шлях JSON, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
 | AGG-14 – AGG-16, AGG-19, AGG-20 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
