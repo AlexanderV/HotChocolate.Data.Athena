@@ -204,12 +204,12 @@ public class ResiliencePolicyTests
     [Fact]
     public async Task Every_attempt_of_the_pipeline_waits_for_its_place_under_the_limit_of_the_gateway()
     {
-        // One call at once, a new one every 20 ms: the retries come at once and have to wait.
+        // One call at once, the clock of the limit stands still: the retries come at once and have to wait, whatever the speed of the machine.
         _options.ApiRateLimits.Start = new AthenaApiRate { CallsPerSecond = 50, Burst = 1 };
         SetStarts(Throttled, Throttled, Started("q-1"));
         SetStates(Status(QueryExecutionState.SUCCEEDED));
 
-        await CreateRunner(Policy(p => p.AddRetry(Retry(3)))).ExecuteAsync("SELECT 1");
+        await CreateRunner(Policy(p => p.AddRetry(Retry(3)))).WithStoppedRateClock(_options.ApiRateLimits).ExecuteAsync("SELECT 1");
 
         Assert.Equal(2, _events.Throttled.Count(e => e.Source == AthenaThrottleSource.Gateway));
     }

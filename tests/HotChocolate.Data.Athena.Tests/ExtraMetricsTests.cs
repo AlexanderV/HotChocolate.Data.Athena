@@ -382,11 +382,13 @@ public class ExtraMetricsTests
         _options.ApiRateLimits.Start = new AthenaApiRate { CallsPerSecond = 50, Burst = 1 };
         using var probe = MetricsProbe.Start();
         State(QueryExecutionState.SUCCEEDED);
-        var runner = Runner();
+        var runner = Runner().WithStoppedRateClock(_options.ApiRateLimits);
 
         await runner.ExecuteAsync("SELECT 1");
         await runner.ExecuteAsync("SELECT 2");
 
+        // The second start waited for its place, and that is not the throttling of Athena.
+        Assert.Equal(1, probe.Sum("athena.api.rate_limited"));
         Assert.Empty(probe.Of("athena.api.throttled"));
     }
 

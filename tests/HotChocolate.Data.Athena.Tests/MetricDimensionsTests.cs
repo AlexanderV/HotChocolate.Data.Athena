@@ -437,7 +437,7 @@ public class MetricDimensionsTests
             .Returns(_ => Interlocked.Increment(ref starts) <= 1
                 ? throw new AmazonAthenaException("Rate exceeded") { ErrorCode = "ThrottlingException" }
                 : Task.FromResult(new StartQueryExecutionResponse { QueryExecutionId = "q-1" }));
-        var runner = Runner();
+        var runner = Runner().WithStoppedRateClock(_options.ApiRateLimits);
 
         await runner.ExecuteAsync(Full());
         await runner.ExecuteAsync(Full());

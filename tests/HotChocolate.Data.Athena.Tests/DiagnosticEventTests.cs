@@ -281,7 +281,7 @@ public class DiagnosticEventTests
         _options.ApiRateLimits.Start = new AthenaApiRate { CallsPerSecond = 20, Burst = 1 };
         SetStarts(Started("q-1"));
         SetStates(Status(QueryExecutionState.SUCCEEDED));
-        var runner = CreateRunner();
+        var runner = CreateRunner().WithStoppedRateClock(_options.ApiRateLimits);
 
         await runner.ExecuteAsync("SELECT 1");
         Assert.Empty(_events.Of<AthenaApiThrottledEvent>());
