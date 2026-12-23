@@ -42,6 +42,46 @@ public static class AthenaDiagnostics
             "athena.query.failures",
             description: "The queries Athena ended with an error or a cancellation, by the category and type Athena gives the error.");
 
+    internal static readonly Counter<long> CacheHits =
+        s_meter.CreateCounter<long>(
+            "athena.cache.hits",
+            description: "The statements the cache of the gateway answered, by where the result came from (source: memory, shared, index) and whether it had expired (stale).");
+
+    internal static readonly Counter<long> CacheMisses =
+        s_meter.CreateCounter<long>(
+            "athena.cache.misses",
+            description: "The statements the cache of the gateway could have answered but ran in Athena.");
+
+    internal static readonly Counter<long> FlightJoined =
+        s_meter.CreateCounter<long>(
+            "athena.flight.joined",
+            description: "The statements that joined the run of an equal statement instead of starting their own.");
+
+    internal static readonly Counter<long> QueryRetries =
+        s_meter.CreateCounter<long>(
+            "athena.query.retries",
+            description: "The restarts of a query that Athena ended with a retryable error.");
+
+    internal static readonly Counter<long> ApiThrottled =
+        s_meter.CreateCounter<long>(
+            "athena.api.throttled",
+            description: "The calls to the Athena API that Athena answered with throttling, by the kind of call.");
+
+    internal static readonly Histogram<double> QueueDuration =
+        s_meter.CreateHistogram<double>(
+            "athena.queue.duration",
+            "ms",
+            "The time a query waited in the queue of the gateway; entered says whether it got a place.");
+
+    internal static readonly Histogram<long> ResultRows =
+        s_meter.CreateHistogram<long>("athena.result.rows", "{row}", "The rows of the results the gateway read from Athena.");
+
+    internal static readonly Histogram<long> ResultBytes =
+        s_meter.CreateHistogram<long>("athena.result.bytes", "By", "The memory the values of the results the gateway read from Athena take, as the cache of the gateway counts it: two bytes a character of the names of the columns and of the values.");
+
+    internal static readonly Counter<long> Polls =
+        s_meter.CreateCounter<long>("athena.polls", description: "The polls for the state of a running query.");
+
     internal static readonly UpDownCounter<long> Waiting =
         s_meter.CreateUpDownCounter<long>("athena.queries.waiting", description: "The queries waiting in the gateway.");
 }

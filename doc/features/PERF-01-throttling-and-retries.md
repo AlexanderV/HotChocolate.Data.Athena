@@ -38,6 +38,7 @@ builder.Services.AddAthenaGateway(o =>
 - [PERF-04](PERF-04-jitter.md) — Випадкове відхилення в паузах повторів: пауза тепер до чверті коротша за `RetryDelay` з подвоєнням
 - [PERF-05](PERF-05-circuit-breaker.md) — Circuit breaker: збій, що пережив повтори, рахується, і після кількох поспіль шлюз перестає питати Athena
 - [PERF-15](PERF-15-resilience-policy.md) — Політика викликів ззовні (Polly): повтори викликів веде конвеєр застосунку, а не `MaxRetries`
+- [OBS-06](OBS-06-more-metrics.md) — Метрики повторів і тротлінгу: `athena.query.retries`, `athena.api.throttled`, `athena.polls`
 
 ---
 

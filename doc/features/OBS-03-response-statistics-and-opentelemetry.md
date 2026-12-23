@@ -41,10 +41,12 @@ builder.Services.AddOpenTelemetry()
 | Сигнал | Назва | Зміст |
 | --- | --- | --- |
 | Span | `athena.query` | `db.system`, `db.statement`, `athena.query_execution_id`, `athena.data_scanned_bytes`, `athena.reused_previous_result`; статус `Error` при збої |
-| Counter | `athena.queries` | кількість запитів, тег `outcome` = `succeeded` / `failed` |
+| Counter | `athena.queries` | кількість запитів, тег `outcome`: `succeeded`, `failed`, `cancelled`, `rejected`, `started` ([OBS-06](OBS-06-more-metrics.md)) |
 | Counter | `athena.data_scanned` | просканований обсяг, байти |
 | Histogram | `athena.query.duration` | повний час запиту, мс |
 | UpDownCounter | `athena.queries.waiting` | запити, що чекають у черзі шлюзу ([PERF-01](PERF-01-throttling-and-retries.md)) |
+
+Повний перелік метрик шлюзу (кеш, черга, повтори, тротлінг, розмір результату, опитування) — у [OBS-06](OBS-06-more-metrics.md).
 
 ## Особливості й обмеження
 
@@ -57,6 +59,7 @@ builder.Services.AddOpenTelemetry()
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
 - [GQL-11](GQL-11-defer.md) — Статистика у відповіді частинами стоїть в останній
 - [HC-09](HC-09-diagnostic-event-listener.md) — Власні події: що саме сталося з окремим запитом
+- [OBS-06](OBS-06-more-metrics.md) — Додаткові метрики: кеш, черга, повтори, тротлінг, розмір результату, опитування, `outcome = cancelled`
 
 ---
 

@@ -284,17 +284,33 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         }
 
         AthenaQueryScheduler.Place place;
+        var queued = Stopwatch.GetTimestamp();
 
         try
         {
             // Waits for a free place, but neither in an unbounded queue nor forever; the principals take turns.
             place = await _scheduler.EnterAsync(statement.Principal, statement.Priority, cancellationToken);
+            RecordQueueTime(queued, entered: true);
         }
         catch (OperationCanceledException) when (IsDeadline(deadline, caller))
         {
+            RecordQueueTime(queued, entered: false);
             activity?.SetStatus(ActivityStatusCode.Error, "timeout");
             AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "failed"));
             throw TotalTimeout(totalTimeout!.Value);
+        }
+        catch (OperationCanceledException)
+        {
+            // The caller gave up while waiting for a place.
+            RecordQueueTime(queued, entered: false);
+            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "cancelled"));
+            throw;
+        }
+        catch (Exception)
+        {
+            // The queue refused the query: it is full, or the wait is over.
+            RecordQueueTime(queued, entered: false);
+            throw;
         }
 
         try
@@ -311,6 +327,11 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                 AthenaDiagnostics.DataScanned.Add(statistics.DataScannedInBytes);
             }
 
+            if (readRows)
+            {
+                RecordResultSize(result);
+            }
+
             AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "succeeded"));
             return result;
         }
@@ -320,6 +341,12 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             activity?.SetStatus(ActivityStatusCode.Error, "timeout");
             AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "failed"));
             throw TotalTimeout(totalTimeout!.Value);
+        }
+        catch (OperationCanceledException)
+        {
+            // The caller gave up; the running query was stopped where the cancellation was observed.
+            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "cancelled"));
+            throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -348,6 +375,20 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             place.Leave();
         }
     }
+
+    private static void RecordQueueTime(long started, bool entered)
+        => AthenaDiagnostics.QueueDuration.Record(
+            Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            new KeyValuePair<string, object?>("entered", entered));
+
+    private static void RecordResultSize(AthenaResultSet result)
+    {
+        AthenaDiagnostics.ResultRows.Record(result.Rows.Count);
+        AthenaDiagnostics.ResultBytes.Record(AthenaResultSize.Of(result));
+    }
+
+    private static void CountThrottled(AthenaApiCall kind)
+        => AthenaDiagnostics.ApiThrottled.Add(1, new KeyValuePair<string, object?>("call", kind.ToString().ToLowerInvariant()));
 
     private void CircuitChanged(AthenaCircuitStateChangedEvent changed)
     {
@@ -560,6 +601,8 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
 
                 var delay = Jittered(GetRetryDelay(attempt));
                 var failed = attempt;
+
+                AthenaDiagnostics.QueryRetries.Add(1);
 
                 _events.Raise(
                     () => new AthenaQueryRetriedEvent(ex.QueryExecutionId, failed, delay, ex.Message),
@@ -777,6 +820,8 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
 
         while (true)
         {
+            AthenaDiagnostics.Polls.Add(1);
+
             // No word from the batch call this time: the query counts as still running.
             var execution = _poller is null
                 ? (await InvokeAsync(AthenaApiCall.Status, ct => client.GetQueryExecutionAsync(request, ct), cancellationToken)).QueryExecution
@@ -1053,6 +1098,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                 var gaveUp = attempt >= _options.MaxRetries;
                 var pause = gaveUp ? TimeSpan.Zero : Jittered(GetRetryDelay(attempt));
 
+                CountThrottled(kind);
                 RaiseThrottled(kind, attempt, pause, gaveUp);
 
                 if (gaveUp)
@@ -1090,6 +1136,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                     }
                     catch (AmazonAthenaException ex) when (AthenaTransientErrors.IsThrottling(ex))
                     {
+                        CountThrottled(kind);
                         RaiseThrottled(kind, attempt, TimeSpan.Zero, gaveUp: false);
 
                         throw;

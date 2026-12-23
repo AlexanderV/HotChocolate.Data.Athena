@@ -170,6 +170,7 @@ public sealed class CachingAthenaQueryRunner(
             _events.Raise(
                 () => new AthenaCacheHitEvent(Describe(statement), statement.Principal, stored, Now - stored.UtcDateTime, Stale: hit.Stale),
                 static (listener, e) => listener.CacheHit(e));
+            CountHit("memory", hit.Stale);
 
             return hit;
         }
@@ -179,6 +180,7 @@ public sealed class CachingAthenaQueryRunner(
             _events.Raise(
                 () => new AthenaFlightJoinedEvent(Describe(statement), statement.Principal, waiters),
                 static (listener, e) => listener.FlightJoined(e));
+            AthenaDiagnostics.FlightJoined.Add(1);
         }
 
         try
@@ -267,6 +269,12 @@ public sealed class CachingAthenaQueryRunner(
         => inner as IAthenaStoredResultRunner
             ?? throw new NotSupportedException($"{inner.GetType().Name} cannot read stored results: it does not implement {nameof(IAthenaStoredResultRunner)}.");
 
+    private static void CountHit(string source, bool stale)
+        => AthenaDiagnostics.CacheHits.Add(
+            1,
+            new KeyValuePair<string, object?>("source", source),
+            new KeyValuePair<string, object?>("stale", stale));
+
     private async Task<AthenaResultSet> RunAsync(Key key, AthenaStatement statement, Flight flight, TimeSpan? duration, bool immutable, DateTime started)
     {
         // Leaves the lock of the caller before the query starts.
@@ -293,6 +301,12 @@ public sealed class CachingAthenaQueryRunner(
                 }
 
                 return read;
+            }
+
+            // The cache could have answered, and did not: a refresh of an expired result is not asked of the cache.
+            if (!statement.Revalidating && (immutable || duration > TimeSpan.Zero))
+            {
+                AthenaDiagnostics.CacheMisses.Add(1);
             }
 
             var result = await inner.ExecuteAsync(statement, flight.Cancellation.Token);
@@ -368,6 +382,7 @@ public sealed class CachingAthenaQueryRunner(
             _events.Raise(
                 () => new AthenaCacheHitEvent(Describe(statement), statement.Principal, entry.StoredAt, age, Distributed: true),
                 static (listener, e) => listener.CacheHit(e));
+            CountHit("shared", stale: false);
 
             return entry.Result with { FromCache = true, CachedAt = entry.StoredAt };
         }
@@ -473,6 +488,7 @@ public sealed class CachingAthenaQueryRunner(
             _events.Raise(
                 () => new AthenaCacheHitEvent(Describe(statement), statement.Principal, pointer.StoredAt, age, Distributed: true),
                 static (listener, e) => listener.CacheHit(e));
+            CountHit("index", stale: false);
 
             return result with { FromCache = true, CachedAt = pointer.StoredAt };
         }

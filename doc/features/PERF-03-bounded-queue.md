@@ -33,6 +33,7 @@ builder.Services.AddAthenaGateway(o =>
 - [TEN-06](TEN-06-fair-concurrency.md) — Суб'єкти отримують місця по черзі, з межею на суб'єкта
 - [BUG-29](BUG-29-strict-queue-limit.md) — Межа черги під сплеском
 - [PERF-05](PERF-05-circuit-breaker.md) — Запит, який circuit breaker відхиляє, не стає в чергу
+- [OBS-06](OBS-06-more-metrics.md) — Час у черзі шлюзу: гістограма `athena.queue.duration`
 
 ---
 
