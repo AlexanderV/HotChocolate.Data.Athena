@@ -123,6 +123,7 @@ internal static class AthenaRowTypes
                 AthenaTypeKind.Binary => typeof(byte[]),
                 AthenaTypeKind.Date => typeof(DateOnly),
                 AthenaTypeKind.Time => typeof(TimeOnly),
+                AthenaTypeKind.IntervalDayToSecond => typeof(TimeSpan),
                 AthenaTypeKind.Timestamp => typeof(DateTime),
                 AthenaTypeKind.TimestampWithTimeZone => typeof(DateTimeOffset),
                 AthenaTypeKind.Json => typeof(JsonElement),

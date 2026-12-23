@@ -101,7 +101,7 @@ public partial class OrdersAddress
 - `[AthenaColumn("…")]` стоїть, лише коли назва колонки не збігається з назвою властивості малими літерами; `FixedLength = true` — на колонці `char(n)`, `Uuid = true` — на `uuid`;
 - `[AthenaPartition]` — на ключах розділів каталогу, `[AthenaKey]` — на колонці, названій `--key` (колонка `id` ключ і так);
 - коментарі колонок і таблиці каталогу стають XML-документацією (один рядок, розмітка екранована);
-- колонка з типом, якого бібліотека не читає (`interval`), у клас не входить, а в кінці класу є коментар з її назвою; команда друкує цей список;
+- колонка з типом, якого бібліотека не читає (`interval year to month`; `interval day to second` читається як `TimeSpan`, [TYPE-12](TYPE-12-interval-timespan.md)), у клас не входить, а в кінці класу є коментар з її назвою; команда друкує цей список;
 - колонка `struct`/`row` — окремий клас у цьому ж файлі, названий за таблицею й колонкою (`OrdersAddress`, `OrdersAddressGeo`), у `array<struct<…>>` — також; рядок без імен полів — `[AthenaRow(Positional = true)]` з `Field1`, `Field2`, …, їх зіставляють за порядком властивостей;
 - колонка, назва якої збігається з назвою класу (`orders` у `Orders`), у C# не може бути членом цього класу: властивість дістає `Column` (`OrdersColumn`), а `[AthenaColumn("orders")]` лишає назву колонки.
 
@@ -140,6 +140,7 @@ File.WriteAllText($"{entity.ClassName}.cs", entity.Source);
 - [HC-02](HC-02-schema-without-code.md) — схема без коду
 - [GQL-09](GQL-09-entity-key.md) — ключ сутності
 - [API-07](API-07-table-check-at-startup.md) — порівняння сутностей із таблицями каталогу при старті: згенерований клас можна зареєструвати й там
+- [TYPE-12](TYPE-12-interval-timespan.md) — Генератор пише `TimeSpan` для `interval day to second`
 
 ---
 

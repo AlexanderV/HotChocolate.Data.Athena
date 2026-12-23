@@ -342,6 +342,8 @@ public class EntityGeneratorTests
                 Col("seen", "timestamp with time zone"),
                 Col("shipped", "date"),
                 Col("opens", "time"),
+                Col("span", "interval day to second"),
+                Col("splits", "array<interval day to second>"),
                 Col("ref", "uuid"),
                 Col("raw", "varbinary"),
                 Col("payload", "json"),

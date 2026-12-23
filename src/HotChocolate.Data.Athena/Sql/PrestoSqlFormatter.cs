@@ -76,6 +76,9 @@ public static class PrestoSqlFormatter
                 return $"DATE '{date.ToString("yyyy-MM-dd", culture)}'";
             case TimeOnly time:
                 return $"TIME '{time.ToString("HH:mm:ss.fff", culture)}'";
+            case TimeSpan span:
+                // interval day to second, in whole milliseconds (TYPE-12)
+                return AthenaInterval.Literal(span);
             case Enum member:
                 // A name, the value of [EnumMember] or a number, as the enum declares.
                 return FormatValue(AthenaEnumMap.For(member.GetType()).ToStored(member));

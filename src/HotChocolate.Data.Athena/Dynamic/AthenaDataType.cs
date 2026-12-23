@@ -25,7 +25,10 @@ public enum AthenaTypeKind
     Uuid,
     Array,
     Map,
-    Row
+    Row,
+
+    /// <summary><c>interval day to second</c>, a <see cref="TimeSpan"/> (TYPE-12). <c>interval year to month</c> is not a kind: a month has no length of a <see cref="TimeSpan"/>.</summary>
+    IntervalDayToSecond
 }
 
 /// <summary>A field of a <c>row</c> (<c>struct</c>); a row whose fields have no names has none.</summary>
@@ -192,6 +195,7 @@ public sealed class AthenaDataType : IEquatable<AthenaDataType>
             AthenaTypeKind.TimestampWithTimeZone => "timestamp with time zone",
             AthenaTypeKind.Json => "json",
             AthenaTypeKind.Uuid => "uuid",
+            AthenaTypeKind.IntervalDayToSecond => "interval day to second",
             AthenaTypeKind.Array => $"array({Element})",
             AthenaTypeKind.Map => $"map({Key}, {Value})",
             _ => $"row({string.Join(", ", Fields.Select(f => f.Name is null ? f.Type.ToString() : $"{f.Name} {f.Type}"))})"
@@ -294,6 +298,8 @@ public sealed class AthenaDataType : IEquatable<AthenaDataType>
                     return Of(AthenaTypeKind.Json);
                 case "uuid":
                     return Of(AthenaTypeKind.Uuid);
+                case "interval":
+                    return ReadInterval();
                 case "array":
                     {
                         var closing = Open();
@@ -334,6 +340,30 @@ public sealed class AthenaDataType : IEquatable<AthenaDataType>
             }
         }
 
+        // The engine has two intervals: one counts in days to milliseconds, which a TimeSpan holds, the other in months, which it does not.
+        private AthenaDataType ReadInterval()
+        {
+            var from = ReadWord().ToLowerInvariant();
+
+            if (from == "year")
+            {
+                ExpectWord("to");
+                ExpectWord("month");
+
+                throw Error("An `interval year to month` counts in months, which a TimeSpan does not hold: only `interval day to second` is read.");
+            }
+
+            if (from != "day")
+            {
+                throw Error($"`interval {from}` is not an interval of the engine: only `interval day to second` is read.");
+            }
+
+            ExpectWord("to");
+            ExpectWord("second");
+
+            return Of(AthenaTypeKind.IntervalDayToSecond);
+        }
+
         public void ExpectEnd()
         {
             if (_position < _tokens.Count)
@@ -343,7 +373,7 @@ public sealed class AthenaDataType : IEquatable<AthenaDataType>
         }
 
         // Hive writes name:type, Trino name type, and a row without names only the type. A word that begins a type and is followed by
-        // what ends it or what continues it is a type; otherwise it is the name of the field.
+        // what ends it or what continues it (`interval day to second`) is a type; otherwise it is the name of the field.
         private AthenaRowField ReadField()
         {
             var (text, word, quoted) = Peek(0);
@@ -370,7 +400,7 @@ public sealed class AthenaDataType : IEquatable<AthenaDataType>
                 return new AthenaRowField(text, ReadType());
             }
 
-            var isType = next is "," or ")" or ">" or "(" or "<" or "" or "with" or "without" or "precision";
+            var isType = next is "," or ")" or ">" or "(" or "<" or "" or "with" or "without" or "precision" or "day" or "year";
 
             return isType ? new AthenaRowField(null, ReadType()) : new AthenaRowField(ReadWord(), ReadType());
         }

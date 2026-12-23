@@ -18,7 +18,7 @@ public class AthenaTableCatalogTests
     {
         SetTable(
             "orders",
-            [Col("id", "string"), Col("amount", "decimal(10,2)"), Col("span", "interval day to second"), Col("tags", "array<string>")],
+            [Col("id", "string"), Col("amount", "decimal(10,2)"), Col("span", "interval year to month"), Col("tags", "array<string>")],
             [Col("day", "string")]);
 
         var definition = await Catalog().GetTableAsync(new AthenaTable("orders"));
@@ -28,6 +28,22 @@ public class AthenaTableCatalogTests
         Assert.Equal([false, false, false, true], definition.Columns.Select(c => c.IsPartition));
         Assert.Equal(AthenaTypeKind.Decimal, definition.Columns[1].Type.Kind);
         Assert.Equal(["span"], definition.Unsupported);
+    }
+
+    // TYPE-12: the interval of days to milliseconds is a column the library reads, the interval of months stays out
+    [Fact]
+    public async Task A_column_of_intervals_of_days_is_read_and_one_of_months_is_left_out()
+    {
+        SetTable(
+            "jobs",
+            [Col("id", "string"), Col("span", "interval day to second"), Col("age", "interval year to month")],
+            [Col("day", "string")]);
+
+        var definition = await Catalog().GetTableAsync(new AthenaTable("jobs"));
+
+        Assert.Equal(["id", "span", "day"], definition.Columns.Select(c => c.Name));
+        Assert.Equal(AthenaTypeKind.IntervalDayToSecond, definition.Columns[1].Type.Kind);
+        Assert.Equal(["age"], definition.Unsupported);
     }
 
     [Fact]
@@ -151,7 +167,7 @@ public class AthenaTableCatalogTests
     [Fact]
     public async Task A_table_with_no_column_the_library_reads_is_an_error()
     {
-        SetTable("odd", [Col("span", "interval day to second")], []);
+        SetTable("odd", [Col("span", "interval year to month")], []);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Catalog().GetTableAsync(new AthenaTable("odd")));
 
@@ -166,7 +182,7 @@ public class AthenaTableCatalogTests
                 new ListTableMetadataResponse
                 {
                     NextToken = "page-2",
-                    TableMetadataList = [Table("orders", [Col("id", "string")], []), Table("odd", [Col("span", "interval day to second")], [])]
+                    TableMetadataList = [Table("orders", [Col("id", "string")], []), Table("odd", [Col("span", "interval year to month")], [])]
                 },
                 new ListTableMetadataResponse
                 {

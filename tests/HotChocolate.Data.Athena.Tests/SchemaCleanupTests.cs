@@ -21,7 +21,8 @@ public class SchemaCleanupTests
         foreach (var field in new[]
         {
             "id:", "name:", "level:", "day:", "seen:", "tags:", "labels: StringMapFilterInput", "address: AddressFilterInput",
-            "addresses:", "age: DurationOperationFilterInput", "matrix:", "documents:"
+            "addresses:", "age: DurationOperationFilterInput", "matrix:", "documents:",
+            "elapsed: DurationOperationFilterInput"      // TimeSpan: an interval day to second (TYPE-12), once it had no filter
         })
         {
             Assert.Contains(field, filter);
@@ -41,7 +42,6 @@ public class SchemaCleanupTests
             "byName:",      // a map of rows
             "prices:",      // a map of values that have no filter of the library
             "link:",        // Uri: a type of the framework that is no row
-            "elapsed:",     // TimeSpan: the same, and no converter
             "note:",        // [AthenaIgnore]: not a column
             "title:"        // no setter: not a column
         })

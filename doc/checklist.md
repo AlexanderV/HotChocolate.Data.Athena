@@ -445,11 +445,11 @@
 #### Типи даних і мапінг
 
 - [ ] **TYPE-11** Скомпільовані делегати матеріалізації замість `PropertyInfo.SetValue` на кожну комірку — лише якщо бенчмарки (TEST-06) покажуть потребу
-- [ ] **TYPE-12** Тип `interval` (`TimeSpan`)
+- [x] **TYPE-12** Тип `interval` (`TimeSpan`). Зроблено: властивість `TimeSpan` / `TimeSpan?` стала звичайним скаляром замість складного типу (раніше читалася через `CAST(… AS JSON)`, якого для інтервалу немає): читається з тексту рушія (`d hh:mm:ss.fff`, до семи цифр дробу й текст `TimeSpan` теж), пишеться в умовах літералом `INTERVAL '…' DAY TO SECOND`, має скаляр GraphQL `Duration` і стандартний фільтр (`eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `nin`, `eq: null`, нуль-безпечні `neqOrNull` / `ninOrNull`), сортується, гортається курсором вперед і назад, групується й дає `min`, `max`, `arrayAgg`, `listAgg`; читається й у `List<TimeSpan?>`, `Dictionary<string, TimeSpan?>` та в полях `row`; `AthenaDataType.Parse("interval day to second")` дає `IntervalDayToSecond`, генератор сутностей пише `TimeSpan`, умови `AthenaRowQuery` приймають `TimeSpan`, звірка таблиці приймає колонку `interval day to second` для властивості `TimeSpan`; інтервал довший за `TimeSpan` — `ATHENA_VALUE_OUT_OF_RANGE`, `interval year to month` — `ATHENA_INVALID_VALUE`, значення менше за мілісекунду в умові відхиляється без запиту (рушій мовчки відкидає зайві цифри); з `ParameterizeTypedLiterals` літерал інтервалу лишається в тексті запиту. Перевірено модульними тестами і на Trino 435; на живій Athena не перевірено. Змінено за замовчуванням: властивість `TimeSpan` без конвертера з'являється в `where` і `order` схеми (раніше її там не було), читається з тексту, а не з `JSON`; умова на `TimeSpan` над колонкою `varchar` порівнює текст з інтервалом. Не зроблено: `interval year to month`; `sum`, `avg`, `approxPercentile` для інтервалів — [опис](features/TYPE-12-interval-timespan.md)
 - [ ] **TYPE-13** Тип `ipaddress` (`IPAddress`)
 - [ ] **TYPE-14** Тип `time with time zone`
 - [ ] **TYPE-15** Тип HyperLogLog: читання ескізу й `cardinality`
-- [ ] **TYPE-16** Додаткові типи .NET: `sbyte` (`tinyint` зі знаком), `uint` / `ulong`, `char`, `BigInteger`, `TimeSpan`, `Int128`, `IPAddress`, `Uri`.
+- [ ] **TYPE-16** Додаткові типи .NET: `sbyte` (`tinyint` зі знаком), `uint` / `ulong`, `char`, `BigInteger`, `Int128`, `IPAddress`, `Uri`.
 - [ ] **TYPE-17** `map` з нерядковими ключами (`Dictionary<int, T>`, `Dictionary<Guid, T>`).
 - [ ] **TYPE-18** `varbinary` у відповіді як base64 через `to_base64` у SQL (менший обсяг, ніж шістнадцятковий текст із пробілами) і `varbinary` усередині вкладених структур.
 

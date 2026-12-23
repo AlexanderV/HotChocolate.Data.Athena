@@ -55,7 +55,7 @@ public class Device
 | `JsonElement` | Hot Chocolate пропонує `valueKind`, а це не колонка |
 | `byte[]` (`varbinary`) | `some` / `all` / `none` / `any` над ним бібліотека не транслює; Trino не розгортає `varbinary` у елементи |
 | словник, що не є мапою з фільтром бібліотеки: ключі не рядки, або значення `decimal`, `DateTime`, `Guid` (без `BindAthenaMap<Guid>()`), клас, список, `byte[]` | Hot Chocolate робить із нього список пар `key` / `value`, який бібліотека не транслює; мапи з фільтром — [FLT-04](FLT-04-map-filters.md) |
-| властивість типу з бібліотеки класів, що не є ні скаляром таблиці, ні рядком: `Uri`, `TimeSpan` без конвертера, `Version`, `BigInteger`, `KeyValuePair`, `sbyte`, `uint`, `ulong` | бібліотека читає такий тип як JSON, тобто як `row`, а його властивості не колонки: умова на нього відхилялася б як «is not supported for Athena» |
+| властивість типу з бібліотеки класів, що не є ні скаляром таблиці, ні рядком: `Uri`, `Version`, `BigInteger`, `KeyValuePair`, `sbyte`, `uint`, `ulong` | бібліотека читає такий тип як JSON, тобто як `row`, а його властивості не колонки: умова на нього відхилялася б як «is not supported for Athena» |
 | властивість класу-рядка, у якого після цього не лишилося б жодного поля фільтра | порожній тип фільтра схема не збирає |
 
 Залишається: скалярні колонки (разом із колонками з конвертером [TYPE-05](TYPE-05-value-converters.md): їхній тип визначає те, що лежить у колонці), `enum`, `Guid`, дати й час, рядки (`row`), масиви скалярів і рядків, мапи з фільтром, зв'язки, поля JSON у тексті ([FLT-05](FLT-05-json-field-filters.md)).
@@ -100,6 +100,7 @@ public class Device
 - [GQL-02](GQL-02-sorting.md) — Сортування
 - [SRC-13](SRC-13-sort-by-related-column.md) — Сортування за колонкою зв'язаного рядка
 - [TYPE-02](TYPE-02-complex-types.md) — Складні типи
+- [TYPE-12](TYPE-12-interval-timespan.md) — `TimeSpan` більше не вилучається зі схеми
 
 ---
 

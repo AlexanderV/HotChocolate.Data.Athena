@@ -366,6 +366,7 @@
 | [TYPE-07](features/TYPE-07-local-date-time.md) місцевий час | значення `LocalDateTime` (без пояса) у фільтрі й у відповіді | `AddAthenaLocalDateTime()` на схемі — для всіх `DateTime` | вибір для одного поля; `inLast` / `inNext` лишаються за UTC |
 | [TYPE-08](features/TYPE-08-records-and-constructors.md) records і конструктори | нічого: тип сутності й так видно в схемі | опис типу; `[AthenaConstructor]` — коли конструкторів із параметрами кілька однакової довжини | структури, `[SetsRequiredMembers]`-конструктор не перевірялися |
 | [TYPE-09](features/TYPE-09-column-naming-policy.md) іменування колонок | нічого: імена колонок клієнт не бачить, поля GraphQL не змінюються | `[AthenaColumnNaming]` на збірці чи типі; `[AthenaColumn("…")]` — виняток для властивості | вирази й предикати розробника не переписуються |
+| [TYPE-12](features/TYPE-12-interval-timespan.md) інтервал як `TimeSpan` | значення `Duration` (ISO 8601) у фільтрі й у відповіді | автоматично за типом властивості; `InvalidValueHandling` для значень, які не читаються | `interval year to month` не читається |
 
 ### GraphQL
 
@@ -510,7 +511,7 @@
 | API Athena | API-28 – API-33 |
 | Вартість | COST-21 |
 | Безпека, орендарі | SEC-16 |
-| Джерела й типи | SRC-21, FLT-12, AGG-18, TYPE-10 – TYPE-18 |
+| Джерела й типи | SRC-21, FLT-12, AGG-18, TYPE-11, TYPE-13 – TYPE-18 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-10, PERF-16, OBS-07 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |

@@ -76,6 +76,7 @@ FROM "ledger" GROUP BY "account" LIMIT 100
 - [AGG-07](AGG-07-min-by-max-by.md) — `min_by` / `max_by`
 - [AGG-23](AGG-23-conditions-on-aggregate-fields.md) — Умова клієнта на полі функції агрегації
 - [AGG-24](AGG-24-map-aggregate.md) — `map_agg` з GraphQL
+- [TYPE-12](TYPE-12-interval-timespan.md) — `arrayAgg` і `listAgg` над інтервалами
 
 ---
 

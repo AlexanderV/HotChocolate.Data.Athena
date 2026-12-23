@@ -28,6 +28,7 @@ Athena повертає всі значення текстом. Бібліоте
 | `varchar` зі значеннями з переліку | `enum` (за іменем або `[EnumMember]`, без урахування регістру) |
 | ціле число зі значеннями з переліку | `enum` з `[AthenaEnum(AthenaEnumStorage.Number)]` |
 | `varchar` з UUID | `Guid` |
+| `interval day to second` | `TimeSpan` (скаляр `Duration`, [TYPE-12](TYPE-12-interval-timespan.md)) |
 | `uuid` | `Guid` з `[AthenaColumn(Uuid = true)]` ([TYPE-06](TYPE-06-uuid-literal.md)): умови пишуться літералом `UUID '…'` |
 | `varbinary` | `byte[]` |
 
@@ -67,6 +68,7 @@ public class AnimalLog
 - [TYPE-07](TYPE-07-local-date-time.md) — Місцевий час
 - [TYPE-08](TYPE-08-records-and-constructors.md) — Records і типи без конструктора за замовчуванням
 - [TYPE-09](TYPE-09-column-naming-policy.md) — Політика іменування колонок
+- [TYPE-12](TYPE-12-interval-timespan.md) — `interval day to second` як `TimeSpan`
 
 ---
 

@@ -6,7 +6,7 @@ namespace HotChocolate.Data.Athena.Metadata;
 
 /// <summary>
 /// Builds the expression that turns a complex column into JSON. The engine cannot cast <c>time</c>,
-/// <c>timestamp with time zone</c>, <c>varbinary</c> and <c>uuid</c> to JSON, so values of these types
+/// <c>timestamp with time zone</c>, <c>varbinary</c>, <c>uuid</c> and <c>interval day to second</c> to JSON, so values of these types
 /// are turned into text first, wherever they are nested. The same goes for <c>char(n)</c>, which also loses its padding.
 /// </summary>
 internal static class AthenaJsonProjection
@@ -122,7 +122,7 @@ internal static class AthenaJsonProjection
 
     // DateTime is taken as timestamp without a zone, which the engine casts itself.
     private static bool IsText(Type type)
-        => type == typeof(TimeOnly) || type == typeof(Guid) || type == typeof(DateTimeOffset);
+        => type == typeof(TimeOnly) || type == typeof(Guid) || type == typeof(DateTimeOffset) || type == typeof(TimeSpan);
 
     private static bool IsRow(Type type)
         => AthenaRowMapper.GetKind(type) == AthenaColumnKind.Json

@@ -67,7 +67,7 @@ public sealed class AthenaTableDefinition
     /// <summary>The column that identifies a row, when the definition names one.</summary>
     public string? Key { get; }
 
-    /// <summary>The columns the catalog has and the library left out: their type is none of those it reads (<c>interval</c>, for one).</summary>
+    /// <summary>The columns the catalog has and the library left out: their type is none of those it reads (<c>interval year to month</c>, for one).</summary>
     public IReadOnlyList<string> Unsupported { get; }
 
     /// <summary>The same table with another key.</summary>

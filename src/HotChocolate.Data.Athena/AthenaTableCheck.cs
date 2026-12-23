@@ -181,6 +181,8 @@ public sealed partial class AthenaTableChecker(
             "date" => "date",
             "timestamp" => "timestamp",
             "time" => "time",
+            // The engine has two intervals; a TimeSpan holds the one that counts in days to milliseconds (TYPE-12).
+            "interval" => normalized.StartsWith("interval day", StringComparison.Ordinal) ? "interval" : "interval year to month",
             "binary" or "varbinary" => "binary",
             "array" or "map" or "struct" or "row" => "complex",
             "json" => "json",
@@ -248,6 +250,11 @@ public sealed partial class AthenaTableChecker(
         {
             expected = ["time"];
         }
+        else if (type == typeof(TimeSpan))
+        {
+            // Text is read as well: a column of text that holds a TimeSpan the way .NET writes it.
+            expected = ["interval", "text"];
+        }
         else
         {
             return null;
@@ -278,7 +285,7 @@ public sealed partial class AthenaTableChecker(
         return null;
     }
 
-    private static string Article(string kind) => kind is "integer" ? $"an {kind}" : $"a {kind}";
+    private static string Article(string kind) => kind is "integer" || kind.StartsWith("interval", StringComparison.Ordinal) ? $"an {kind}" : $"a {kind}";
 
     private static int? IntegerBits(Type type)
         => type == typeof(byte) ? 8 : type == typeof(short) ? 16 : type == typeof(int) ? 32 : type == typeof(long) ? 64 : null;

@@ -28,6 +28,9 @@ public class AthenaDataTypeTests
     [InlineData("timestamp(6) with time zone", AthenaTypeKind.TimestampWithTimeZone)]
     [InlineData("json", AthenaTypeKind.Json)]
     [InlineData("uuid", AthenaTypeKind.Uuid)]
+    // TYPE-12: the interval that counts in days to milliseconds is a TimeSpan
+    [InlineData("interval day to second", AthenaTypeKind.IntervalDayToSecond)]
+    [InlineData("INTERVAL  DAY  TO  SECOND", AthenaTypeKind.IntervalDayToSecond)]
     [InlineData("BIGINT", AthenaTypeKind.BigInt)]
     [InlineData("  bigint  ", AthenaTypeKind.BigInt)]
     public void A_simple_type_is_read_by_its_name_in_either_way_of_writing(string text, AthenaTypeKind kind)
@@ -177,7 +180,16 @@ public class AthenaDataTypeTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    [InlineData("interval day to second")]
+    // TYPE-12: the interval of months has no length of a TimeSpan, and the others are not intervals of the engine
+    [InlineData("interval year to month")]
+    [InlineData("interval")]
+    [InlineData("interval day")]
+    [InlineData("interval day to hour")]
+    [InlineData("interval hour to second")]
+    [InlineData("interval day to second extra")]
+    [InlineData("array<interval year to month>")]
+    [InlineData("row(a interval year to month)")]
+    [InlineData("row(interval year to month)")]
     [InlineData("hyperloglog")]
     [InlineData("array<")]
     [InlineData("array<string")]
@@ -213,10 +225,48 @@ public class AthenaDataTypeTests
     [Fact]
     public void The_messages_name_the_text_and_the_reason()
     {
-        var ex = Assert.Throws<FormatException>(() => AthenaDataType.Parse("interval day to second"));
+        var ex = Assert.Throws<FormatException>(() => AthenaDataType.Parse("interval year to month"));
 
-        Assert.Contains("`interval day to second`", ex.Message);
-        Assert.Contains("`interval`", ex.Message);
+        Assert.Contains("`interval year to month`", ex.Message);
+        Assert.Contains("months", ex.Message);
+        Assert.Contains("only `interval day to second` is read", ex.Message);
+
+        // A field without a name says the same, and a field named after the word does not hide the type.
+        var unnamed = Assert.Throws<FormatException>(() => AthenaDataType.Parse("row(interval year to month)"));
+
+        Assert.Contains("months", unnamed.Message);
+        Assert.Contains("months", Assert.Throws<FormatException>(() => AthenaDataType.Parse("row(a interval year to month)")).Message);
+        Assert.Contains("months", Assert.Throws<FormatException>(() => AthenaDataType.Parse("array<interval year to month>")).Message);
+    }
+
+    // TYPE-12
+    [Fact]
+    public void An_interval_is_written_as_the_engine_writes_it_and_nests_like_any_type()
+    {
+        Assert.Equal("interval day to second", AthenaDataType.Parse("interval day to second").ToString());
+        Assert.Equal(AthenaDataType.Parse("interval day to second"), AthenaDataType.Of(AthenaTypeKind.IntervalDayToSecond));
+        Assert.Equal("array(interval day to second)", AthenaDataType.Parse("array<interval day to second>").ToString());
+        Assert.Equal("map(varchar, interval day to second)", AthenaDataType.Parse("map(varchar, interval day to second)").ToString());
+
+        // A field may be named as the word the interval begins with.
+        var row = AthenaDataType.Parse("row(span interval day to second, \"day\" interval day to second, interval interval day to second)");
+
+        Assert.Equal(["span", "day", "interval"], row.Fields.Select(f => f.Name));
+        Assert.All(row.Fields, f => Assert.Equal(AthenaTypeKind.IntervalDayToSecond, f.Type.Kind));
+
+        var hive = AthenaDataType.Parse("struct<span:interval day to second>");
+
+        Assert.Equal("span", hive.Fields[0].Name);
+        Assert.Equal(AthenaTypeKind.IntervalDayToSecond, hive.Fields[0].Type.Kind);
+    }
+
+    [Fact]
+    public void A_row_without_names_may_hold_an_interval()
+    {
+        var type = AthenaDataType.Parse("row(interval day to second, double)");
+
+        Assert.Equal([null, null], type.Fields.Select(f => f.Name));
+        Assert.Equal([AthenaTypeKind.IntervalDayToSecond, AthenaTypeKind.Double], type.Fields.Select(f => f.Type.Kind));
     }
 
     [Fact]

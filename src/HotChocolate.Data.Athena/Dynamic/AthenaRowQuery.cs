@@ -244,6 +244,7 @@ public sealed class AthenaRowQuery
                     _ when type == typeof(DateOnly) && value is DateTime dateTime => DateOnly.FromDateTime(dateTime),
                     _ when type == typeof(DateOnly) && value is string text => DateOnly.Parse(text, CultureInfo.InvariantCulture),
                     _ when type == typeof(TimeOnly) && value is string text => TimeOnly.Parse(text, CultureInfo.InvariantCulture),
+                    _ when type == typeof(TimeSpan) && value is string text => AthenaInterval.Parse(text),
                     _ when type == typeof(DateTime) && value is DateOnly date => date.ToDateTime(TimeOnly.MinValue),
                     _ when type == typeof(DateTime) && value is DateTimeOffset offset => offset.UtcDateTime,
                     _ when type == typeof(DateTime) && value is string text => DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),

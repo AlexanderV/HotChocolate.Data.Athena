@@ -156,6 +156,7 @@ var query = rows.Create(definition);
 - [BUG-13](BUG-13-char-padding.md) — `char(n)` без доповнення пробілами
 - [TYPE-06](TYPE-06-uuid-literal.md) — колонка `uuid`
 - [COST-02](COST-02-partition-filter-guard.md) — перевірка партицій
+- [TYPE-12](TYPE-12-interval-timespan.md) — `interval day to second` у рядках без класу
 
 ---
 

@@ -14,7 +14,7 @@ public static class AthenaRowMapper
     [
         typeof(string), typeof(bool), typeof(byte), typeof(short), typeof(int), typeof(long),
         typeof(float), typeof(double), typeof(decimal), typeof(AthenaDecimal), typeof(Guid),
-        typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly), typeof(TimeOnly)
+        typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly), typeof(TimeOnly), typeof(TimeSpan)
     ];
 
     // One set of converters per way of handling NaN and Infinity.
@@ -37,6 +37,7 @@ public static class AthenaRowMapper
                 new TextConverter<DateTimeOffset>(),
                 new TextConverter<DateOnly>(),
                 new TextConverter<TimeOnly>(),
+                new TextConverter<TimeSpan>(),
                 new TextConverter<byte[]>(),
                 new DecimalConverter(),
                 new FloatConverter<double>(nonFinite),
@@ -522,6 +523,12 @@ public static class AthenaRowMapper
         if (type == typeof(TimeOnly))
         {
             return TimeOnly.Parse(rawValue, culture);
+        }
+
+        // interval day to second (TYPE-12)
+        if (type == typeof(TimeSpan))
+        {
+            return AthenaInterval.Parse(rawValue);
         }
 
         if (type == typeof(byte[]))
