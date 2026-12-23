@@ -8,4 +8,4 @@ Console.CancelKeyPress += (_, e) =>
     cancellation.Cancel();
 };
 
-return await AthenaEntitiesCommand.RunAsync(args, AthenaCatalogFactory.Create, Console.Out, Console.Error, cancellation.Token);
+return await AthenaToolCommands.RunAsync(args, AthenaCatalogFactory.Create, Console.Out, Console.Error, cancellation.Token);

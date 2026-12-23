@@ -6,11 +6,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
-    <!-- dotnet tool install -g HotChocolate.Data.Athena.Tool, then the command athena-entities -->
+    <!-- dotnet tool install -g HotChocolate.Data.Athena.Tool, then the command athena-entities (and athena-entities manifest) -->
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>athena-entities</ToolCommandName>
     <PackageId>HotChocolate.Data.Athena.Tool</PackageId>
-    <Description>Writes the classes of entities for HotChocolate.Data.Athena from the tables of the AWS Glue Data Catalog.</Description>
+    <Description>Writes the classes of entities for HotChocolate.Data.Athena from the tables of the AWS Glue Data Catalog, and the manifest of the SQL of the persisted operations of an application.</Description>
     <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
   </PropertyGroup>
 

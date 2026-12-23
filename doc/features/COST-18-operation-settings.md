@@ -42,7 +42,7 @@ builder.Services.AddAthenaGateway(o =>
 - [API-20](API-20-settings-layers.md) — Шари серверних налаштувань
 - [COST-13](COST-13-scan-budget-reservation.md) — Резервування бюджету для паралельних запитів
 - [GQL-25](GQL-25-request-directive.md) — Директива запиту `@athena`
-- [SEC-16](../checklist.md) — Маніфест SQL для persisted operations
+- [SEC-16](SEC-16-sql-manifest.md) — Маніфест SQL: `budget` операції (хеш, ліміти, оголошені оцінки) видно до випуску
 - [TEN-04](TEN-04-user-settings.md) — Шар користувача в налаштуваннях
 - [OBS-12](OBS-12-statistics-on-demand.md) — Хеш операції показується за тим самим правилом
 

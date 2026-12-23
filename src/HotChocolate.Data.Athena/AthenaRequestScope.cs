@@ -128,6 +128,7 @@ public sealed class AthenaRequestScope(
                 context.ContextData.TryGetValue("ClaimsPrincipal", out var user) ? user as System.Security.Claims.ClaimsPrincipal : null,
                 context.Operation.Name);
             ReadWarmup(context.ContextData);
+            ReadManifest(context.ContextData);
             _operationHash = context.Operation.Hash;
             _operation = !string.IsNullOrEmpty(_operationHash) && _options.Operations.TryGetValue(_operationHash, out var operation) ? operation : null;
             _user = ReadUserSettings();
@@ -186,7 +187,8 @@ public sealed class AthenaRequestScope(
     /// <summary>The client or the server asked for the statements of the request, or for a dry run (GQL-14).</summary>
     internal bool ExplainAsked => _explain || _dryRun;
 
-    internal bool ExplainRequested => _explain;
+    // The plan is a query of Athena: a request that makes the manifest of its statements (SEC-16) sends nothing, so it never asks for one.
+    internal bool ExplainRequested => _explain && _manifest is null;
 
     internal bool DryRun => _dryRun;
 
@@ -301,7 +303,46 @@ public sealed class AthenaRequestScope(
     internal void ReadWarmup(IDictionary<string, object?> contextData)
     {
         _warmup = contextData.TryGetValue(AthenaCacheWarmup.StateKey, out var mode) && mode is AthenaWarmupMode m ? m : null;
-        _principalOverride = _warmup is not null && contextData.TryGetValue(AthenaCacheWarmup.PrincipalKey, out var principal) ? principal as string : null;
+        // The request that makes the manifest of the statements (SEC-16) names its principal the same way.
+        _principalOverride = (_warmup is not null || contextData.ContainsKey(AthenaSqlManifest.StateKey)) && contextData.TryGetValue(AthenaCacheWarmup.PrincipalKey, out var principal) ? principal as string : null;
+    }
+
+    private AthenaManifestCollector? _manifest;
+
+    /// <summary>The request makes the manifest of its statements (SEC-16): it is a dry run that collects them, whatever the client or the policy of the server says.</summary>
+    internal AthenaManifestCollector? Manifest => _manifest;
+
+    /// <summary>
+    /// Reads what the manifest of the statements put in the request (SEC-16): the collector, a dry run without a policy to ask and without
+    /// the plan. The principal the request runs for is read with <see cref="ReadWarmup"/>. A client cannot set it: it is global state, which only the server writes.
+    /// </summary>
+    internal void ReadManifest(IDictionary<string, object?> contextData)
+    {
+        if (!contextData.TryGetValue(AthenaSqlManifest.StateKey, out var value) || value is not AthenaManifestCollector collector)
+        {
+            return;
+        }
+
+        lock (_explainSync)
+        {
+            _manifest = collector;
+            _dryRun = true;
+            _explainAccess = collector.Values ? AthenaExplainAccess.Plan : AthenaExplainAccess.Statements;
+        }
+
+        collector.Attach(this);
+    }
+
+    /// <summary>The budget the request has: what the layers and the operation say, and what is known of the document (SEC-16).</summary>
+    internal (long? MaxScannedBytes, int? MaxQueries, string? OperationHash, bool Known) ManifestBudget
+    {
+        get
+        {
+            lock (_limitsSync)
+            {
+                return (ScanBudget, MaxQueries, _operationHash, _limitsRead);
+            }
+        }
     }
 
     /// <summary>The request is one of the cache warmer (<see cref="IAthenaCacheWarmer"/>), not of a client (PERF-13).</summary>

@@ -94,6 +94,7 @@ var results = await warmer.WarmAsync(refresh: true, cancellationToken);   // IAt
 - [HC-09](HC-09-diagnostic-event-listener.md) — Подія `CacheWarmed`
 - [OBS-02](OBS-02-audit.md) — Запис аудиту має `Warmup`
 - [DX-01](DX-01-options-validation.md) — Перевірка параметрів під час старту
+- [SEC-16](SEC-16-sql-manifest.md) — Операції схеми з заданим суб'єктом виконуються й у маніфесті SQL (без запуску)
 
 ---
 

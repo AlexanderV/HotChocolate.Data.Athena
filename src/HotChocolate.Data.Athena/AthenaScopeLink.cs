@@ -27,6 +27,7 @@ internal sealed class AthenaScopeInitializer : IServiceScopeInitializer
         {
             link.Join(request);
             request.ReadWarmup(context.ContextData);
+            request.ReadManifest(context.ContextData);
         }
     }
 }

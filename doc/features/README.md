@@ -112,6 +112,7 @@
 | [SEC-13](SEC-13-cursor-encryption.md) | Шифрування вмісту курсора | сервер |
 | [SEC-14](SEC-14-client-error-policy.md) | Політика помилок для клієнта | сервер |
 | [SEC-15](SEC-15-computed-column-access.md) | Обчислювані колонки успадковують захист колонок, які читають | сервер |
+| [SEC-16](SEC-16-sql-manifest.md) | Маніфест SQL збережених операцій: SQL, вердикти охоронців і підказки про вартість до випуску; `athena-entities manifest` | розробник |
 | [SEC-17](SEC-17-column-authorization-in-factory-queries.md) | Авторизація колонок у запитах фабрики | сервер |
 | [SEC-18](SEC-18-cursor-key-rotation.md) | Ротація ключа підпису курсорів | сервер |
 

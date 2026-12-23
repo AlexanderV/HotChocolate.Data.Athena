@@ -57,6 +57,7 @@ public class Event
 - [MIX-12](MIX-12-full-scan-defaults.md) — Згода на повне сканування прибирає типові умови на партиції
 - [DX-03](DX-03-roslyn-analyzers.md) — Аналізатори Roslyn: `ATHENA001` (сутність без `[AthenaPartition]`) і `ATHENA004` (`AllowFullScan()` без пояснення)
 - [COST-19](COST-19-partition-filter-in-or-branches.md) — `or`, у кожній гілці якого є колонка партиції, звужує сканування
+- [SEC-16](SEC-16-sql-manifest.md) — Відмову цієї перевірки видно в маніфесті до випуску
 
 ---
 

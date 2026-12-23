@@ -1843,6 +1843,15 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
 
         scope.AddExplanation(explanation);
 
+        // The manifest of the statements (SEC-16) keeps what the reviewer needs of the statement and checks what the request alone decides:
+        // how many statements it starts and whether the estimate of one fits the budget of the request. The statement is not sent.
+        if (scope.Manifest is { } manifest)
+        {
+            manifest.Add(ManifestRecord(statement, explanation));
+            scope.EnsureBudget();
+            using var reservation = await scope.ReserveAsync(statement.ScanEstimate, cancellationToken);
+        }
+
         if (full && scope.ExplainRequested)
         {
             await ExplainAsync(statement, explanation, cancellationToken);
@@ -1887,6 +1896,37 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         catch (GraphQLException ex)
         {
             explanation["planError"] = ex.Errors[0].Exception?.Message ?? ex.Errors[0].Message;
+        }
+    }
+
+    // What the manifest keeps of a statement: the text as the access of the request shows it, and the facts about its cost that are known
+    // before it runs. `explanation` has the SQL and the parameters in the form the access allows.
+    private AthenaManifestStatementRecord ManifestRecord(AthenaStatement statement, Dictionary<string, object?> explanation)
+        => new(
+            _origin?.Path,
+            (string)explanation["sql"]!,
+            explanation.TryGetValue("parameters", out var parameters) ? [.. (IReadOnlyList<string>)parameters!] : [],
+            statement.WorkGroup,
+            ManifestTables(statement),
+            [.. _query.PartitionColumns.Order(StringComparer.Ordinal)],
+            [.. _query.PartitionColumns.Where(_query.RestrictedColumns.Contains).Order(StringComparer.Ordinal)],
+            _query.AllowFullScan,
+            statement.ScanEstimate);
+
+    private static IReadOnlyList<string> ManifestTables(AthenaStatement statement)
+    {
+        if (statement.Tables is { } known)
+        {
+            return known;
+        }
+
+        try
+        {
+            return [.. AthenaSqlSources.Read(statement.Sql).Tables.Order(StringComparer.Ordinal)];
+        }
+        catch (Exception)
+        {
+            return [];
         }
     }
 

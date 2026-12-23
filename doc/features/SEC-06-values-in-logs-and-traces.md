@@ -28,6 +28,7 @@ SELECT "id" FROM "users" WHERE "email" = ? AND "born" >= ? AND "seen" >= ? LIMIT
 
 - [API-03](API-03-execution-parameters.md) — Параметризоване виконання
 - [GQL-14](GQL-14-explain-and-dry-run.md) — SQL у відповіді з прихованими значеннями
+- [SEC-16](SEC-16-sql-manifest.md) — У маніфесті значення в SQL приховано за замовчуванням, `--values` показує їх
 
 ---
 

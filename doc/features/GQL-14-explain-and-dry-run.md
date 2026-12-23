@@ -80,6 +80,7 @@ query @athena(explain: true) {
 - [OBS-03](OBS-03-response-statistics-and-opentelemetry.md) — Статистика у відповіді
 - OBS-12 — відкритий пункт [чекліста](../checklist.md): статистика у відповіді на вимогу
 - [OBS-12](OBS-12-statistics-on-demand.md) — Статистика у відповіді на вимогу: така сама модель
+- [SEC-16](SEC-16-sql-manifest.md) — Маніфест SQL збережених операцій побудовано на сухому запуску й доступі до інструкцій (`Statements`/`Plan`), без політики explain і директиви
 
 ---
 

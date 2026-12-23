@@ -26,6 +26,7 @@ builder.Services.AddAthenaGateway(o => o.MaxQueriesPerRequest = 10);
 
 - [COST-04](COST-04-scan-budget.md) — Бюджет сканування на GraphQL-запит
 - [COST-23](COST-23-default-cost-limits.md) — Типові межі вартості
+- [SEC-16](SEC-16-sql-manifest.md) — Відмову цієї перевірки видно в маніфесті до випуску
 
 ---
 

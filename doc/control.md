@@ -263,6 +263,7 @@
 | [SEC-04](features/SEC-04-column-authorization.md) авторизація колонок | на колонку, вид використання й користувача; обчислювані колонки успадковують вимоги колонок, які читають ([SEC-15](features/SEC-15-computed-column-access.md)) | вимоги в атрибуті властивості |
 | [SEC-10](features/SEC-10-column-masking.md) маскування колонок | нічого: клієнт читає, фільтрує, сортує й групує масковане значення як звичайне поле | `AddAthenaColumnMask<T>(властивість, маска, when)` або `IAthenaColumnMasker`; маски `Null`, `Sha256`, `KeepFirst`, `KeepLast`, `Replace`, `Sql` | маски в атрибуті |
 | [SEC-15](features/SEC-15-computed-column-access.md) захист обчислюваних колонок | заборони й маски колонок, які читає вираз, діють і на обчислювану колонку; `[AthenaExpression(..., InheritAccess = false)]` — виняток, який задає сервер | успадкування для шаблонів `AthenaColumnMask.Sql` і власних відвідувачів фільтра |
+| [SEC-16](features/SEC-16-sql-manifest.md) маніфест SQL збережених операцій | нічого: режим маніфесту вмикає лише код сервера, клієнт його не бачить | `AthenaSqlManifest.GenerateAsync` + `Compare` у тестах застосунку; `AthenaSqlManifestCommand` (`generate`/`check`/`diff`, `--operations`, `--output`, `--manifest`, `--values`, `--by-id`, `--fail-on-refused`) з `IAthenaManifestSource`; `athena-entities manifest --assembly … [--source …]`; `AthenaManifestOperations.Read` (тека `.graphql`, список, Apollo, словник) | перелік операцій веде застосунок (сховище HC не перелічується); зв'язки й вкладене під списком — `notReached`; оцінки оголошені, не виміряні; не охоплює квоту, фактичний скан, розмір результату, кеш |
 | [SEC-17](features/SEC-17-column-authorization-in-factory-queries.md) колонки в запитах фабрики | той самий `IAthenaColumnAuthorizer`; `.Include()` читає колонку для самого сервера | один шлях створення запиту (ARCH-03) |
 | [SEC-05](features/SEC-05-filter-complexity-limits.md) складність фільтра | `FilterLimits` глобально (умови, глибина, список `in`, довжина шаблону); `[AthenaFilterLimits]` на поле, зв'язок і агрегацію; шари сутності й поля | межа кількості ключів сортування |
 | [SEC-06](features/SEC-06-values-in-logs-and-traces.md) значення в журналах | `IncludeValuesInDiagnostics` — глобально | |
@@ -510,7 +511,6 @@
 | Рівні серверного керування | DX-09 |
 | API Athena | API-28 – API-33 |
 | Вартість | COST-21 |
-| Безпека, орендарі | SEC-16 |
 | Джерела й типи | SRC-21, FLT-12, AGG-18, TYPE-11, TYPE-13 – TYPE-18 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-10, PERF-16, OBS-07 – OBS-11, DX-02 – DX-08 |
