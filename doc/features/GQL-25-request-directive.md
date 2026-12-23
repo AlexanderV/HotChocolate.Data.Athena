@@ -80,6 +80,7 @@ builder.Services.AddSingleton<IAthenaRequestLimitsProvider, HeaderLimits>();
 - [SRC-17](SRC-17-consistent-read.md) — Єдиний момент часу для запитів одного GraphQL-запиту
 - [GQL-14](GQL-14-explain-and-dry-run.md) — `explain` і `dryRun` директиви
 - [PERF-14](PERF-14-priority-classes.md) — аргумент `priority`: клас запитів у черзі шлюзу
+- [OBS-12](OBS-12-statistics-on-demand.md) — Аргумент `statistics` просить статистику; рішення за правилом сервера
 
 ---
 

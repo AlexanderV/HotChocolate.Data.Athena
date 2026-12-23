@@ -189,6 +189,13 @@ public sealed class AthenaDirectiveOptions
 
     /// <summary><c>dryRun</c>: the statements are written but not sent to Athena. Off by default, allowed like <see cref="Explain"/>.</summary>
     public bool DryRun { get; set; }
+
+    /// <summary>
+    /// <c>statistics</c>: the client asks for the statistics of the request in the response (OBS-12). Off by default; whether the
+    /// statistics are shown to the request is decided by the rule of <c>AddAthenaStatistics(request =&gt; ...)</c>, which is told
+    /// whether the client asked. Without a rule the argument changes nothing.
+    /// </summary>
+    public bool Statistics { get; set; }
 }
 
 internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : DirectiveType
@@ -202,6 +209,7 @@ internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : Dire
     public const string AsOf = "asOf";
     public const string Explain = "explain";
     public const string DryRun = "dryRun";
+    public const string Statistics = "statistics";
     public const string Priority = "priority";
 
     protected override void Configure(IDirectiveTypeDescriptor descriptor)
@@ -247,6 +255,12 @@ internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : Dire
         {
             descriptor.Argument(DryRun).Type<BooleanType>()
                 .Description("The SQL is written and checked but not sent to Athena: the fields get no rows.");
+        }
+
+        if (options.Statistics)
+        {
+            descriptor.Argument(Statistics).Type<BooleanType>()
+                .Description("The response carries the statistics of the operation (queries, bytes scanned, time) where the server allows it.");
         }
 
         // The enum has a value for every class a client may choose; without one it would have none.

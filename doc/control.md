@@ -27,7 +27,7 @@
 - **Серверне керування майже все глобальне.** З 22 властивостей `AthenaOptions` на рівні окремого запиту можна змінити лише дві: workgroup (`.WithWorkGroup()`) і перевірку партицій (`.AllowFullScan()`). Ліміти, таймаут, кеш, повтори, бюджет — однакові для всіх полів і всіх користувачів. Рівні сутності й поля вже є — [API-20](features/API-20-settings-layers.md); рівень користувача — [TEN-04](features/TEN-04-user-settings.md).
 - **Сервер не мав останнього слова.** `IAthenaQueryInterceptor` працював *до* аргументів клієнта, тому не міг ні перевірити, ні змінити те, що клієнт вибрав. Другий етап, після аргументів, тепер є: [HC-17](features/HC-17-final-query-stage.md) зроблено.
 - **Ручки клієнта не мали меж і типових значень** — [SRC-26](features/SRC-26-client-argument-policy.md) зроблено. `[UseAthenaArguments]` лише вмикав аргумент; тепер сервер задає дозвіл, типове значення й межі в `AthenaArgumentPolicy`, на користувача — [TEN-04](features/TEN-04-user-settings.md).
-- **Запитових ручок у клієнта не було.** Клієнт не міг сказати «не чекаю довше 10 секунд», «не витрачай на мене понад 1 ГБ» чи «покажи статистику» — усе це безпечно, бо лише звужує серверні межі. Перші три тепер є в директиві [GQL-25](features/GQL-25-request-directive.md), статистика — OBS-12.
+- **Запитових ручок у клієнта не було.** Клієнт не міг сказати «не чекаю довше 10 секунд», «не витрачай на мене понад 1 ГБ» чи «покажи статистику» — усе це безпечно, бо лише звужує серверні межі. Перші три тепер є в директиві [GQL-25](features/GQL-25-request-directive.md), статистика — аргумент `statistics` ([OBS-12](features/OBS-12-statistics-on-demand.md)); сервер вирішує, чи показати її, для кожного запиту.
 - **Знайдено два дефекти** в чинному коді: BUG-22 і BUG-23 — обидва вже виправлено.
 
 ### Що заведено в чекліст
@@ -40,7 +40,7 @@
 | AGG-21 (зроблено) | налаштування `[UseAthenaAggregation]`: функції, ключі, режими, межі | 2 |
 | GQL-25 (зроблено) | директива операції `@athena(...)` для того, що діє на весь запит: дедлайн, бюджет, кількість запитів — лише в бік звуження | 1 |
 | GQL-26 | аргумент `fullScan: true` — явна згода клієнта там, де сервер дозволив | 1 |
-| OBS-12 | статистика у відповіді на вимогу клієнта і за рішенням сервера для кожного запиту | 1, 2 |
+| OBS-12 (зроблено) | статистика у відповіді на вимогу клієнта і за рішенням сервера для кожного запиту | 1, 2 |
 | SRC-29 (зроблено) | налаштування зв'язку: ліміт пакета, серверний предикат, типове сортування | 2 |
 | COST-22 (зроблено) | політика перевищення `take` і `skip`: зменшити чи відмовляти; суворий режим клієнта `@athena(strict: true)` | 1, 2 |
 | DX-09 | вимикачі для поведінки, яка зараз незмінна | 2 |
@@ -114,7 +114,7 @@
 - Заголовки й `extensions` (Ґ, Д) клієнтові не пропонуються, але сервер може сам заповнити ті самі запитові налаштування з будь-якого джерела — наприклад, із заголовка, якщо перед ним стоїть шлюз федерації. Це частина правила 2, а не ще один клієнтський спосіб.
 - Усі запитові значення клієнта лише звужують серверні: береться менше з двох.
 
-Пункти чекліста: GQL-25 і GQL-14 (зроблено: директива, SQL і холостий прогін), SRC-26 (зроблено: аргументи поля і їхні межі), GQL-26 (зроблено: `fullScan`), PERF-09 (зроблено: `maxAge`), OBS-12, PERF-14.
+Пункти чекліста: GQL-25 і GQL-14 (зроблено: директива, SQL і холостий прогін), SRC-26 (зроблено: аргументи поля і їхні межі), GQL-26 (зроблено: `fullScan`), PERF-09 (зроблено: `maxAge`), OBS-12 (зроблено: `statistics`), PERF-14.
 
 ### 3. Що лишається лише за сервером
 
@@ -172,7 +172,7 @@
 | Доступ до колонок | — | `IAthenaColumnAuthorizer` | той самий | той самий |
 | Аргументи клієнта: дозвіл, типове значення, межі ([SRC-26](features/SRC-26-client-argument-policy.md)) | `AthenaOptions.Arguments` | `AthenaSettings.Arguments` | `[AthenaSettings]`, `Fields`; прапорці `[UseAthenaArguments]` | `AddAthenaUserSettings` |
 | Оператори фільтра | `AddAthenaFiltering(...)` | тип фільтра Hot Chocolate | `[UseFiltering(typeof(...))]` | — |
-| Значення в журналах, статистика у відповіді | так | — | — | — (OBS-12) |
+| Значення в журналах, статистика у відповіді | так | — | — | — ([OBS-12](features/OBS-12-statistics-on-demand.md): рішення сервера для кожного запиту) |
 
 ### Точки розширення, які вже є
 
@@ -379,7 +379,7 @@
 | [GQL-06](features/GQL-06-distinct.md) `DISTINCT` | `distinct: true` — де сервер увімкнув | `.Distinct()` примусово | |
 | [GQL-07](features/GQL-07-query-options-as-arguments.md) аргументи поля | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample`, `maxAge` | прапорці `[UseAthenaArguments]` на поле; дозвіл, типові значення й межі в `AthenaArgumentPolicy` ([SRC-26](features/SRC-26-client-argument-policy.md)) | `sampleMethod` (SRC-28) |
 | [GQL-08](features/GQL-08-backward-cursor-paging.md) пагінація назад | `last`, `before` | `[UsePaging(AllowBackwardPagination = false)]` прибирає аргументи | |
-| [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | |
+| [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує; `statistics:` просить статистику, рішення за сервером ([OBS-12](features/OBS-12-statistics-on-demand.md)) | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | |
 | [GQL-16](features/GQL-16-server-sort-order.md) сортування з боку сервера | `order` діє, коли сервер не задав примусового порядку, і впорядковує рівні за ним рядки; колонку примусового порядку клієнт не змінить | `DefaultOrder` / `ForcedOrder` в `AthenaSettings` (глобально, сутність, поле, конфігурація); `.OrderBy` / `.ThenBy`, `.OrderByDefault` / `.ThenByDefault` у резолвері; сторінки за `skip` без порядку — за ключем | |
 | [GQL-26](features/GQL-26-full-scan-consent.md) згода на повне сканування | `fullScan: true` на полі, агрегації, зв'язку | прапорець `AthenaArguments.FullScan` чи `FullScan` агрегації дає аргумент; `AllowFullScan` у `AthenaArgumentPolicy` забирає — глобально, сутність, поле | opt-in схеми (HC-16) |
 | [GQL-09](features/GQL-09-entity-key.md) ключ сутності | курсори й рядки зв'язку впорядковані за ключем; клієнт ключа не вибирає | `[AthenaKey]` на властивості (на кількох — складений ключ), інакше `Id`; лямбда в `ToConnectionAsync` має перевагу | запис за ключем (SRC-18), поле «за ключем» (HC-13) |
@@ -440,7 +440,7 @@
 | --- | --- | --- | --- |
 | [OBS-01](features/OBS-01-statistics-and-logging.md) статистика й журнал | не потрібно | рівні `ILogger` | |
 | [OBS-02](features/OBS-02-audit.md) аудит запитів | нічого: запис про доступ не залежить від того, хто звертається | `AddAthenaAudit`, `AddAthenaAuditLog`; `AuditDetail` глобально, на сутність, на поле й на запит; `AuditFailureMode`, `AuditTimeout` — глобально | `AuditDetail` на користувача — [TEN-04](features/TEN-04-user-settings.md); решта глобальна |
-| [OBS-03](features/OBS-03-response-statistics-and-opentelemetry.md) статистика у відповіді | нічого | `IncludeStatisticsInExtensions` — усім або нікому | на вимогу клієнта і за роллю (OBS-12) |
+| [OBS-03](features/OBS-03-response-statistics-and-opentelemetry.md) статистика у відповіді | нічого | `IncludeStatisticsInExtensions` — усім або нікому; правило `AddAthenaStatistics(request => …)` замінює прапорець: роль, середовище, операція ([OBS-12](features/OBS-12-statistics-on-demand.md)) | `@athena(statistics: true)` просить, правило вирішує |
 | [OBS-04](features/OBS-04-health-check.md) health check | не потрібно | `AddAthena()` у health checks | |
 | [OBS-05](features/OBS-05-metric-dimensions.md) виміри метрик | нічого: виміри лише для оператора, клієнт не обирає | `MetricDimensions` (workgroup, таблиця, поле, операція, орендар, клас пріоритету) і `MetricDimensionLimit` (типово 100 значень на вимір, решта `(other)`) | виміри для метрик викликів API; множини, що забувають давні значення |
 | [OBS-06](features/OBS-06-more-metrics.md) додаткові метрики | нічого: метрики лише для оператора | `AddMeter(AthenaDiagnostics.Name)` у OpenTelemetry; метрики публікуються завжди; виміри — [OBS-05](features/OBS-05-metric-dimensions.md) | |
@@ -493,7 +493,7 @@
 | AGG-17, SRC-23 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | HC-16 | opt-in для дорогих полів | сервер вмикає на полі |
-| OBS-12 | клієнт просить статистику й вартість | сервер вирішує для кожного запиту (роль, середовище) |
+| OBS-12 (зроблено) | клієнт просить статистику й вартість | сервер вирішує для кожного запиту (роль, середовище) |
 | API-12 | `@stream` | сервер вмикає на полі |
 | GQL-17, GQL-20 | підписка на стан запиту й на зміни | сервер вмикає, обмежує кількість і строк |
 | API-27, COST-20, GQL-18, API-26 | клієнт читає як звичайні поля: історія запитів, named queries, партиції, приблизна кількість, метадані Iceberg, каталог, експорт | сервер вмикає поле й авторизує |

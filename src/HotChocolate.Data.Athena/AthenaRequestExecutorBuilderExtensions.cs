@@ -12,6 +12,7 @@ using HotChocolate.Execution;
 using HotChocolate.Execution.Configuration;
 using HotChocolate.Execution.Instrumentation;
 using HotChocolate.Data.Athena.Sql;
+using HotChocolate.Language;
 using Microsoft.Extensions.Options;
 
 namespace Microsoft.Extensions.DependencyInjection;
@@ -231,8 +232,9 @@ public static class AthenaRequestExecutorBuilderExtensions
         var options = new AthenaDirectiveOptions();
         configure?.Invoke(options);
 
-        // The statements of a request go into the response by the listener of the statistics (GQL-14).
-        if (options.Explain || options.DryRun)
+        // The statements of a request go into the response by the listener of the statistics (GQL-14), and so do the statistics
+        // the client asks for (OBS-12).
+        if (options.Explain || options.DryRun || options.Statistics)
         {
             builder.AddAthenaStatistics();
         }
@@ -390,10 +392,32 @@ public static class AthenaRequestExecutorBuilderExtensions
 
     /// <summary>
     /// Writes the statistics of the Athena queries of a request into the <c>extensions</c> of its response
-    /// when <see cref="AthenaOptions.IncludeStatisticsInExtensions"/> is set.
+    /// when <see cref="AthenaOptions.IncludeStatisticsInExtensions"/> is set. For the server to decide for every request,
+    /// use <see cref="AddAthenaStatistics(IRequestExecutorBuilder, Func{AthenaStatisticsRequest, bool})"/>.
     /// </summary>
     public static IRequestExecutorBuilder AddAthenaStatistics(this IRequestExecutorBuilder builder)
         => builder.AddDiagnosticEventListener<AthenaStatisticsListener>();
+
+    /// <summary>
+    /// Writes the statistics of the Athena queries of a request into the <c>extensions</c> of its response for the requests that
+    /// <paramref name="show"/> says yes to (OBS-12). The function is called once for every request, with the user, the services (so the
+    /// environment), the name of the operation and whether the client asked with <c>@athena(statistics: true)</c> (the argument is in
+    /// the schema when <see cref="AthenaDirectiveOptions.Statistics"/> is set); it may say "only for administrators", "only in
+    /// Development", "only when the client asked" or "always". Where a rule is set, it replaces
+    /// <see cref="AthenaOptions.IncludeStatisticsInExtensions"/>; a rule that throws shows nothing. One rule for the application: the
+    /// last call wins.
+    /// </summary>
+    /// <param name="builder">The schema builder.</param>
+    /// <param name="show">Whether the response of the request carries the statistics.</param>
+    public static IRequestExecutorBuilder AddAthenaStatistics(this IRequestExecutorBuilder builder, Func<AthenaStatisticsRequest, bool> show)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(show);
+
+        builder.Services.AddSingleton(new AthenaStatisticsPolicy(show));
+
+        return builder.AddAthenaStatistics();
+    }
 }
 
 /// <summary>
@@ -411,20 +435,22 @@ internal sealed class AthenaFilterFieldHandler : FilterFieldHandler<QueryableFil
 
 internal sealed class AthenaStatisticsListener : ExecutionDiagnosticEventListener
 {
-    // The options live in the services of the application, which are only reachable through the request.
-    public override IDisposable ExecuteRequest(RequestContext context)
-    {
-        var options = context.RequestServices.GetService<IOptions<AthenaOptions>>()?.Value;
-        return new RequestScope(context, options?.IncludeStatisticsInExtensions == true);
-    }
+    // Whether the response carries the statistics is decided when the operation starts (OBS-12) and read when the response is complete.
+    public override IDisposable ExecuteRequest(RequestContext context) => new RequestScope(context);
 
     // `explain` and `dryRun` of the directive (GQL-14) hold for the queries of the factory too, which have no field to read
     // them from: they are read when the operation starts.
     public override IDisposable ExecuteOperation(RequestContext context)
     {
-        if (context.TryGetOperationDefinition(out var operation)
-            && operation.Directives.FirstOrDefault(d => d.Name.Value == AthenaDirectiveType.DirectiveName) is { } directive
-            && context.RequestServices.GetService<AthenaRequestScope>() is { } scope)
+        if (!context.TryGetOperationDefinition(out var operation))
+        {
+            return EmptyScope;
+        }
+
+        var athena = operation.Directives.FirstOrDefault(d => d.Name.Value == AthenaDirectiveType.DirectiveName);
+        DecideStatistics(context, operation, athena);
+
+        if (athena is { } directive && context.RequestServices.GetService<AthenaRequestScope>() is { } scope)
         {
             bool Is(string argument)
             {
@@ -455,7 +481,44 @@ internal sealed class AthenaStatisticsListener : ExecutionDiagnosticEventListene
         return EmptyScope;
     }
 
-    private sealed class RequestScope(RequestContext context, bool statistics) : IDisposable
+    // Registered twice (statistics and the directive), the first listener decides. The cache warmer reads no response: it is
+    // not asked, so a rule that expects a user is not called for it.
+    private static void DecideStatistics(RequestContext context, OperationDefinitionNode operation, DirectiveNode? directive)
+    {
+        var data = context.ContextData;
+
+        if (data.ContainsKey(AthenaStatisticsDecision.ContextDataKey))
+        {
+            return;
+        }
+
+        var services = context.RequestServices;
+
+        data[AthenaStatisticsDecision.ContextDataKey] = !data.ContainsKey(AthenaCacheWarmup.StateKey)
+            && AthenaStatisticsDecision.Decide(
+                services,
+                services.GetService<IOptions<AthenaOptions>>()?.Value,
+                data.TryGetValue("ClaimsPrincipal", out var user) ? user as System.Security.Claims.ClaimsPrincipal : null,
+                operation.Name?.Value,
+                ClientAsked(context, directive),
+                () => services.GetService<AthenaRequestScope>()?.Principal);
+    }
+
+    // `@athena(statistics: true)`, or a variable that is true. Where a batch of variables runs the operation once for each set of
+    // values, the client asks when every set does.
+    private static bool ClientAsked(RequestContext context, DirectiveNode? directive)
+    {
+        var node = directive?.Arguments.FirstOrDefault(a => a.Name.Value == AthenaDirectiveType.Statistics)?.Value;
+
+        return node switch
+        {
+            BooleanValueNode literal => literal.Value,
+            VariableNode variable => context.VariableValues.All(values => values.TryGetValue<IValueNode>(variable.Name.Value, out var value) && value is BooleanValueNode { Value: true }),
+            _ => false
+        };
+    }
+
+    private sealed class RequestScope(RequestContext context) : IDisposable
     {
         private const string Done = "HotChocolate.Data.Athena.Statistics";
 
@@ -473,6 +536,8 @@ internal sealed class AthenaStatisticsListener : ExecutionDiagnosticEventListene
             {
                 context.ContextData[AthenaRequestScope.ContextDataKey] = scope;
             }
+
+            var statistics = context.ContextData.TryGetValue(AthenaStatisticsDecision.ContextDataKey, out var shown) && shown is true;
 
             if (context.Result is OperationResult result)
             {

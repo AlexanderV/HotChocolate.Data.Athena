@@ -61,6 +61,7 @@ builder.Services.AddOpenTelemetry()
 - [HC-09](HC-09-diagnostic-event-listener.md) — Власні події: що саме сталося з окремим запитом
 - [OBS-05](OBS-05-metric-dimensions.md) — Виміри метрик: workgroup, таблиця, поле, операція, орендар, клас пріоритету
 - [OBS-06](OBS-06-more-metrics.md) — Додаткові метрики: кеш, черга, повтори, тротлінг, розмір результату, опитування, `outcome = cancelled`
+- [OBS-12](OBS-12-statistics-on-demand.md) — Правило `AddAthenaStatistics(request => …)` замість прапорця: кому показувати статистику
 
 ---
 

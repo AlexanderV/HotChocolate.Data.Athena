@@ -54,6 +54,7 @@ builder.Services.AddGraphQL().AddAthenaStatistics();
 - [OBS-01](OBS-01-statistics-and-logging.md) — Статистика запиту й журналювання
 - [API-19](API-19-full-statistics.md) — Повна статистика запиту
 - [COST-13](COST-13-scan-budget-reservation.md) — Резервування бюджету для паралельних запитів
+- [OBS-12](OBS-12-statistics-on-demand.md) — Оцінка вартості показується за тим самим правилом
 
 ---
 

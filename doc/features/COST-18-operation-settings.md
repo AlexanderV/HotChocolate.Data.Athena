@@ -44,6 +44,7 @@ builder.Services.AddAthenaGateway(o =>
 - [GQL-25](GQL-25-request-directive.md) — Директива запиту `@athena`
 - [SEC-16](../checklist.md) — Маніфест SQL для persisted operations
 - [TEN-04](TEN-04-user-settings.md) — Шар користувача в налаштуваннях
+- [OBS-12](OBS-12-statistics-on-demand.md) — Хеш операції показується за тим самим правилом
 
 ---
 

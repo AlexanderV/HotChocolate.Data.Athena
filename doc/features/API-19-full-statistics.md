@@ -41,6 +41,7 @@ statistics.DpuCount;               // int?
 - [API-10](API-10-long-running-queries.md) — Тривалі запити
 - [API-16](API-16-query-history.md) — Історія запитів і статистика етапів
 - [COST-17](COST-17-cost-estimate.md) — Оцінка вартості в грошах
+- [OBS-12](OBS-12-statistics-on-demand.md) — Кому показувати суми й список версій рушія вирішує правило
 
 ---
 

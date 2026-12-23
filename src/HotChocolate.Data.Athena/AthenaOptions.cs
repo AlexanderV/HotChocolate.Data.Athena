@@ -443,7 +443,8 @@ public sealed class AthenaOptions
     public TimeSpan AuditTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
     /// <summary>
-    /// Adds the statistics of the Athena queries to the <c>extensions</c> of the GraphQL response.
+    /// Adds the statistics of the Athena queries to the <c>extensions</c> of the GraphQL response of every request. Where the server
+    /// has a rule that decides for each request (<c>AddAthenaStatistics(request =&gt; ...)</c>, OBS-12), the rule replaces this flag.
     /// </summary>
     public bool IncludeStatisticsInExtensions { get; set; }
 

@@ -125,6 +125,7 @@ public async Task<IReadOnlyList<AthenaScanQuotaUsage>> GetQuota(
 - [COST-11](COST-11-stop-query-over-budget.md) — Зупинка запиту, що перевищив бюджет
 - [COST-23](COST-23-default-cost-limits.md) — Типові межі вартості
 - [OBS-03](OBS-03-response-statistics-and-opentelemetry.md) — Статистика у відповіді та OpenTelemetry
+- [OBS-12](OBS-12-statistics-on-demand.md) — Стан квоти показується за тим самим правилом
 
 ---
 
