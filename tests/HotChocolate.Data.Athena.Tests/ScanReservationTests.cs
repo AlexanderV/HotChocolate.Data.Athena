@@ -150,7 +150,9 @@ public class ScanReservationTests
     [InlineData("{ region: { in: [\"eu\", \"us\"] }, day: { gte: \"2024-01-01\", lte: \"2024-01-30\" } }", 2000L)]
     [InlineData("{ day: { gte: \"2024-01-01\" } }", 50_000L)]
     [InlineData("{ id: { eq: \"x\" } }", 50_000L)]
-    [InlineData("{ or: [{ day: { eq: \"2024-01-01\" } }, { day: { eq: \"2024-01-02\" } }] }", 50_000L)]
+    // COST-19: the values of every branch count.
+    [InlineData("{ or: [{ day: { eq: \"2024-01-01\" } }, { day: { eq: \"2024-01-02\" } }] }", 200L)]
+    [InlineData("{ or: [{ day: { eq: \"2024-01-01\" } }, { id: { eq: \"x\" } }] }", 50_000L)]
     public async Task The_estimate_follows_the_partitions_the_filter_leaves(string where, long expected)
         => Assert.Equal(expected, await EstimateAsync($"{{ logs(where: {where}) {{ id }} }}"));
 

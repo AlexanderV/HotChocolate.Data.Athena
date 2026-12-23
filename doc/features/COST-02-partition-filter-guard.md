@@ -22,11 +22,11 @@ public class Event
 }
 ```
 
-Запит приймається, якщо хоча б одна колонка партиції обмежена оператором, що звужує сканування (`eq` з не-null значенням, `in`, `gt`, `gte`, `lt`, `lte`, `startsWith`), і ця умова обов'язкова для всього запиту: стоїть на верхньому рівні `where` або всередині `and`. Умова всередині `or` чи заперечення (`neq`, `nin`, …) партицію не обмежує, тому не зараховується.
+Запит приймається, якщо хоча б одна колонка партиції обмежена оператором, що звужує сканування (`eq` з не-null значенням, `in`, `gt`, `gte`, `lt`, `lte`, `startsWith`), і ця умова обов'язкова для всього запиту: стоїть на верхньому рівні `where` або всередині `and`. Умова всередині `or` зараховується лише тоді, коли її має кожна гілка ([COST-19](COST-19-partition-filter-in-or-branches.md)); заперечення (`neq`, `nin`, …) партицію не обмежує, тому не зараховується.
 
 ```graphql
 { events(where: { day: { eq: "2024-01-15" } }) { id } }          # приймається
-{ events(where: { or: [{ day: { eq: "2024-01-15" } }] }) { id } } # ATHENA_PARTITION_FILTER_REQUIRED
+{ events(where: { or: [{ day: { eq: "2024-01-15" } }, { kind: { eq: "a" } }] }) { id } } # ATHENA_PARTITION_FILTER_REQUIRED: друга гілка партицію не обмежує
 { events { id } }                                                 # ATHENA_PARTITION_FILTER_REQUIRED
 ```
 
@@ -56,6 +56,7 @@ public class Event
 - [MIX-11](MIX-11-hierarchy-column-filters.md) — Партиція підтипу — поле `where` базового типу
 - [MIX-12](MIX-12-full-scan-defaults.md) — Згода на повне сканування прибирає типові умови на партиції
 - [DX-03](DX-03-roslyn-analyzers.md) — Аналізатори Roslyn: `ATHENA001` (сутність без `[AthenaPartition]`) і `ATHENA004` (`AllowFullScan()` без пояснення)
+- [COST-19](COST-19-partition-filter-in-or-branches.md) — `or`, у кожній гілці якого є колонка партиції, звужує сканування
 
 ---
 

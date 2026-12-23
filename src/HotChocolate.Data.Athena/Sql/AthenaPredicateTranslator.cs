@@ -25,7 +25,8 @@ internal sealed class AthenaPredicateTranslator
     /// <summary>
     /// Adds <paramref name="predicate"/> to <paramref name="query"/>. The conditions that are joined with
     /// <c>&amp;&amp;</c> at the top become predicates of their own: each of them holds for every row, so it
-    /// may restrict a partition column.
+    /// may restrict a partition column. A condition joined with <c>||</c> restricts the columns that every one of
+    /// its branches restricts (COST-19).
     /// </summary>
     /// <param name="query">The query.</param>
     /// <param name="predicate">The condition.</param>
@@ -52,6 +53,8 @@ internal sealed class AthenaPredicateTranslator
                 Constant { Value: true } => query,
                 Leaf { List: { } list } => query.WhereIn(list.Column, list.Values),
                 Leaf leaf => query.AddPredicate(leaf.Sql, leaf.Restricted, leaf.Equality, leaf.Bounds),
+                Or { Restrictions: var narrowed }
+                    => query.AddPredicate(conjunct.Sql, narrowed.Columns, narrowed.Equalities, narrowed.Bounds, narrowed.ValueCounts),
                 _ => query.AddPredicate(conjunct.Sql)
             };
         }
@@ -79,6 +82,9 @@ internal sealed class AthenaPredicateTranslator
 
         /// <summary>Nothing has to be put around <see cref="Sql"/> to negate it or to combine it.</summary>
         public virtual bool IsClosed => false;
+
+        /// <summary>What the condition narrows for every row it is true for.</summary>
+        public virtual AthenaPartitionRestrictions Restrictions => new();
     }
 
     private sealed record Constant(bool Value) : Term
@@ -91,6 +97,22 @@ internal sealed class AthenaPredicateTranslator
     private sealed record And(IReadOnlyList<Term> Terms) : Term
     {
         public override string Sql => string.Join(" AND ", Terms.Select(t => t.Sql));
+
+        // All of them hold: what they narrow adds up.
+        public override AthenaPartitionRestrictions Restrictions
+        {
+            get
+            {
+                var all = new AthenaPartitionRestrictions();
+
+                foreach (var term in Terms)
+                {
+                    all.And(term.Restrictions);
+                }
+
+                return all;
+            }
+        }
     }
 
     private sealed record Or(IReadOnlyList<Term> Terms) : Term
@@ -98,6 +120,10 @@ internal sealed class AthenaPredicateTranslator
         public override string Sql => $"({string.Join(" OR ", Terms.Select(t => t is And ? $"({t.Sql})" : t.Sql))})";
 
         public override bool IsClosed => true;
+
+        // One of them holds: only what every branch narrows.
+        public override AthenaPartitionRestrictions Restrictions
+            => AthenaPartitionRestrictions.AnyOf([.. Terms.Select(t => t.Restrictions)]);
     }
 
     private sealed record Leaf(string Text, bool Closed = false) : Term
@@ -115,6 +141,45 @@ internal sealed class AthenaPredicateTranslator
 
         /// <summary>The condition is <c>column IN (values)</c> of a column of the entity.</summary>
         public (AthenaColumn Column, object?[] Values)? List { get; init; }
+
+        /// <summary>The value of the column that <see cref="Equality"/> says it equals.</summary>
+        public object? EqualTo { get; init; }
+
+        public override AthenaPartitionRestrictions Restrictions
+        {
+            get
+            {
+                var narrowed = new AthenaPartitionRestrictions();
+
+                if (List is { } list)
+                {
+                    narrowed.Columns.Add(list.Column.Name);
+
+                    // A list with a missing value also matches the rows without one, an empty one matches nothing.
+                    if (list.Values.Length > 0 && list.Values.All(v => v is not null))
+                    {
+                        narrowed.AddEquality(list.Column.Name, list.Values);
+                    }
+                }
+
+                foreach (var column in Restricted ?? [])
+                {
+                    narrowed.Columns.Add(column);
+                }
+
+                foreach (var column in Equality ?? [])
+                {
+                    narrowed.AddEquality(column, [EqualTo]);
+                }
+
+                foreach (var (column, bounds) in Bounds ?? new Dictionary<string, AthenaRangeBounds>())
+                {
+                    narrowed.Bounds[column] = bounds;
+                }
+
+                return narrowed;
+            }
+        }
     }
 
     // ---- operands
@@ -307,7 +372,7 @@ internal sealed class AthenaPredicateTranslator
         }
 
         return comparison == "="
-            ? leaf with { Restricted = [column.Name], Equality = [column.Name] }
+            ? leaf with { Restricted = [column.Name], Equality = [column.Name], EqualTo = value }
             : leaf with
             {
                 Restricted = [column.Name],

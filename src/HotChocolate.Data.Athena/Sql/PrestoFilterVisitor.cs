@@ -113,7 +113,7 @@ public class PrestoFilterVisitor
         var predicates = VisitObject(
             filter,
             map,
-            new Restrictions(context.RestrictedColumns, context.EqualityColumns, context.RangeBounds, context.EqualityValueCounts),
+            new AthenaPartitionRestrictions(context.RestrictedColumns, context.EqualityColumns, context.RangeBounds, context.EqualityValueCounts),
             new Budget(context.Limits ?? s_unlimited, context.NegationMatchesNull, context.FilterOperators, context.RelationFilter)
             {
                 Mentioned = context.MentionedColumns
@@ -130,12 +130,13 @@ public class PrestoFilterVisitor
         }
     }
 
-    // restricted collects the columns that are narrowed for the whole query, it is null inside of an OR
-    // and below a nested value. prefix is the expression the fields of filter belong to: a row or a lambda argument.
+    // restricted collects the columns that are narrowed for the whole query. The branches of an OR collect their own,
+    // and what all of them narrow is added when the OR is done; below a nested value it is null.
+    // prefix is the expression the fields of filter belong to: a row or a lambda argument.
     private List<string> VisitObject(
         IFilterInfo filter,
         AthenaEntityMap map,
-        Restrictions? restricted,
+        AthenaPartitionRestrictions? restricted,
         Budget budget,
         string? prefix = null,
         int depth = 0,
@@ -295,7 +296,7 @@ public class PrestoFilterVisitor
 
             var isAnd = operation.Field.Id is DefaultFilterOperations.And or AthenaFilterOperations.BranchAnd;
 
-            if (VisitCombinator(operation.Value, map, combinator, isAnd ? restricted : null, budget, prefix, depth, columnUsed) is { } predicate)
+            if (VisitCombinator(operation.Value, map, combinator, isAnd, restricted, budget, prefix, depth, columnUsed) is { } predicate)
             {
                 predicates.Add(predicate);
             }
@@ -338,7 +339,7 @@ public class PrestoFilterVisitor
     }
 
     // The range up to now, or from now, that the engine computes. The span is made of numbers only.
-    private static string RelativeRange(string expression, Type type, IFilterOperationInfo operation, Restrictions? restricted, string? column)
+    private static string RelativeRange(string expression, Type type, IFilterOperationInfo operation, AthenaPartitionRestrictions? restricted, string? column)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
 
@@ -714,51 +715,6 @@ public class PrestoFilterVisitor
         static string Group(string predicate) => predicate.StartsWith('(') ? predicate : $"({predicate})";
     }
 
-    // The columns a filter narrows for the whole query, and those of them it narrows to single values.
-    private sealed record Restrictions(
-        HashSet<string> Columns,
-        HashSet<string> Equalities,
-        Dictionary<string, AthenaRangeBounds> Bounds,
-        Dictionary<string, int> ValueCounts)
-    {
-        // Two equalities of one column leave at most the values of the shorter one.
-        public void AddEquality(string column, IFilterOperationInfo operation)
-        {
-            Equalities.Add(column);
-
-            var count = operation.Field.Id == DefaultFilterOperations.In && operation.Value is IFilterValue { Value: IEnumerable values }
-                ? values.Cast<object?>().Distinct().Count()
-                : 1;
-
-            ValueCounts[column] = ValueCounts.TryGetValue(column, out var existing) ? Math.Min(existing, count) : count;
-        }
-
-        // A bound that is known by itself, not through a condition.
-        public void AddBound(string column, object value, bool lower)
-            => Bounds[column] = (Bounds.GetValueOrDefault(column) ?? new AthenaRangeBounds(null, null)).Narrow(value, lower);
-
-        // Several conditions on one column narrow each other: the tightest bound stays.
-        public void AddBound(string column, IFilterOperationInfo operation)
-        {
-            bool lower;
-
-            switch (operation.Field.Id)
-            {
-                case DefaultFilterOperations.GreaterThan or DefaultFilterOperations.GreaterThanOrEquals:
-                    lower = true;
-                    break;
-                case DefaultFilterOperations.LowerThan or DefaultFilterOperations.LowerThanOrEquals:
-                    lower = false;
-                    break;
-                default:
-                    return;
-            }
-
-            Bounds[column] = (Bounds.GetValueOrDefault(column) ?? new AthenaRangeBounds(null, null))
-                .Narrow((operation.Value as IFilterValue)?.Value, lower);
-        }
-    }
-
     // A list with a missing value also matches the rows without a value.
     private static bool IsEquality(IFilterOperationInfo operation)
         => operation.Field.Id switch
@@ -784,7 +740,8 @@ public class PrestoFilterVisitor
         IFilterValueNode? value,
         AthenaEntityMap map,
         string combinator,
-        Restrictions? restricted,
+        bool isAnd,
+        AthenaPartitionRestrictions? restricted,
         Budget budget,
         string? prefix,
         int depth,
@@ -799,9 +756,16 @@ public class PrestoFilterVisitor
 
         var operands = new List<string>();
 
+        // What narrows the query is what every branch of an OR narrows (COST-19): each branch collects its own.
+        var branches = isAnd || restricted is null ? null : new List<AthenaPartitionRestrictions>();
+
         foreach (var item in items.OfType<IFilterInfo>())
         {
-            var predicates = VisitObject(item, map, restricted, budget, prefix, depth, columnUsed);
+            var branch = branches is null ? restricted : new AthenaPartitionRestrictions();
+
+            branches?.Add(branch!);
+
+            var predicates = VisitObject(item, map, branch, budget, prefix, depth, columnUsed);
 
             if (predicates.Count == 1)
             {
@@ -814,6 +778,11 @@ public class PrestoFilterVisitor
         }
 
         budget.Leave();
+
+        if (branches is not null)
+        {
+            restricted!.And(AthenaPartitionRestrictions.AnyOf(branches));
+        }
 
         return operands.Count == 0 ? null : $"({string.Join(combinator, operands)})";
     }

@@ -89,6 +89,7 @@
 | [COST-16](COST-16-result-size-limit.md) | Межа розміру результату в пам'яті | сервер |
 | [COST-17](COST-17-cost-estimate.md) | Оцінка вартості в грошах і джерело результату в `extensions` | сервер вмикає, клієнт читає |
 | [COST-18](COST-18-operation-settings.md) | Налаштування й бюджет відомої операції за хешем документа | сервер |
+| [COST-19](COST-19-partition-filter-in-or-branches.md) | Фільтр по партиції в кожній гілці `or` | сервер; клієнт виконує вимогу фільтром |
 | [COST-22](COST-22-limit-overflow-policy.md) | Що робити з `take` і `skip` понад межу | сервер; клієнт просить відмову |
 | [COST-23](COST-23-default-cost-limits.md) | Типові межі вартості | сервер |
 

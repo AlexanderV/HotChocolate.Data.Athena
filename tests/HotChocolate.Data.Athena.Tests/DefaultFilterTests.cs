@@ -152,6 +152,18 @@ public class DefaultFilterTests
         Assert.Empty(_runner.Statements);
     }
 
+    // COST-19: an or that narrows the partition in every branch counts as the condition of the client on it.
+    [Fact]
+    public async Task An_or_that_narrows_in_every_branch_takes_the_place_of_the_default()
+    {
+        var json = await RunAsync("{ events(where: { or: [{ day: { eq: \"2020-01-01\" } }, { day: { eq: \"2020-01-02\" } }] }) { id } }");
+
+        Assert.False(json.Contains("errors"), json);
+        Assert.Equal(
+            "SELECT \"id\" FROM \"events\" WHERE (\"day\" = DATE '2020-01-01' OR \"day\" = DATE '2020-01-02') LIMIT 100",
+            Assert.Single(_runner.Statements));
+    }
+
     [Fact]
     public async Task A_registered_default_applies_to_lists_pages_counts_and_aggregations()
     {

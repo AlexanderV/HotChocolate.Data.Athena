@@ -237,6 +237,24 @@ public class RelationFilterTests
             _runner.Sql);
     }
 
+    // COST-19: an or narrows the related table when every branch of it names the partition.
+    [Fact]
+    public async Task A_partitioned_related_table_is_narrowed_by_an_or_that_restricts_it_in_every_branch()
+    {
+        await ExecuteAsync("""{ zones(where: { visits: { some: { or: [{ day: { eq: "2024-01-15" } }, { day: { eq: "2024-01-16" } }] } } }) { id } }""");
+
+        Assert.Contains(
+            """EXISTS (SELECT 1 FROM "visits" AS "athena_r" WHERE "zone" = "zones"."id" AND (("day" = '2024-01-15' OR "day" = '2024-01-16')))""",
+            _runner.Sql);
+
+        var json = await ExecuteAsync(
+            """{ zones(where: { visits: { some: { or: [{ day: { eq: "2024-01-15" } }, { id: { eq: "v-1" } }] } } }) { id } }""",
+            expectErrors: true);
+
+        Assert.Contains(AthenaErrorCodes.PartitionFilterRequired, json);
+        Assert.Contains("The filter by `visits` reads a partitioned table", json);
+    }
+
     [Fact]
     public async Task Under_all_the_partition_does_not_narrow_what_is_read()
     {

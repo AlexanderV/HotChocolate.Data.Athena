@@ -76,6 +76,7 @@ public IExecutable<Event> GetEverything(IResolverContext context) => ...
 - [SEC-03](SEC-03-row-filters.md) — Глобальні фільтри рядків
 - [GQL-12](GQL-12-partition-contract-in-the-schema.md) — Вимоги партицій у схемі
 - [MIX-12](MIX-12-full-scan-defaults.md) — Згода на повне сканування прибирає типові умови на партиції
+- [COST-19](COST-19-partition-filter-in-or-branches.md) — `or` з колонкою партиції в кожній гілці теж проходить перевірку
 
 ---
 
