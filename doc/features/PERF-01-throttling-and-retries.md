@@ -40,6 +40,7 @@ builder.Services.AddAthenaGateway(o =>
 - [PERF-15](PERF-15-resilience-policy.md) — Політика викликів ззовні (Polly): повтори викликів веде конвеєр застосунку, а не `MaxRetries`
 - [OBS-06](OBS-06-more-metrics.md) — Метрики повторів і тротлінгу: `athena.query.retries`, `athena.api.throttled`, `athena.polls`
 - [DOC-04](../errors.md) — Довідник кодів помилок: що бачить клієнт, чи повторює шлюз, як рахує circuit breaker
+- [DX-04](DX-04-testing-package.md) — Тротлінг, що пережив повтори, застосунок перевіряє через `AthenaFailures.Throttled()` у пакеті для тестів
 
 ---
 

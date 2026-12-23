@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <PackageId>HotChocolate.Data.Athena.Testing</PackageId>
+    <Description>Test doubles for applications built on HotChocolate.Data.Athena: a runner that records every statement and answers with prepared results or simulated failures, and a client of the Athena API that can throttle and fail, so that resolvers and schemas are tested without AWS.</Description>
+    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HotChocolate.Data.Athena\HotChocolate.Data.Athena.csproj" />
+  </ItemGroup>
+
+</Project>

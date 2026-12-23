@@ -74,6 +74,7 @@ SELECT "id" FROM "events" LIMIT 5000   -- StartQueryExecution, відповід�
 - [API-16](API-16-query-history.md) — Історія запитів і статистика етапів
 - [API-22](API-22-idempotency-key.md) — Ключ ідемпотентності запиту клієнта
 - [SEC-18](SEC-18-cursor-key-rotation.md) — Ротація ключа підпису курсорів
+- [DX-04](DX-04-testing-package.md) — Підстава відтворює запити у фоні
 
 ---
 

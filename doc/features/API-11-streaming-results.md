@@ -48,6 +48,7 @@ SELECT "id", "kind" FROM "events" LIMIT 50000   -- один запит, далі
 - [API-01](API-01-query-lifecycle.md) — Життєвий цикл запиту
 - [COST-16](COST-16-result-size-limit.md) — Межа розміру результату
 - [API-13](API-13-result-from-s3.md) — Читання результату з S3 (потокове читання йде сторінками)
+- [DX-04](DX-04-testing-package.md) — Підстава відтворює читання збереженого результату сторінками
 
 ---
 

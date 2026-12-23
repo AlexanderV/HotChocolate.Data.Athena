@@ -62,6 +62,7 @@ builder.Services.AddAthenaResilience("athena-calls");
 - [PERF-05](PERF-05-circuit-breaker.md) — Circuit breaker шлюзу рахує запити, а не виклики; Polly може мати свій
 - [API-25](API-25-api-rate-limit.md) — Обмежувач частоти викликів: кожна спроба політики чекає на своє місце
 - [HC-09](HC-09-diagnostic-event-listener.md) — Подія `ApiThrottled`
+- [DX-04](DX-04-testing-package.md) — Пакет для тестів лишає клієнта AWS осторонь; підставного `IAmazonAthena` немає
 
 ---
 

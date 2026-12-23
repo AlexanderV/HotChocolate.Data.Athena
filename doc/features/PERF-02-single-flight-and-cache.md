@@ -44,6 +44,7 @@ builder.Services.AddAthenaGateway(o =>
 - [PERF-12](PERF-12-stale-while-revalidate.md) — Протермінований результат віддається ще певний час, поки він оновлюється у фоні
 - [PERF-11](PERF-11-cache-invalidation.md) — Скидання кешу за таблицею і повне, до кінця строку
 - [OBS-06](OBS-06-more-metrics.md) — Метрики кешу: `athena.cache.hits` (пам'ять, спільний кеш, індекс; протермінований), `athena.cache.misses`, `athena.flight.joined`
+- [DX-04](DX-04-testing-package.md) — Підстава під кешем (`BelowCache`) бачить лише запити, що пішли б в Athena
 
 ---
 
