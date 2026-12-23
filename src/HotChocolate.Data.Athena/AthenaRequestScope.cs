@@ -428,6 +428,19 @@ public sealed class AthenaRequestScope(
     internal void MarkRecorded(Exception exception) => _recorded.AddOrUpdate(exception, exception);
 
     /// <summary>
+    /// The log lines of a statement carry a scope (<see cref="AthenaOptions.LogScopes"/>) and the logger writes something at all,
+    /// so the origin of a query is worth copying out of the resolver context.
+    /// </summary>
+    internal bool LogScopesEnabled => AthenaLogScope.IsEnabled(logger, _options);
+
+    /// <summary>
+    /// Opens the log scope of a statement (OBS-09); <c>null</c> when there is nothing to open. The lines written below it in the same
+    /// flow, by the runner and the cache too, carry the operation, the field, the workgroup and, if the server allows it, the principal.
+    /// </summary>
+    internal IDisposable? BeginLogScope(AthenaAuditOrigin? origin, string? workGroup, string? principal)
+        => AthenaLogScope.Begin(logger, _options, origin, workGroup, principal);
+
+    /// <summary>
     /// Records a query the gateway refused before its statement ran: the rights to a column, the partition check,
     /// the final stage, the limits of a filter or of an argument, a cursor. Only an error with a code of
     /// <see cref="AthenaErrorCodes"/> counts; one that has an entry already is skipped, and so is the same refusal
@@ -473,7 +486,13 @@ public sealed class AthenaRequestScope(
             Table = table
         };
 
-        var write = WriteAuditAsync(entry, mayFail: false).AsTask();
+        Task write;
+
+        // The lines the sinks write for the refusal say which field was refused, like the lines of a statement do.
+        using (BeginLogScope(origin, workGroup: null, Principal))
+        {
+            write = WriteAuditAsync(entry, mayFail: false).AsTask();
+        }
 
         lock (_pendingWrites)
         {

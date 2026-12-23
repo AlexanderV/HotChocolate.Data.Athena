@@ -432,6 +432,23 @@ public sealed class AthenaOptions
     public bool IncludeValuesInDiagnostics { get; set; }
 
     /// <summary>
+    /// Labels the log lines the gateway writes while it runs a statement (the runner's, the cache's) with a log scope
+    /// (<c>ILogger.BeginScope</c>, OBS-09): the name and the kind of the GraphQL operation, the field and its path, and the workgroup
+    /// (<see cref="AthenaLogScopeKeys"/>). On by default: a scope adds no line and changes no message, it shows only in the logs of
+    /// providers that print or forward scopes (the console with <c>IncludeScopes</c>, Serilog, OpenTelemetry), and costs nothing while
+    /// the logger is off. Values that come from the client are cut at <see cref="AthenaLogScopeKeys.MaxValueLength"/> characters.
+    /// The client cannot change it.
+    /// </summary>
+    public bool LogScopes { get; set; } = true;
+
+    /// <summary>
+    /// Puts the principal of the request (<c>AddAthenaPrincipal</c>) into the log scope too (<see cref="AthenaLogScopeKeys.Principal"/>).
+    /// Off by default: a tenant or a user may be personal data, and the logs of the application go to more places than the audit does.
+    /// Without <see cref="LogScopes"/> it does nothing.
+    /// </summary>
+    public bool LogScopePrincipal { get; set; }
+
+    /// <summary>
     /// Puts what Athena said about a failure into the message of the GraphQL error and of the health check.
     /// Off by default: such texts name S3 paths, databases, tables and IAM principals. The client gets a
     /// general message, the code and the id of the query; the full text goes to the log and to

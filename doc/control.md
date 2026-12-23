@@ -454,6 +454,7 @@
 | [OBS-05](features/OBS-05-metric-dimensions.md) виміри метрик | нічого: виміри лише для оператора, клієнт не обирає | `MetricDimensions` (workgroup, таблиця, поле, операція, орендар, клас пріоритету) і `MetricDimensionLimit` (типово 100 значень на вимір, решта `(other)`) | виміри для метрик викликів API; множини, що забувають давні значення |
 | [OBS-06](features/OBS-06-more-metrics.md) додаткові метрики | нічого: метрики лише для оператора | `AddMeter(AthenaDiagnostics.Name)` у OpenTelemetry; метрики публікуються завжди; виміри — [OBS-05](features/OBS-05-metric-dimensions.md) | |
 | [OBS-13](features/OBS-13-audit-of-refusals.md) аудит відмов до запиту | нічого: клієнт отримує ту саму помилку, що й без аудиту | приймачі й `AuditDetail` з OBS-02 (глобально, на сутність, на поле; на запит — для відмов виконавця) | `AuditDetail` на користувача — [TEN-04](features/TEN-04-user-settings.md) |
+| [OBS-09](features/OBS-09-log-scopes.md) області журналювання | нічого: від журналу відповідь не залежить | `LogScopes` (типово увімкнено), `LogScopePrincipal` (типово вимкнено) | |
 
 ### Конфігурація, сумісність, DX
 
@@ -520,7 +521,7 @@
 | Вартість | COST-21 |
 | Джерела й типи | SRC-21, FLT-12, AGG-18, TYPE-11, TYPE-13 – TYPE-18 |
 | GraphQL і Hot Chocolate | GQL-22 – GQL-24, HC-14 |
-| Стійкість, спостережуваність, DX | PERF-10, PERF-16, OBS-07 – OBS-10, DX-02, DX-05, DX-07, DX-08 |
+| Стійкість, спостережуваність, DX | PERF-10, PERF-16, OBS-07, OBS-08, OBS-10, DX-02, DX-05, DX-07, DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
 
 ## Свідомо лише сервер

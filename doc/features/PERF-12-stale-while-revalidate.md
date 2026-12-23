@@ -74,6 +74,7 @@ public IExecutable<Order> GetOrders(IResolverContext context) => context.AthenaQ
 - [HC-09](HC-09-diagnostic-event-listener.md) — `CacheHit.Stale` і подія `CacheRevalidated`
 - [OBS-02](OBS-02-audit.md) — Запис оновлення має `Revalidation`
 - [DX-01](DX-01-options-validation.md) — Перевірка параметрів під час старту
+- [OBS-09](OBS-09-log-scopes.md) — оновлення протермінованого результату йде в області запиту, що отримав старий
 
 ---
 

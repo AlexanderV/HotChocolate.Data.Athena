@@ -104,6 +104,7 @@ builder.Services.AddAthenaAudit((entry, ct) =>
 - [API-04](API-04-stored-result-paging.md) — курсор збереженого результату
 - Відкриті пункти [чекліста](../checklist.md): OBS-08 (подія для сповіщень про дорогі запити)
 - [API-27](API-27-named-queries.md) — відмови named queries (не знайдено, змінено, недійсний SQL) пишуться з таблицею `named query "<ім'я>"`
+- [OBS-09](OBS-09-log-scopes.md) — запис відмови до SQL теж пишеться в області поля
 
 ---
 

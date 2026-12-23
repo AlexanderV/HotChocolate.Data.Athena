@@ -573,7 +573,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
 
                 try
                 {
-                    page = await reader.ReadAsync(queryExecutionId, token, AthenaResultPage.MaxRows, statement.Principal, cancellationToken);
+                    page = await ReadPageAsync(reader, statement, queryExecutionId, token, AthenaResultPage.MaxRows, cancellationToken);
                 }
                 catch (Exception ex)
                 {
@@ -1341,11 +1341,12 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             {
                 while (true)
                 {
-                    var page = await reader.ReadAsync(
+                    var page = await ReadPageAsync(
+                        reader,
+                        statement,
                         position.QueryExecutionId,
                         position.Token,
                         position.MaxRows,
-                        statement.Principal,
                         cancellationToken);
                     var pageRows = page.Result.Rows;
                     var index = position.Index;
@@ -1801,11 +1802,33 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         CancellationToken cancellationToken,
         bool rowsKnown = true)
     {
+        // The lines written below this, by the runner and the cache too, say whose statement it is (OBS-09). The run of the cache
+        // that is started below belongs to the caller that started it, and so does the refresh of an expired result.
+        using var logScope = BeginLogScope(statement);
+
         var result = await GuardOnceAsync(statement, run, cancellationToken, rowsKnown);
 
         Refresh(statement, result);
 
         return result;
+    }
+
+    // The scope of the log lines of a statement: where it came from, the workgroup it runs in and, if the server wants it, the principal.
+    private IDisposable? BeginLogScope(AthenaStatement statement)
+        => _scope?.BeginLogScope(_origin, statement.WorkGroup, statement.Principal);
+
+    // The call that reads a page of a stored result has no statement of its own below it: it gets the scope here.
+    private async Task<AthenaResultPage> ReadPageAsync(
+        IAthenaStoredResultRunner reader,
+        AthenaStatement statement,
+        string queryExecutionId,
+        string? token,
+        int maxRows,
+        CancellationToken cancellationToken)
+    {
+        using var logScope = BeginLogScope(statement);
+
+        return await reader.ReadAsync(queryExecutionId, token, maxRows, statement.Principal, cancellationToken);
     }
 
     // An expired result was served and the cache asks for a fresh one (PERF-12): the statement runs again outside of what the caller

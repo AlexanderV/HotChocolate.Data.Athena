@@ -243,6 +243,8 @@ Athena__PreviousCursorSigningKeys__0=bm92aWogcGVyZXNoaXlub2sga2x5dWNo
     "AttributionApplication": "zoo-gateway",
     "MetricDimensions": "WorkGroup, Table, Field, Operation",
     "MetricDimensionLimit": 50,
+    "LogScopes": false,
+    "LogScopePrincipal": true,
     "SdkRetries": {
       "MaxErrorRetry": 1,
       "Mode": "Adaptive",
