@@ -44,6 +44,7 @@ builder.Services.AddAthenaGateway(o =>
 - [API-04](API-04-stored-result-paging.md) — Сторінки зі збереженого результату
 - [API-10](API-10-long-running-queries.md) — Довгі запити
 - [DX-01](DX-01-options-validation.md) — Перевірка налаштувань під час старту
+- [DX-06](DX-06-configuration-binding.md) — Ключі курсорів з конфігурації: base64, секрет не в репозиторії
 
 ---
 

@@ -5,7 +5,8 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 var builder = WebApplication.CreateBuilder(args);
 
 // The AWS credentials and the region come from the default chain (environment, profile, IAM role).
-builder.Services.AddAthenaGateway(options => builder.Configuration.GetSection("Athena").Bind(options));
+// The section is read and checked: a key that is not an option (Athena:MaxRetrys) stops the start and the message names it (DX-06).
+builder.Services.AddAthenaGateway(builder.Configuration.GetSection("Athena"));
 // Liveness calls no one; readiness asks Athena (a SELECT 1 in every workgroup of the gateway), and keeps the answer for 30 seconds.
 builder.Services.AddHealthChecks().AddAthenaLiveness().AddAthenaReadiness();
 

@@ -125,6 +125,7 @@ builder.Services.Configure<AthenaOptions>(builder.Configuration.GetSection("Athe
 - [TEN-03](TEN-03-output-location-per-principal.md) — Місце результатів на орендаря чи користувача
 - [TEN-04](TEN-04-user-settings.md) — Шар користувача в налаштуваннях
 - [FLT-23](FLT-23-disable-filter-operators.md) — Вимкнення окремих операторів фільтра
+- [DX-06](DX-06-configuration-binding.md) — Шари в конфігурації зливаються, а не замінюються
 
 ---
 

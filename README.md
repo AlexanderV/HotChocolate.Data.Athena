@@ -117,7 +117,7 @@ dotnet test tests/HotChocolate.Data.Athena.IntegrationTests  # потрібен 
 dotnet run --project samples/Athena.Gateway                  # http://localhost:5149/graphql
 ```
 
-Потрібні .NET 8 SDK і Java (ANTLR генерує лексер і парсер під час збірки; jar завантажується пакетом Antlr4BuildTasks). Параметри шлюзу — секція `Athena` в [appsettings.json](samples/Athena.Gateway/appsettings.json); облікові дані AWS беруться зі стандартного ланцюжка.
+Потрібні .NET 8 SDK і Java (ANTLR генерує лексер і парсер під час збірки; jar завантажується пакетом Antlr4BuildTasks). Параметри шлюзу — секція `Athena` в [appsettings.json](samples/Athena.Gateway/appsettings.json), яку читає `AddAthenaGateway(configuration.GetSection("Athena"))` ([DX-06](doc/features/DX-06-configuration-binding.md)); облікові дані AWS беруться зі стандартного ланцюжка.
 
 ## Відмінності від вихідного опису
 

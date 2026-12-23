@@ -81,6 +81,7 @@ builder.Services.AddAthenaGateway(o =>
 - [COST-11](COST-11-stop-query-over-budget.md) — Зупинка запиту, що перевищив бюджет
 - [PERF-03](PERF-03-bounded-queue.md) — Обмежена черга шлюзу
 - [API-06](API-06-workgroup-check-at-startup.md) — Перевірка workgroup під час старту
+- [DX-06](DX-06-configuration-binding.md) — Межі з `appsettings.json`: `AddAthenaGateway(section)` перевіряє ключі
 
 ---
 

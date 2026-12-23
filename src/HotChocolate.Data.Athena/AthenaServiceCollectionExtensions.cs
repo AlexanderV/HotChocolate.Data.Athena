@@ -4,6 +4,7 @@ using HotChocolate.Data.Athena;
 using HotChocolate.Data.Athena.Sql;
 using HotChocolate.Resolvers;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Hosting;
@@ -127,6 +128,45 @@ public static class AthenaServiceCollectionExtensions
             sp.GetRequiredService<IAthenaTableCatalog>()));
 
         return services;
+    }
+
+    /// <summary>
+    /// Registers the Athena gateway with its <see cref="AthenaOptions"/> read from a configuration section (DX-06):
+    /// <c>AddAthenaGateway(configuration.GetSection("Athena"))</c>. The section comes from any provider (<c>appsettings.json</c>,
+    /// environment variables, user secrets, a vault); the options are bound once, when they are first read.
+    /// </summary>
+    /// <remarks>
+    /// The order is the order of the registrations: the defaults of <see cref="AthenaOptions"/>, then the section, then
+    /// <paramref name="configure"/>, which can change what the section set and does what the section cannot (lift a limit with
+    /// <c>null</c>, remove a name from <see cref="AthenaOptions.NondeterministicFunctions"/>). What another call of
+    /// <c>AddAthenaGateway</c> or <c>Configure&lt;AthenaOptions&gt;</c> registers before this call comes before the section,
+    /// what it registers after comes after. The values are checked as <see cref="AthenaOptionsValidator"/> checks any options (DX-01).
+    /// </remarks>
+    /// <param name="services">The services.</param>
+    /// <param name="configuration">The section of the options, <c>configuration.GetSection("Athena")</c>; not the whole configuration.</param>
+    /// <param name="configure">Changes the options after the section; may be <c>null</c>.</param>
+    /// <param name="checkMode">
+    /// What happens to a key that is not a property of the options, a value that cannot be converted and one that .NET reads
+    /// differently from what it says (<see cref="AthenaConfigurationCheckMode"/>). The default refuses to start: the binder of .NET
+    /// ignores a typo like <c>MaxRetrys</c> and drops a bad value inside of a dictionary or a list without a word.
+    /// </param>
+    public static IServiceCollection AddAthenaGateway(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        Action<AthenaOptions>? configure = null,
+        AthenaConfigurationCheckMode checkMode = AthenaConfigurationCheckMode.Fail)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        if (!Enum.IsDefined(checkMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(checkMode), checkMode, null);
+        }
+
+        // The section goes first so that the code after it has the last word.
+        AthenaConfigurationBinding.Add(services, configuration, checkMode);
+
+        return services.AddAthenaGateway(configure);
     }
 
     /// <summary>
