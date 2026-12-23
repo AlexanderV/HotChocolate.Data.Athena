@@ -50,6 +50,7 @@ builder.Services.AddAthenaGateway(o =>
 - **З політикою викликів** ([PERF-15](PERF-15-resilience-policy.md)) збоєм запиту, як і раніше, є тротлінг, що пережив конвеєр (`ATHENA_THROTTLED`): лічильник рахує запити, а не спроби конвеєра.
 - Перехід між станами — подія `CircuitStateChanged` ([HC-09](HC-09-diagnostic-event-listener.md)) з новим і попереднім станом, числом збоїв і тим, як довго коло відкрите.
 - Годинник — `TimeProvider` із контейнера, якщо його зареєстровано.
+- Відхилений виклик (`InvalidRequestException`: невідомий workgroup, немає доступу) — відповідь Athena, а не збій: `AthenaCircuitBreaker.IsAnswer` приймає будь-який `AmazonAthenaException`, лічильник збоїв починається спочатку. Перевіряє тест `A_call_that_athena_rejected_is_an_answer_and_starts_the_count_of_failures_again` у `ErrorReferenceTests`.
 - Коло одне на весь шлюз: воно не розрізняє робочі групи й суб'єктів.
 - `FailureThreshold` має бути не менше 1, `BreakDuration` додатний, інакше застосунок не стартує — [DX-01](DX-01-options-validation.md).
 - Не зроблено: окреме коло для кожної робочої групи; частка збоїв у вікні замість збоїв поспіль; стан кола в `AthenaHealthCheck`; перевірено лише на підставних клієнтах, справжню Athena не питали.
@@ -61,6 +62,7 @@ builder.Services.AddAthenaGateway(o =>
 - [PERF-03](PERF-03-bounded-queue.md) — Відхилений запит не займає місця в черзі
 - [HC-09](HC-09-diagnostic-event-listener.md) — Подія `CircuitStateChanged`
 - [DX-01](DX-01-options-validation.md) — Перевірка `CircuitBreaker` під час старту
+- [DOC-04](../errors.md) — Довідник кодів помилок: що бачить клієнт, чи повторює шлюз, як рахує circuit breaker
 
 ---
 

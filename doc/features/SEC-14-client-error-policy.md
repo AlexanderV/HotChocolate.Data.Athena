@@ -87,6 +87,7 @@ builder.Services.AddGraphQLServer().AddErrorFilter(error =>
 - [SEC-11](SEC-11-sql-source-check.md) — Перевірка джерел у згенерованому SQL
 - [API-01](API-01-query-lifecycle.md) — Життєвий цикл запиту
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
+- [DOC-04](../errors.md) — Довідник кодів помилок: що бачить клієнт, чи повторює шлюз, як рахує circuit breaker
 
 ---
 

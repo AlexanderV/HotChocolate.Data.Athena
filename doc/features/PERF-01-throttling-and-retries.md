@@ -39,6 +39,7 @@ builder.Services.AddAthenaGateway(o =>
 - [PERF-05](PERF-05-circuit-breaker.md) — Circuit breaker: збій, що пережив повтори, рахується, і після кількох поспіль шлюз перестає питати Athena
 - [PERF-15](PERF-15-resilience-policy.md) — Політика викликів ззовні (Polly): повтори викликів веде конвеєр застосунку, а не `MaxRetries`
 - [OBS-06](OBS-06-more-metrics.md) — Метрики повторів і тротлінгу: `athena.query.retries`, `athena.api.throttled`, `athena.polls`
+- [DOC-04](../errors.md) — Довідник кодів помилок: що бачить клієнт, чи повторює шлюз, як рахує circuit breaker
 
 ---
 

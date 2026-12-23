@@ -19,6 +19,7 @@ GraphQL-запит ─► Hot Chocolate (схема, where / order / selection s
 | [doc/control.md](doc/control.md) | чим керує клієнт у GraphQL-запиті, а чим — сервер |
 | [doc/analysis.md](doc/analysis.md) | аналіз можливостей Athena і GraphQL та їх реалізовності |
 | [doc/testing.md](doc/testing.md) | рівні тестів, локальний Trino замість Athena |
+| [doc/errors.md](doc/errors.md) | довідник кодів помилок `ATHENA_*` і усунення несправностей |
 | [doc/graphql-athena-gateway.md](doc/graphql-athena-gateway.md) | вихідний опис, з якого почався проєкт |
 
 ## Структура

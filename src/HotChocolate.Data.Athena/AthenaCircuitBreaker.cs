@@ -126,9 +126,13 @@ internal sealed class AthenaCircuitBreaker
         return false;
     }
 
-    /// <summary>Whether Athena answered: its answer may be an error of the query, but it was running.</summary>
+    /// <summary>
+    /// Whether Athena answered: its answer may be an error of the query or a rejected call (an unknown workgroup, no access),
+    /// but it was running. Whether the answer is a failure of the service is asked first, with <see cref="IsServiceFailure"/>.
+    /// </summary>
     public static bool IsAnswer(Exception exception)
-        => exception is GraphQLException graphQl && graphQl.Errors[0].Code is not AthenaErrorCodes.QueryTimeout;
+        => exception is Amazon.Athena.AmazonAthenaException
+            || exception is GraphQLException graphQl && graphQl.Errors[0].Code is not AthenaErrorCodes.QueryTimeout;
 
     private GraphQLException Refused(TimeSpan? retryAfter)
     {
