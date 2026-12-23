@@ -78,6 +78,7 @@ mutation { clearAthenaCache { entries shared } }
 ## Пов'язані пункти
 
 - [PERF-02](PERF-02-single-flight-and-cache.md) — Кеш у пам'яті, що скидається
+- [PERF-13](PERF-13-cache-warmup.md) — Після скидання кеш можна прогріти знову (`IAthenaCacheWarmer`)
 - [PERF-12](PERF-12-stale-while-revalidate.md) — Скидання прибирає й протерміновані результати; оновлення, що почалося до скидання, результату не кладе
 - [PERF-07](PERF-07-distributed-cache.md) — Розподілений кеш рядків: читання перевіряє мітки
 - [PERF-08](PERF-08-execution-index.md) — Індекс виконань: читання перевіряє мітки

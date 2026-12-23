@@ -147,6 +147,12 @@ public sealed record AthenaAuditEntry
     /// </summary>
     public bool Revalidation { get; init; }
 
+    /// <summary>
+    /// The request was run by the cache warmer (<see cref="IAthenaCacheWarmer"/>), not by a client (PERF-13). When the warmer refreshes
+    /// results the statements are also <see cref="Revalidation"/>.
+    /// </summary>
+    public bool Warmup { get; init; }
+
     public bool ReusedPreviousResult { get; init; }
 
     /// <summary>The rows handed over; <c>null</c> when there is no result: a failure, or a stored result whose rows are read later.</summary>

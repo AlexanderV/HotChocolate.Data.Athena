@@ -1589,6 +1589,8 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
                 : AthenaMaxAge.Reuse(_scope is null ? _options.ResultReuseMaxAge : _scope.NarrowReuse(_options.ResultReuseMaxAge), _query.MaxAge),
             CacheDuration = cacheDuration,
             StaleWhileRevalidate = stale,
+            // The cache warmer asked for fresh results: they replace what the cache has (PERF-13).
+            Revalidating = _scope is { WarmupRefresh: true },
             // Every table is read at a snapshot that was named: the result is the same whenever the statement runs (MIX-07).
             Immutable = changing is null && fixedSnapshots && (_options.SnapshotCache || cacheDuration > TimeSpan.Zero),
             Tables = tables,
@@ -1973,6 +1975,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             Elapsed = _scope!.Time.GetElapsedTime(tick),
             Principal = statement.Principal,
             Revalidation = statement.Revalidating,
+            Warmup = _scope.Warmup,
             User = _origin?.User,
             Operation = _origin?.Operation,
             OperationType = _origin?.OperationType,

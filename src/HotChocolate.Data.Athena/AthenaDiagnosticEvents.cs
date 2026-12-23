@@ -41,6 +41,9 @@ public interface IAthenaDiagnosticEventListener
 
     /// <summary>An expired result that was served was refreshed in the background, or the refresh failed (<see cref="AthenaOptions.StaleWhileRevalidate"/>).</summary>
     void CacheRevalidated(AthenaCacheRevalidatedEvent e);
+
+    /// <summary>The cache warmer ran an operation, see <see cref="IAthenaCacheWarmer"/> (PERF-13).</summary>
+    void CacheWarmed(AthenaCacheWarmedEvent e);
 }
 
 /// <summary>A listener of which an override of the events it needs is enough.</summary>
@@ -88,6 +91,11 @@ public abstract class AthenaDiagnosticEventListener : IAthenaDiagnosticEventList
 
     /// <inheritdoc />
     public virtual void CacheRevalidated(AthenaCacheRevalidatedEvent e)
+    {
+    }
+
+    /// <inheritdoc />
+    public virtual void CacheWarmed(AthenaCacheWarmedEvent e)
     {
     }
 }
@@ -181,6 +189,14 @@ public sealed record AthenaCacheInvalidatedEvent(string? Table, int Entries, boo
 /// <param name="Succeeded">The new result is in the cache.</param>
 /// <param name="ErrorCode">The <see cref="AthenaErrorCodes"/> value of the failure, <c>null</c> when there is none or it has no code.</param>
 public sealed record AthenaCacheRevalidatedEvent(string Sql, string? Principal, bool Succeeded, string? ErrorCode);
+
+/// <summary>The cache warmer ran an operation for the cache of the gateway (<see cref="IAthenaCacheWarmer"/>).</summary>
+/// <param name="Operation">The name of the operation, see <see cref="AthenaWarmupOperation.Name"/>.</param>
+/// <param name="Refresh">The results were asked for fresh (a scheduled run), not read from the cache first (the run at the start).</param>
+/// <param name="Succeeded">The operation answered without errors.</param>
+/// <param name="ErrorCode">The code of the first error, <c>null</c> when there is none or it has no code.</param>
+/// <param name="Duration">How long the operation took.</param>
+public sealed record AthenaCacheWarmedEvent(string Operation, bool Refresh, bool Succeeded, string? ErrorCode, TimeSpan Duration);
 
 /// <summary>A result came from the cache.</summary>
 /// <param name="Sql">The statement, see <see cref="AthenaQueryStartedEvent.Sql"/>.</param>

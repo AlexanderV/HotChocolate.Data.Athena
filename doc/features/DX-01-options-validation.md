@@ -46,6 +46,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 | `Invalidation` | не `null`; `MarkLifetime` додатний; `Timeout` додатний або `Timeout.InfiniteTimeSpan`; `KeyPrefix` не порожній ([PERF-11](PERF-11-cache-invalidation.md)) |
 | `StaleWhileRevalidate` (у параметрах і в шарах) | не від'ємний ([PERF-12](PERF-12-stale-while-revalidate.md)) |
 | `RevalidationRetryAfter` | додатний ([PERF-12](PERF-12-stale-while-revalidate.md)) |
+| `AthenaWarmupOptions` ([PERF-13](PERF-13-cache-warmup.md)) | є хоча б одна операція; в кожної рівно одне з `Query` і `DocumentId`; `StartDelay` не від'ємний; `Interval` (і в операції) додатний; `Jitter` від 0 до 1; `MaxConcurrency` не менший за 1; суб'єкт не порожній |
 | `ResultReuseMaxAge` | нуль (вимкнено) або цілі хвилини від 1 хвилини до 7 днів — Athena рахує цілі хвилини |
 | `OutputLocation` | починається з `s3://` |
 | `AddAthenaTableSet` | ключ — ім'я значення GraphQL, без повторів; у наборі є таблиця; типовий ключ — один із ключів; ім'я набору годиться для імені типу ([TEN-05](TEN-05-table-sets.md)); перевіряється під час оголошення, не запитом |
@@ -80,6 +81,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 - [PERF-08](PERF-08-execution-index.md) — `ExecutionIndex` перевіряється під час старту
 - [PERF-11](PERF-11-cache-invalidation.md) — `Invalidation` перевіряється під час старту
 - [PERF-12](PERF-12-stale-while-revalidate.md) — `StaleWhileRevalidate` і `RevalidationRetryAfter` перевіряються під час старту
+- [PERF-13](PERF-13-cache-warmup.md) — Параметри прогрівача перевіряються під час старту
 
 ---
 

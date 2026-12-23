@@ -117,6 +117,7 @@ throw new GraphQLException(ErrorBuilder.New().SetMessage("Unknown tenant.").SetC
 ## Пов'язані пункти
 
 - [SEC-03](SEC-03-row-filters.md) — Фільтри рядків
+- [PERF-13](PERF-13-cache-warmup.md) — Прогрівач виконує операції від імені названих суб'єктів
 - [PERF-02](PERF-02-single-flight-and-cache.md) — Кеш шлюзу й об'єднання запитів
 - [API-02](API-02-idempotent-start-and-result-reuse.md) — Ідемпотентний запуск і повторне використання результатів
 - [API-04](API-04-stored-result-paging.md) — Сторінки зі збереженого результату

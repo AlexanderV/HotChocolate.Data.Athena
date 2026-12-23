@@ -26,6 +26,7 @@ internal sealed class AthenaScopeInitializer : IServiceScopeInitializer
         if (resolverScope.GetService<AthenaScopeLink>() is { } link && requestScope.GetService<AthenaRequestScope>() is { } request)
         {
             link.Join(request);
+            request.ReadWarmup(context.ContextData);
         }
     }
 }

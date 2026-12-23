@@ -69,6 +69,7 @@ public IExecutable<Order> GetOrders(IResolverContext context) => context.AthenaQ
 - [PERF-07](PERF-07-distributed-cache.md) — Спільний шар старих результатів не віддає
 - [PERF-08](PERF-08-execution-index.md) — Індекс виконань старих результатів не віддає
 - [PERF-09](PERF-09-max-age-argument.md) — `maxAge` скорочує вікно
+- [PERF-13](PERF-13-cache-warmup.md) — Прогрівач за розкладом так само замінює результати (`Revalidation` в аудиті)
 - [PERF-11](PERF-11-cache-invalidation.md) — Скидання прибирає й протерміновані результати
 - [HC-09](HC-09-diagnostic-event-listener.md) — `CacheHit.Stale` і подія `CacheRevalidated`
 - [OBS-02](OBS-02-audit.md) — Запис оновлення має `Revalidation`

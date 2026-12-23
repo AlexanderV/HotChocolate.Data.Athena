@@ -560,6 +560,8 @@ public class DiagnosticEventTests
 
         public void CacheRevalidated(AthenaCacheRevalidatedEvent e) => Add(e);
 
+        public void CacheWarmed(AthenaCacheWarmedEvent e) => Add(e);
+
         private void Add(object e)
         {
             lock (_sync)

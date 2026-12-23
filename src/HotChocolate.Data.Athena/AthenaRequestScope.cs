@@ -48,7 +48,10 @@ public sealed class AthenaRequestScope(
     /// The tenant or user the request runs for, <c>null</c> without an <see cref="IAthenaPrincipalProvider"/>.
     /// It is asked once per request.
     /// </summary>
-    public string? Principal => _principal.Value;
+    public string? Principal => _principalOverride ?? _principal.Value;
+
+    // A request of the cache warmer may name the principal it runs for (PERF-13); a client cannot.
+    private string? _principalOverride;
 
     private readonly Lazy<string?> _idempotencyKey = new(() => idempotencyKeyProvider?.GetKey() is { Length: > 0 } key && !string.IsNullOrWhiteSpace(key) ? key : null);
 
@@ -124,6 +127,7 @@ public sealed class AthenaRequestScope(
                 _limits.DryRun,
                 context.ContextData.TryGetValue("ClaimsPrincipal", out var user) ? user as System.Security.Claims.ClaimsPrincipal : null,
                 context.Operation.Name);
+            ReadWarmup(context.ContextData);
             _operationHash = context.Operation.Hash;
             _operation = !string.IsNullOrEmpty(_operationHash) && _options.Operations.TryGetValue(_operationHash, out var operation) ? operation : null;
             _user = ReadUserSettings();
@@ -284,6 +288,24 @@ public sealed class AthenaRequestScope(
 
     /// <summary>The age the request accepts at the most (<c>@athena(maxAge:)</c>), <c>null</c> when it says nothing.</summary>
     internal TimeSpan? MaxAge => _limits.MaxAge;
+
+    private AthenaWarmupMode? _warmup;
+
+    /// <summary>
+    /// Reads what the cache warmer put in the request (PERF-13). A statement of a DataLoader never reads the limits of the request,
+    /// so the services of the fields of the query type read this too.
+    /// </summary>
+    internal void ReadWarmup(IDictionary<string, object?> contextData)
+    {
+        _warmup = contextData.TryGetValue(AthenaCacheWarmup.StateKey, out var mode) && mode is AthenaWarmupMode m ? m : null;
+        _principalOverride = _warmup is not null && contextData.TryGetValue(AthenaCacheWarmup.PrincipalKey, out var principal) ? principal as string : null;
+    }
+
+    /// <summary>The request is one of the cache warmer (<see cref="IAthenaCacheWarmer"/>), not of a client (PERF-13).</summary>
+    internal bool Warmup => _warmup is not null;
+
+    /// <summary>The cache warmer asks for fresh results: the statements of the request do not read the cache, they replace what is in it (PERF-13).</summary>
+    internal bool WarmupRefresh => _warmup is AthenaWarmupMode.Refresh;
 
     /// <summary>The age a cached result may have: <paramref name="configured"/> or <c>maxAge</c>, whichever is shorter.</summary>
     internal TimeSpan? NarrowAge(TimeSpan? configured)
