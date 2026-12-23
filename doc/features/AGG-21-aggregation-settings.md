@@ -38,6 +38,8 @@ public Task<IReadOnlyList<AthenaAggregateRow>> GetSalesAggregate(IResolverContex
 | `Groupings` | проміжні підсумки: `Rollup`, `Cube`, `Sets` ([AGG-12](AGG-12-grouping-sets.md)), будь-яка їх комбінація або `None`; без жодного з них немає й поля `rolledUp` ([AGG-25](AGG-25-rolled-up-marks.md)) | усі три |
 | `MaxGroupingSets` | найбільше наборів у `groupingSets` | 32 |
 | `MaxGroupKeys` | найбільша кількість ключів, `groupBy` і `timeBuckets` разом | без межі |
+| `MaxBuckets` | найбільше кошиків: `count` у `valueBuckets` і `buckets` у `numericHistogram` ([AGG-14](AGG-14-histograms.md)); не менше 2 | 100 |
+| `ValueBuckets` | чи є аргумент `valueBuckets` і поле групи `buckets` ([AGG-14](AGG-14-histograms.md)) | `true` |
 | `MaxCollected` | найбільше значень, які `arrayAgg` повертає для групи, і типовий `limit` ([AGG-08](AGG-08-collecting-aggregates.md)); так само для записів `mapAgg` ([AGG-24](AGG-24-map-aggregate.md)) | 100 |
 | `FieldFilters` | поля функцій і `count` приймають `where` ([AGG-23](AGG-23-conditions-on-aggregate-fields.md)); `false` прибирає аргумент | `true` |
 | `MaxFieldFilters` | найбільше полів з `where` в одному запиті; `0` — без межі | 8 |
@@ -117,6 +119,7 @@ descriptor.Field("report")
 - [AGG-11](AGG-11-group-by-array-elements.md) — Групування за елементами масиву
 - [AGG-25](AGG-25-rolled-up-marks.md) — Позначка підсумкового рядка в `ROLLUP`, `CUBE` і `GROUPING SETS`
 - [AGG-13](AGG-13-statistical-aggregates.md) — Прапорці `StddevSamp` … `RegrIntercept` (біти 16–27) і набори `Statistics`, `Correlations`; `All` тепер 268435455 (було 65535)
+- [AGG-14](AGG-14-histograms.md) — прапорці `Histogram`, `NumericHistogram`, `Histograms` у `Functions` (`All` тепер 1073741823), межа `MaxBuckets` і перемикач `ValueBuckets`
 
 ---
 

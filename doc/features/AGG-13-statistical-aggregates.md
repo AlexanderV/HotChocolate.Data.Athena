@@ -93,6 +93,7 @@ context.AthenaAggregate<Reading, SensorStats>("readings", g => g
 - [AGG-07](AGG-07-min-by-max-by.md) — `min_by` / `max_by`: так само поле значення має аргумент з другою колонкою
 - [AGG-23](AGG-23-conditions-on-aggregate-fields.md) — Умова клієнта на полі функції агрегації
 - [AGG-03](AGG-03-percentiles-time-buckets-null-order.md) — Перцентилі: `approx_percentile` так само рахує `double` для десяткової колонки
+- [AGG-14](AGG-14-histograms.md) — `numeric_histogram` так само приводить аргумент до `double`
 
 ---
 

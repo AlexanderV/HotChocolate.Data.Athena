@@ -78,6 +78,7 @@ FROM "ledger" GROUP BY "account" LIMIT 100
 - [AGG-24](AGG-24-map-aggregate.md) — `map_agg` з GraphQL
 - [TYPE-12](TYPE-12-interval-timespan.md) — `arrayAgg` і `listAgg` над інтервалами
 - [TYPE-13](TYPE-13-ipaddress.md) — `arrayAgg` і `listAgg` для адрес
+- [AGG-14](AGG-14-histograms.md) — `histogram`: кількість рядків на значення, так само будується з `MaxCollected`
 
 ---
 

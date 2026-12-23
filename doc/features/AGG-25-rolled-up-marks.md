@@ -65,6 +65,7 @@ context.AthenaAggregate<Log, ZoneStats>("logs", g => g
 - [AGG-02](AGG-02-client-shaped-aggregations.md) — Агрегації, якими керує GraphQL-запит
 - [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
 - [BUG-32](BUG-32-rollup-by-expression.md) — `ROLLUP` / `CUBE` за виразом
+- [AGG-14](AGG-14-histograms.md) — кошик `valueBuckets` має позначку `rolledUp`
 
 ---
 

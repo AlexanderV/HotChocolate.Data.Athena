@@ -84,6 +84,7 @@ ORDER BY date_trunc('day', "created" AT TIME ZONE 'Europe/Kyiv') DESC NULLS LAST
 - [SEC-04](SEC-04-column-authorization.md) — Авторизація колонок
 - [SEC-10](SEC-10-column-masking.md) — Маскування колонок
 - [AGG-12](AGG-12-grouping-sets.md) — `GROUPING SETS` з довільними наборами ключів
+- [AGG-14](AGG-14-histograms.md) — числовий відповідник `timeBuckets`: `valueBuckets`
 
 ---
 

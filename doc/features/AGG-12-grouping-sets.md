@@ -60,6 +60,7 @@ context.AthenaAggregate<Log, ZoneStats>("logs", g => g
 - [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
 - [BUG-32](BUG-32-rollup-by-expression.md) — `ROLLUP` / `CUBE` за виразом
 - [AGG-25](AGG-25-rolled-up-marks.md) — Позначка підсумкового рядка
+- [AGG-14](AGG-14-histograms.md) — кошик `valueBuckets` може бути членом набору групування
 
 ---
 

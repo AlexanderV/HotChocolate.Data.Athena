@@ -310,25 +310,105 @@ public sealed class AthenaAggregateBuilder<TSource, TResult>
         LambdaExpression target,
         AthenaAggregateFunction function,
         LambdaExpression source)
-        => Add(target, AthenaAggregateSchema.StatisticSql(function, NumericSource(function, source)));
+        => Add(target, AthenaAggregateSchema.StatisticSql(function, NumericSource(AthenaAggregateSchema.StatisticName(function), source)));
 
     private AthenaAggregateBuilder<TSource, TResult> Pair(
         LambdaExpression target,
         AthenaAggregateFunction function,
         LambdaExpression y,
         LambdaExpression x)
-        => Add(target, AthenaAggregateSchema.PairSql(function, NumericSource(function, y), NumericSource(function, x)));
+    {
+        var name = AthenaAggregateSchema.StatisticName(function);
+
+        return Add(target, AthenaAggregateSchema.PairSql(function, NumericSource(name, y), NumericSource(name, x)));
+    }
 
     // The statistics take numbers; a column of another type would be cast to a double and give a number nobody asked for.
-    private AthenaColumn NumericSource(AthenaAggregateFunction function, LambdaExpression property)
+    private AthenaColumn NumericSource(string function, LambdaExpression property)
     {
         var column = SourceColumn(property);
 
         return AthenaAggregateSchema.IsNumeric(column)
             ? column
             : throw new ArgumentException(
-                $"`{typeof(TSource).Name}.{column.Property.Name}` is not a number: `{AthenaAggregateSchema.StatisticName(function)}` takes numeric columns.");
+                $"`{typeof(TSource).Name}.{column.Property.Name}` is not a number: `{function}` takes numeric columns.");
     }
+
+    /// <summary>
+    /// <c>histogram(column)</c> (AGG-14): how many rows of the group have each value, as a dictionary: the property is a
+    /// <c>Dictionary&lt;K, long&gt;</c>, <c>K</c> the type of the column. A row without a value is not counted; a group without
+    /// values has no dictionary (<c>NULL</c>). The whole dictionary is read, however many values there are: a column with many different
+    /// values is better grouped by (<c>Key</c> and <c>Count</c>).
+    /// </summary>
+    public AthenaAggregateBuilder<TSource, TResult> Histogram<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> value)
+        => Add(target, $"histogram({SourceColumn(value).ValueSql})");
+
+    /// <summary>
+    /// <c>numeric_histogram(buckets, value)</c> (AGG-14): the values of a number in at most <paramref name="buckets"/> buckets as a
+    /// dictionary from the centre of a bucket (the mean of its values) to the number of its values: the property is a
+    /// <c>Dictionary&lt;double, double&gt;</c>. The histogram is approximate. A row without a value is not counted, nor a value that is
+    /// not finite (<c>NaN</c>, infinity); a group without values has no dictionary (<c>NULL</c>). The value is cast to <c>double</c>:
+    /// for an integer or a decimal the engine would take the form of <c>real</c> and keep seven digits.
+    /// </summary>
+    /// <exception cref="ArgumentException">The column is not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There are fewer than two buckets.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> NumericHistogram<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        int buckets,
+        Expression<Func<TSource, TValue>> value)
+        => Add(target, AthenaAggregateSchema.NumericHistogramSql(NumericSource("numeric_histogram", value), CheckBuckets(buckets), null));
+
+    /// <summary>
+    /// <c>numeric_histogram(buckets, value, weight)</c> (AGG-14): like <see cref="NumericHistogram{TTarget, TValue}"/>, a value counts
+    /// as much as its <paramref name="weight"/>, and the dictionary holds the sum of the weights of every bucket. A row without a
+    /// value or without a weight is not counted. The engine does not refuse a weight below zero.
+    /// </summary>
+    /// <exception cref="ArgumentException">A column is not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There are fewer than two buckets.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> NumericHistogram<TTarget, TValue, TWeight>(
+        Expression<Func<TResult, TTarget>> target,
+        int buckets,
+        Expression<Func<TSource, TValue>> value,
+        Expression<Func<TSource, TWeight>> weight)
+        => Add(
+            target,
+            AthenaAggregateSchema.NumericHistogramSql(NumericSource("numeric_histogram", value), CheckBuckets(buckets), NumericSource("numeric_histogram", weight)));
+
+    /// <summary>
+    /// Groups by the number of the bucket of equal width a number falls into (AGG-14), <c>width_bucket(value, low, high, count)</c>:
+    /// 0 below <paramref name="low"/>, 1 to <paramref name="count"/> from <paramref name="low"/> up to <paramref name="high"/>,
+    /// <paramref name="count"/> + 1 from <paramref name="high"/> on (<paramref name="high"/> itself is already in the bucket
+    /// <paramref name="count"/> + 1). A row without a value, or whose value is <c>NaN</c>, is in the group <c>NULL</c>. The value is compared as a
+    /// <c>double</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The column is not a number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="low"/> is not smaller than <paramref name="high"/>, a bound is not finite, or there are no buckets.</exception>
+    public AthenaAggregateBuilder<TSource, TResult> KeyOfBuckets<TTarget, TValue>(
+        Expression<Func<TResult, TTarget>> target,
+        Expression<Func<TSource, TValue>> source,
+        double low,
+        double high,
+        int count)
+    {
+        if (!double.IsFinite(low) || !double.IsFinite(high) || low >= high)
+        {
+            throw new ArgumentOutOfRangeException(nameof(low), "`low` has to be smaller than `high`, both finite numbers.");
+        }
+
+        if (count < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(count), "There has to be at least one bucket.");
+        }
+
+        return Add(target, AthenaAggregateSchema.WidthBucketSql(NumericSource("width_bucket", source), low, high, count), isKey: true);
+    }
+
+    private static int CheckBuckets(int buckets)
+        => buckets >= 2
+            ? buckets
+            : throw new ArgumentOutOfRangeException(nameof(buckets), "A histogram has two buckets at least.");
 
     /// <summary>
     /// Restricts the aggregate declared last to the rows that satisfy <paramref name="condition"/>:

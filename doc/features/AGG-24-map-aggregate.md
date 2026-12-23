@@ -52,6 +52,7 @@ FROM "orders" GROUP BY "customer" LIMIT 100
 - [AGG-23](AGG-23-conditions-on-aggregate-fields.md) — Умова клієнта на полі функції агрегації
 - [AGG-02](AGG-02-client-shaped-aggregations.md) — Агрегації, якими керує GraphQL-запит
 - [AGG-21](AGG-21-aggregation-settings.md) — Що сервер дозволяє в агрегації з GraphQL
+- [AGG-14](AGG-14-histograms.md) — `histogram`: кількість рядків на значення, так само будується з `MaxCollected`
 
 ---
 

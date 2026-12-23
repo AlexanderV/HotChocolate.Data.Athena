@@ -237,6 +237,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
         var groupBy = Argument<IReadOnlyList<string>?>(context, "groupBy");
         var buckets = Argument<IReadOnlyList<AthenaTimeBucket>?>(context, "timeBuckets");
+        var valueBuckets = Argument<IReadOnlyList<AthenaValueBucket>?>(context, "valueBuckets");
         var element = Argument<string?>(context, "groupByElement");
         var sets = Argument<IReadOnlyList<IReadOnlyList<string>>?>(context, "groupingSets");
         var mode = Argument<AthenaGroupingMode?>(context, "grouping") ?? AthenaGroupingMode.Default;
@@ -260,8 +261,8 @@ public sealed class AthenaAggregationQuery<T> where T : class
         }
 
         // An empty `groupBy` asks for the totals, only a request that names no keys at all gets the default ones.
-        var plain = (groupBy is null && buckets is null && element is null && sets is null ? model.DefaultKeys.Select(AthenaAggregateSchema.Id) : groupBy ?? [])
-            .Concat((sets ?? []).SelectMany(set => set).Where(name => buckets?.Any(b => b.Field == name) != true))
+        var plain = (groupBy is null && buckets is null && valueBuckets is null && element is null && sets is null ? model.DefaultKeys.Select(AthenaAggregateSchema.Id) : groupBy ?? [])
+            .Concat((sets ?? []).SelectMany(set => set).Where(name => buckets?.Any(b => b.Field == name) != true && valueBuckets?.Any(b => b.Field == name) != true))
             .Select(name => byProperty[name])
             .Distinct()
             .ToArray();
@@ -273,6 +274,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
         // The buckets come first: with ROLLUP the subtotals are then per bucket.
         var keys = GetBuckets(buckets ?? [], model, byProperty, plain)
+            .Concat(GetValueBuckets(valueBuckets ?? [], model, byProperty, plain))
             .Concat(plain.Select(column => new Key(column, column.ValueSql)))
             .Concat(elementColumn is null ? [] : [new Key(elementColumn, AthenaQueryDefinition.ElementAlias)])
             .ToArray();
@@ -288,7 +290,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
             guard.Demand(key.Column, AthenaColumnUsage.Group);
         }
 
-        var items = keys.Select(k => $"{k.Sql} AS {Quote(AthenaAggregateSchema.KeyAlias(k.Column))}").ToList();
+        var items = keys.Select(k => $"{k.Sql} AS {Quote(k.Alias ?? AthenaAggregateSchema.KeyAlias(k.Column))}").ToList();
         var entityMap = AthenaEntityMap.For<T>();
         var filtered = 0;
 
@@ -396,6 +398,14 @@ public sealed class AthenaAggregationQuery<T> where T : class
                     else if (function == AthenaAggregateFunction.MapAgg)
                     {
                         items.Add(GetMap(context, field.Selection, column, byEnum, model, guard, condition, suffix));
+                    }
+                    else if (function == AthenaAggregateFunction.Histogram)
+                    {
+                        items.Add(GetHistogram(context, field.Selection, column, model, condition, suffix));
+                    }
+                    else if (function == AthenaAggregateFunction.NumericHistogram)
+                    {
+                        items.Add(GetNumericHistogram(context, field.Selection, column, byEnum, model, guard, condition, suffix));
                     }
                     else
                     {
@@ -564,6 +574,52 @@ public sealed class AthenaAggregationQuery<T> where T : class
         }
     }
 
+    /// <summary>
+    /// The keys of <c>valueBuckets</c> (AGG-14): the number of the bucket of equal width a value falls into. The bounds are checked
+    /// here, the engine fails the statement for bounds that are equal or not finite and for a bucket count under 1.
+    /// </summary>
+    private static IEnumerable<Key> GetValueBuckets(
+        IReadOnlyList<AthenaValueBucket> buckets,
+        AthenaAggregationModel model,
+        Dictionary<string, AthenaColumn> byProperty,
+        AthenaColumn[] plain)
+    {
+        var seen = new HashSet<AthenaColumn>();
+
+        foreach (var bucket in buckets)
+        {
+            var column = byProperty[bucket.Field];
+            var name = AthenaAggregateSchema.EnumName(column);
+
+            if (plain.Contains(column))
+            {
+                throw new GraphQLException($"`{name}` is both in `groupBy` and in `valueBuckets`.");
+            }
+
+            if (!seen.Add(column))
+            {
+                throw new GraphQLException($"`valueBuckets` has `{name}` more than once.");
+            }
+
+            // The Float of GraphQL has no NaN and no infinity, so the bounds are finite numbers here.
+            if (bucket.Low >= bucket.High)
+            {
+                throw new GraphQLException($"`valueBuckets`: `low` has to be smaller than `high` (`{name}`).");
+            }
+
+            if (bucket.Count < 1 || bucket.Count > model.MaxBuckets)
+            {
+                throw new GraphQLException($"`valueBuckets`: `count` of `{name}` has to be within [1, {model.MaxBuckets}].");
+            }
+
+            yield return new Key(
+                column,
+                AthenaAggregateSchema.WidthBucketSql(column, bucket.Low, bucket.High, bucket.Count),
+                AthenaAggregateSchema.BucketAlias(column),
+                typeof(long?));
+        }
+    }
+
     /// <summary>The argument of a selected field, a literal or the value of a variable; <c>null</c> when the field has none.</summary>
     private static IValueNode? GetArgument(IResolverContext context, Selection selection, string name)
     {
@@ -613,6 +669,55 @@ public sealed class AthenaAggregationQuery<T> where T : class
         }
 
         return $"{AthenaAggregateSchema.MapSql(column, key, limit, condition)} AS {Quote(AthenaAggregateSchema.MapAlias(column, key, limit) + suffix)}";
+    }
+
+    /// <summary>The select item of a field of <c>histogram</c>: how many rows of the group have each value of the column.</summary>
+    private static string GetHistogram(
+        IResolverContext context,
+        Selection selection,
+        AthenaColumn column,
+        AthenaAggregationModel model,
+        string? condition,
+        string suffix)
+    {
+        var limit = GetArgument(context, selection, "limit") is IntValueNode number ? number.ToInt32() : model.MaxCollected;
+
+        if (limit < 1 || limit > model.MaxCollected)
+        {
+            throw new GraphQLException($"`limit` of `{selection.Field.Name}` has to be within [1, {model.MaxCollected}].");
+        }
+
+        return $"{AthenaAggregateSchema.HistogramSql(column, limit, condition)} AS {Quote(AthenaAggregateSchema.HistogramAlias(column, limit) + suffix)}";
+    }
+
+    /// <summary>The select item of a field of <c>numericHistogram</c>: the values of the column in <c>buckets</c> buckets.</summary>
+    private static string GetNumericHistogram(
+        IResolverContext context,
+        Selection selection,
+        AthenaColumn column,
+        Dictionary<string, AthenaColumn> byEnum,
+        AthenaAggregationModel model,
+        AthenaColumnGuard guard,
+        string? condition,
+        string suffix)
+    {
+        var buckets = GetArgument(context, selection, "buckets") is IntValueNode number
+            ? number.ToInt32()
+            : throw new GraphQLException($"`{selection.Field.Name}` needs `buckets`: the number of the buckets.");
+
+        if (buckets < 2 || buckets > model.MaxBuckets)
+        {
+            throw new GraphQLException($"`buckets` of `{selection.Field.Name}` has to be within [2, {model.MaxBuckets}].");
+        }
+
+        var weight = GetColumn(context, selection, "weight", byEnum);
+
+        if (weight is not null)
+        {
+            guard.Demand(weight, AthenaColumnUsage.Aggregate);
+        }
+
+        return $"CAST({AthenaAggregateSchema.NumericHistogramSql(column, buckets, weight, condition)} AS JSON) AS {Quote(AthenaAggregateSchema.NumericHistogramAlias(column, buckets, weight) + suffix)}";
     }
 
     /// <summary>The select item of a field of <c>arrayAgg</c> or <c>listAgg</c>.</summary>
@@ -736,12 +841,12 @@ public sealed class AthenaAggregationQuery<T> where T : class
             if (keys.FirstOrDefault(k => k.Column == column) is not { } key)
             {
                 throw new GraphQLException(
-                    $"`order` uses the key `{AthenaAggregateSchema.EnumName(column)}`, which is not part of `groupBy` or `timeBuckets`.");
+                    $"`order` uses the key `{AthenaAggregateSchema.EnumName(column)}`, which is not part of `groupBy`, `timeBuckets` or `valueBuckets`.");
             }
 
             expression = key.Sql;
-            type = AthenaAggregateSchema.KeyType(column);
-            nullable = column.IsNullable;
+            type = key.Type ?? AthenaAggregateSchema.KeyType(column);
+            nullable = column.IsNullable || key.Type is not null;
         }
         else if (order.Function is { } function)
         {
@@ -832,8 +937,8 @@ public sealed class AthenaAggregationQuery<T> where T : class
                 $"{key.Sql} ASC",
                 Descending: false,
                 NullsFirst: false,
-                isElement ? AthenaAggregateSchema.ElementKeyType(key.Column) : AthenaAggregateSchema.KeyType(key.Column),
-                isElement || key.Column.IsNullable);
+                isElement ? AthenaAggregateSchema.ElementKeyType(key.Column) : key.Type ?? AthenaAggregateSchema.KeyType(key.Column),
+                isElement || key.Column.IsNullable || key.Type is not null);
         }
     }
 
@@ -880,8 +985,11 @@ public sealed class AthenaAggregationQuery<T> where T : class
             CheckPercentile(percentile ?? AthenaAggregateSchema.DefaultPercentile, argument));
     }
 
-    /// <summary>A key of the grouping: a column, or the bucket of a column.</summary>
-    private sealed record Key(AthenaColumn Column, string Sql);
+    /// <summary>
+    /// A key of the grouping: a column, or the bucket of a column. The number of a bucket of <c>valueBuckets</c> (AGG-14) is read from
+    /// an alias of its own and is a <c>long</c>, not a value of the column.
+    /// </summary>
+    private sealed record Key(AthenaColumn Column, string Sql, string? Alias = null, Type? Type = null);
 
     private static string Quote(string alias) => PrestoSqlFormatter.QuoteIdentifier(alias);
 }

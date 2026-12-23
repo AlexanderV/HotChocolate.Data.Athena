@@ -34,7 +34,9 @@ public enum AthenaAggregateFunction
     CovarPop,
     CovarSamp,
     RegrSlope,
-    RegrIntercept
+    RegrIntercept,
+    Histogram,
+    NumericHistogram
 }
 
 public enum AthenaSortDirection
@@ -75,6 +77,25 @@ public sealed class AthenaTimeBucket
     public string? TimeZone { get; set; }
 }
 
+/// <summary>
+/// An item of the <c>valueBuckets</c> argument (AGG-14): the rows are grouped by the number of the bucket of equal width their
+/// value falls into, <c>width_bucket(value, low, high, count)</c>: 0 below <see cref="Low"/>, 1 to <see cref="Count"/> from
+/// <see cref="Low"/> up to <see cref="High"/>, <see cref="Count"/> + 1 from <see cref="High"/> on.
+/// </summary>
+public sealed class AthenaValueBucket
+{
+    public string Field { get; set; } = string.Empty;
+
+    /// <summary>Where the first bucket starts.</summary>
+    public double Low { get; set; }
+
+    /// <summary>Where the last bucket ends; it belongs to the bucket after it. Bigger than <see cref="Low"/>.</summary>
+    public double High { get; set; }
+
+    /// <summary>The number of the buckets between <see cref="Low"/> and <see cref="High"/>.</summary>
+    public int Count { get; set; }
+}
+
 /// <summary>What the field <c>approxPercentile</c> hands to its children: the group and the percentile asked for.</summary>
 internal sealed record AthenaPercentileRow(AthenaAggregateRow Row, double Percentile);
 
@@ -83,6 +104,12 @@ internal sealed record AthenaPercentileRow(AthenaAggregateRow Row, double Percen
 /// </summary>
 /// <summary>One entry of the dictionary <c>mapAgg</c> returns.</summary>
 internal sealed record AthenaMapPair(string Key, object? Value);
+
+/// <summary>One entry of the dictionary <c>histogram</c> returns: a value (as text) and how many rows have it (AGG-14).</summary>
+internal sealed record AthenaHistogramPair(string Key, long Count);
+
+/// <summary>One entry of the dictionary <c>numericHistogram</c> returns: the centre of a bucket and its weight (AGG-14).</summary>
+internal sealed record AthenaNumericBucket(double Center, double? Weight);
 
 public sealed class AthenaAggregateRow
 {
@@ -329,7 +356,14 @@ internal static class AthenaAggregateSchema
     /// alone in <c>having</c> and <c>order</c>.
     /// </summary>
     public static bool IsFieldOnly(AthenaAggregateFunction function)
-        => NeedsBy(function) || IsPair(function) || Collects(function) || function == AthenaAggregateFunction.MapAgg;
+        => NeedsBy(function) || IsPair(function) || Collects(function) || function == AthenaAggregateFunction.MapAgg || IsHistogram(function);
+
+    /// <summary>
+    /// The functions that give a dictionary of numbers (AGG-14): <c>histogram</c> counts the rows of every value, <c>numeric_histogram</c>
+    /// puts the values of a number into a few buckets and weighs them. The client reads the entries as pairs.
+    /// </summary>
+    public static bool IsHistogram(AthenaAggregateFunction function)
+        => function is AthenaAggregateFunction.Histogram or AthenaAggregateFunction.NumericHistogram;
 
     /// <summary>The name of a statistical function in SQL.</summary>
     public static string StatisticName(AthenaAggregateFunction function)
@@ -451,6 +485,71 @@ internal static class AthenaAggregateSchema
         return $"listagg({text}, {PrestoSqlFormatter.FormatValue(separator)}{overflow}) WITHIN GROUP (ORDER BY {order} {(descending ? "DESC" : "ASC")})";
     }
 
+    /// <summary><c>histogram_status_100</c>: the column and the number of entries.</summary>
+    public static string HistogramAlias(AthenaColumn column, int limit) => $"histogram_{column.Name}_{limit}";
+
+    /// <summary>The type of the dictionary <c>histogram</c> reads: the values as text, and how many rows have each.</summary>
+    public static Type HistogramType => typeof(Dictionary<string, long>);
+
+    /// <summary>
+    /// <c>histogram</c> of the values of the column as text: how many rows of the group have each value, the first
+    /// <paramref name="limit"/> entries in the order of the values, read as JSON. A row without a value is not counted.
+    /// </summary>
+    public static string HistogramSql(AthenaColumn column, int limit, string? condition = null)
+    {
+        var counts = AthenaFieldFilters.With($"histogram(CAST({column.ValueSql} AS varchar))", condition);
+
+        return $"CAST(map_from_entries(slice(array_sort(map_entries({counts})), 1, {limit})) AS JSON)";
+    }
+
+    /// <summary><c>numerichistogram_price_10_qty</c>: the column, the number of buckets and the column of the weights.</summary>
+    public static string NumericHistogramAlias(AthenaColumn column, int buckets, AthenaColumn? weight)
+        => $"numerichistogram_{column.Name}_{buckets}{(weight is null ? string.Empty : $"_{weight.Name}")}";
+
+    /// <summary>The type of the dictionary <c>numeric_histogram</c> reads: the centre of a bucket and its weight.</summary>
+    public static Type NumericHistogramType => typeof(Dictionary<double, double?>);
+
+    /// <summary>
+    /// <c>numeric_histogram(buckets, value, weight)</c>. The values and the weights are doubles: with an integer or
+    /// a decimal the engine takes the form of <c>real</c> and keeps seven digits. A value that is not finite is left out, a
+    /// row without a value or a weight is not counted.
+    /// </summary>
+    public static string NumericHistogramSql(AthenaColumn column, int buckets, AthenaColumn? weight, string? condition = null)
+    {
+        var value = AsDouble(column);
+
+        if (IsFloating(column))
+        {
+            value = $"IF(is_finite({value}), {value})";
+        }
+
+        var histogram = $"numeric_histogram({buckets}, {value}{(weight is null ? string.Empty : $", {AsDouble(weight)}")})";
+
+        return AthenaFieldFilters.With(histogram, condition);
+    }
+
+    /// <summary><c>kb_price</c>: the number of the bucket a key of <c>valueBuckets</c> is read from.</summary>
+    public static string BucketAlias(AthenaColumn column) => $"kb_{column.Name}";
+
+    /// <summary>
+    /// <c>width_bucket(value, low, high, count)</c>: 0 below <paramref name="low"/>, 1 to <paramref name="count"/> between the bounds,
+    /// <paramref name="count"/> + 1 from <paramref name="high"/> on; <c>NULL</c> for no value. A value that is not a number is no value
+    /// either: the engine fails the whole statement for it.
+    /// </summary>
+    public static string WidthBucketSql(AthenaColumn column, double low, double high, int count)
+    {
+        var value = AsDouble(column);
+
+        if (IsFloating(column))
+        {
+            value = $"IF(is_nan({value}), NULL, {value})";
+        }
+
+        return $"width_bucket({value}, {PrestoSqlFormatter.FormatValue(low)}, {PrestoSqlFormatter.FormatValue(high)}, {count})";
+    }
+
+    private static bool IsFloating(AthenaColumn column) => Unwrap(column) == typeof(float) || Unwrap(column) == typeof(double);
+
     /// <summary><c>maxby_status_updated</c>, <c>corr_price_qty</c>: the column of the field and the second column of the function.</summary>
     public static string ByAlias(AthenaAggregateFunction function, AthenaColumn column, AthenaColumn by)
         => $"{function.ToString().ToLowerInvariant()}_{column.Name}_{by.Name}";
@@ -531,7 +630,7 @@ internal static class AthenaAggregateSchema
     public static bool Supports(AthenaAggregateFunction function, AthenaColumn column)
         => function switch
         {
-            AthenaAggregateFunction.Sum or AthenaAggregateFunction.Avg or AthenaAggregateFunction.ApproxPercentile => IsNumeric(column),
+            AthenaAggregateFunction.Sum or AthenaAggregateFunction.Avg or AthenaAggregateFunction.ApproxPercentile or AthenaAggregateFunction.NumericHistogram => IsNumeric(column),
             AthenaAggregateFunction.CountIf or AthenaAggregateFunction.BoolAnd or AthenaAggregateFunction.BoolOr => IsBoolean(column),
             _ when IsStatistic(function) || IsPair(function) => IsNumeric(column),
             _ => true
@@ -567,6 +666,10 @@ internal static class AthenaAggregateSchema
                 return typeof(string);
             case AthenaAggregateFunction.MapAgg:
                 return MapType(column);
+            case AthenaAggregateFunction.Histogram:
+                return HistogramType;
+            case AthenaAggregateFunction.NumericHistogram:
+                return NumericHistogramType;
             case var statistic when IsStatistic(statistic) || IsPair(statistic):
                 return typeof(double?);
             default:

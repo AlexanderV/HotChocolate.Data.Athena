@@ -118,6 +118,20 @@ public sealed class UseAthenaAggregationAttribute<T> : ObjectFieldDescriptorAttr
         set => _settings.MaxCollected = value;
     }
 
+    /// <inheritdoc cref="AthenaAggregationSettings.MaxBuckets"/>
+    public int MaxBuckets
+    {
+        get => _settings.MaxBuckets;
+        set => _settings.MaxBuckets = value;
+    }
+
+    /// <inheritdoc cref="AthenaAggregationSettings.ValueBuckets"/>
+    public bool ValueBuckets
+    {
+        get => _settings.ValueBuckets;
+        set => _settings.ValueBuckets = value;
+    }
+
     /// <inheritdoc cref="AthenaAggregationSettings.FieldFilters"/>
     public bool FieldFilters
     {
@@ -223,6 +237,16 @@ internal static class AthenaAggregationField
         if (model.HasTimeBuckets)
         {
             descriptor.Argument("timeBuckets", a => a.Extend().Configuration.Type = use.List(types.TimeBucketInput(model)));
+        }
+
+        // Only a number can be put into buckets of equal width (AGG-14).
+        if (model.HasValueBuckets)
+        {
+            descriptor.Argument("valueBuckets", a =>
+            {
+                a.Description("Groups by the number of the bucket of equal width a number falls into: 0 below `low`, 1 to `count` from `low` up to `high`, `count` + 1 from `high` on. The number is `buckets` of the group.");
+                a.Extend().Configuration.Type = use.List(types.ValueBucketInput(model));
+            });
         }
 
         if (model.HasFunctions)
@@ -363,6 +387,14 @@ internal sealed class AthenaAggregationTypes
                         .GetValue("count" + AthenaFieldFilters.Suffix(context.Selection, context), typeof(long)));
 
                 AddWhere(model, count);
+            }
+
+            if (model.HasValueBuckets)
+            {
+                descriptor.Field("buckets")
+                    .Description("The number of the bucket of `valueBuckets` the rows of the group fall into, null for a column the request does not put into buckets and for the rows without a value.")
+                    .Resolve(context => new ValueTask<object?>(context.Parent<AthenaAggregateRow>()))
+                    .Extend().Configuration.Type = use.Nullable(Buckets(model));
             }
 
             if (model.HasGrouping || model.HasSets)
@@ -549,6 +581,14 @@ internal sealed class AthenaAggregationTypes
                 {
                     AddMapField(model, use, field, column);
                 }
+                else if (function == AthenaAggregateFunction.Histogram)
+                {
+                    AddHistogramField(model, use, field, column);
+                }
+                else if (function == AthenaAggregateFunction.NumericHistogram)
+                {
+                    AddNumericHistogramField(model, use, field, column);
+                }
                 else if (function == AthenaAggregateFunction.ApproxPercentile)
                 {
                     field.Resolve(context =>
@@ -653,6 +693,105 @@ internal sealed class AthenaAggregationTypes
                 .Resolve(context => new ValueTask<object?>(context.Parent<AthenaMapPair>().Value));
         }));
 
+    // How many rows of the group have each value: the values are text, the counts are numbers, in the order of the values.
+    private void AddHistogramField(AthenaAggregationModel model, AthenaTypeUse use, IObjectFieldDescriptor field, AthenaColumn column)
+    {
+        field
+            .Description($"How many rows of the group have each value of the column, at most `limit` (up to {model.MaxCollected}) entries in the order of the values as text. A row without a value is not counted.")
+            .Argument("limit", a => a.Type<NonNullType<IntType>>().DefaultValue(model.MaxCollected))
+            .Resolve(context =>
+            {
+                var alias = AthenaAggregateSchema.HistogramAlias(column, context.ArgumentValue<int>("limit"))
+                    + AthenaFieldFilters.Suffix(context.Selection, context);
+
+                return context.Parent<AthenaAggregateRow>().GetValue(alias, AthenaAggregateSchema.HistogramType) is Dictionary<string, long> counts
+                    ? counts.OrderBy(entry => entry.Key, StringComparer.Ordinal)
+                        .Select(entry => new AthenaHistogramPair(entry.Key, entry.Value))
+                        .ToList()
+                    : null;
+            });
+
+        field.Extend().Configuration.Type = use.List(HistogramEntry(model));
+    }
+
+    // The values of a number in `buckets` buckets: the centre of each and what it weighs, from the smallest centre up.
+    private void AddNumericHistogramField(AthenaAggregationModel model, AthenaTypeUse use, IObjectFieldDescriptor field, AthenaColumn column)
+    {
+        var byName = model.ValueColumns.ToDictionary(AthenaAggregateSchema.Id);
+
+        field
+            .Description($"The values of the column in `buckets` (2 to {model.MaxBuckets}) buckets: the centre of each bucket (the mean of its values, weighted) and its weight, the number of its values or the sum of their `weight`. The entries come from the smallest centre up. A row whose value or weight is null, and a value that is not finite, is left out.")
+            .Argument("buckets", a => a.Type<NonNullType<IntType>>())
+            .Argument("weight", a => a.Extend().Configuration.Type = use.Nullable(NumericEnum(model)))
+            .Resolve(context =>
+            {
+                var weight = context.ArgumentValue<string?>("weight") is { } name ? byName[name] : null;
+                var alias = AthenaAggregateSchema.NumericHistogramAlias(column, context.ArgumentValue<int>("buckets"), weight)
+                    + AthenaFieldFilters.Suffix(context.Selection, context);
+
+                return context.Parent<AthenaAggregateRow>().GetValue(alias, AthenaAggregateSchema.NumericHistogramType) is Dictionary<double, double?> entries
+                    ? entries.OrderBy(entry => entry.Key)
+                        .Select(entry => new AthenaNumericBucket(entry.Key, entry.Value))
+                        .ToList()
+                    : null;
+            });
+
+        field.Extend().Configuration.Type = use.List(NumericHistogramEntry(model));
+    }
+
+    /// <summary>The count of a value, e.g. <c>OrderHistogramEntry</c>.</summary>
+    private AthenaTypeRef HistogramEntry(AthenaAggregationModel model)
+        => Get($"{model.Name}HistogramEntry", model.Signature, name => new ObjectType(descriptor =>
+        {
+            descriptor.Name(name);
+            descriptor.Description("An entry of the histogram of one group: a value as text and the number of rows that have it.");
+
+            descriptor.Field("key")
+                .Type<NonNullType<StringType>>()
+                .Resolve(context => new ValueTask<object?>(context.Parent<AthenaHistogramPair>().Key));
+
+            descriptor.Field("count")
+                .Description("The number of rows of the group that have the value.")
+                .Type(typeof(long))
+                .Resolve(context => new ValueTask<object?>(context.Parent<AthenaHistogramPair>().Count));
+        }));
+
+    /// <summary>A bucket of the values of a number, e.g. <c>OrderNumericHistogramEntry</c>.</summary>
+    private AthenaTypeRef NumericHistogramEntry(AthenaAggregationModel model)
+        => Get($"{model.Name}NumericHistogramEntry", model.Signature, name => new ObjectType(descriptor =>
+        {
+            descriptor.Name(name);
+            descriptor.Description("A bucket of the histogram of one group.");
+
+            descriptor.Field("center")
+                .Description("The mean of the values of the bucket, weighted.")
+                .Type<NonNullType<FloatType>>()
+                .Resolve(context => new ValueTask<object?>(context.Parent<AthenaNumericBucket>().Center));
+
+            descriptor.Field("weight")
+                .Description("The number of the values of the bucket, or the sum of their weights.")
+                .Type<FloatType>()
+                .Resolve(context => new ValueTask<object?>(context.Parent<AthenaNumericBucket>().Weight));
+        }));
+
+    /// <summary>The number of the bucket of each column of <c>valueBuckets</c>, e.g. <c>OrderAggregateBuckets</c> (AGG-14).</summary>
+    private AthenaTypeRef Buckets(AthenaAggregationModel model)
+        => Get($"{model.Name}AggregateBuckets", model.Signature, name => new ObjectType(descriptor =>
+        {
+            descriptor.Name(name);
+
+            foreach (var column in model.ValueBucketColumns)
+            {
+                var alias = AthenaAggregateSchema.BucketAlias(column);
+
+                descriptor.Field(AthenaAggregateSchema.FieldName(column))
+                    .Description("0 below `low`, 1 to `count` between the bounds, `count` + 1 from `high` on; null when the request does not put the column into buckets, and for a row without a value.")
+                    // The scalar bound to long: Long, or BigInt after AddAthenaLongAsString.
+                    .Type(typeof(long?))
+                    .Resolve(context => context.Parent<AthenaAggregateRow>().GetValue(alias, typeof(long)));
+            }
+        }));
+
     // The condition the rows of the group have to satisfy for the function to see them.
     private static void AddWhere(AthenaAggregationModel model, IObjectFieldDescriptor field)
     {
@@ -713,6 +852,19 @@ internal sealed class AthenaAggregationTypes
             descriptor.Field(b => b.Unit).Extend().Configuration.Type = use.NonNull(Values(model, "AthenaTimeUnit", "TimeUnit", model.TimeUnits));
             descriptor.Field(b => b.TimeZone)
                 .Description("The zone the borders of the buckets are in: `Europe/Kyiv`, `+02:00`, `UTC`.");
+        }));
+
+    /// <summary>An item of <c>valueBuckets</c>, e.g. <c>OrderValueBucketInput</c> (AGG-14).</summary>
+    public AthenaTypeRef ValueBucketInput(AthenaAggregationModel model)
+        => Get($"{model.Name}ValueBucketInput", model.Signature, name => new InputObjectType<AthenaValueBucket>(descriptor =>
+        {
+            var use = new AthenaTypeUse(descriptor.Extend().Configuration.Dependencies);
+
+            descriptor.Name(name);
+            descriptor.Field(b => b.Field).Extend().Configuration.Type = use.NonNull(ColumnEnum(model, model.ValueBucketColumns, "Bucket"));
+            descriptor.Field(b => b.Low).Description("Where the first bucket starts.");
+            descriptor.Field(b => b.High).Description("Where the last bucket ends; it is the start of the bucket after it. Bigger than `low`.");
+            descriptor.Field(b => b.Count).Description($"The number of the buckets between `low` and `high`, 1 to {model.MaxBuckets}.");
         }));
 
     /// <summary>An item of <c>having</c>, e.g. <c>OrderAggregateConditionInput</c>.</summary>

@@ -66,7 +66,16 @@ public enum AthenaAggregateFunctions
     /// <summary>The statistics of two columns: <c>Corr</c> to <c>RegrIntercept</c> (AGG-13).</summary>
     Correlations = Corr | CovarPop | CovarSamp | RegrSlope | RegrIntercept,
 
-    All = 268435455
+    /// <summary><c>histogram</c>, the field <c>histogram</c>: how many rows of the group have each value (AGG-14).</summary>
+    Histogram = 268435456,
+
+    /// <summary><c>numeric_histogram</c>, the field <c>numericHistogram</c>: the values of a number in a few buckets (AGG-14).</summary>
+    NumericHistogram = 536870912,
+
+    /// <summary>Both histograms: <c>Histogram</c> and <c>NumericHistogram</c> (AGG-14).</summary>
+    Histograms = Histogram | NumericHistogram,
+
+    All = 1073741823
 }
 
 /// <summary>The subtotals a client may ask for, see <see cref="AthenaAggregationSettings.Groupings"/>.</summary>
@@ -157,6 +166,18 @@ public sealed class AthenaAggregationSettings
 
     /// <summary>The most values <c>arrayAgg</c> returns for a group: its default and the biggest <c>limit</c> a client may ask for.</summary>
     public int MaxCollected { get; set; } = 100;
+
+    /// <summary>
+    /// The most buckets a client may ask for (AGG-14): the <c>count</c> of an item of <c>valueBuckets</c> and the <c>buckets</c> of
+    /// <c>numericHistogram</c>. At least 2, the engine builds no histogram of one bucket.
+    /// </summary>
+    public int MaxBuckets { get; set; } = 100;
+
+    /// <summary>
+    /// The field has the argument <c>valueBuckets</c> (AGG-14): the rows are grouped by the bucket of equal width a number falls into;
+    /// <c>false</c> removes it. It names the numeric columns among the ones the client may group by.
+    /// </summary>
+    public bool ValueBuckets { get; set; } = true;
 
     /// <summary>
     /// The fields of the functions and <c>count</c> take a <c>where</c> argument: the function sees only the rows that satisfy it.
@@ -276,6 +297,12 @@ internal sealed class AthenaAggregationModel
             ? settings.MaxCollected
             : throw new ArgumentException($"`{nameof(settings.MaxCollected)}` has to be positive.");
 
+        MaxBuckets = settings.MaxBuckets >= 2
+            ? settings.MaxBuckets
+            : throw new ArgumentException($"`{nameof(settings.MaxBuckets)}` has to be at least 2: a histogram has two buckets at least.");
+
+        ValueBucketColumns = settings.ValueBuckets ? KeyColumns.Where(AthenaAggregateSchema.IsNumeric).ToArray() : [];
+
         IsConnection = settings.Connection;
         HasFieldFilters = settings.FieldFilters;
         Relations = settings.Relations ? FindRelations(entityType, KeyColumns) : [];
@@ -329,6 +356,14 @@ internal sealed class AthenaAggregationModel
 
     public int MaxCollected { get; }
 
+    /// <summary>The most buckets of <c>valueBuckets</c> and of <c>numericHistogram</c>.</summary>
+    public int MaxBuckets { get; }
+
+    /// <summary>The key columns <c>valueBuckets</c> can group by: the numbers among them (AGG-14).</summary>
+    public AthenaColumn[] ValueBucketColumns { get; }
+
+    public bool HasValueBuckets => ValueBucketColumns.Length > 0;
+
     /// <summary>The argument <c>groupingSets</c> is there.</summary>
     public bool HasSets { get; }
 
@@ -376,6 +411,8 @@ internal sealed class AthenaAggregationModel
             HasSets,
             MaxGroupingSets,
             MaxCollected,
+            MaxBuckets,
+            Names(ValueBucketColumns),
             HasFieldFilters,
             string.Join(",", Relations.Select(r => r.Name)));
 
