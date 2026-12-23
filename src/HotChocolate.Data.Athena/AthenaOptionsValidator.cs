@@ -147,6 +147,22 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             check.Positive($"{nameof(options.CircuitBreaker)}.{nameof(breaker.BreakDuration)}", breaker.BreakDuration);
         }
 
+        if (options.Health is not { } health)
+        {
+            check.Fail($"{nameof(options.Health)} must not be null.");
+        }
+        else
+        {
+            check.NotNegative($"{nameof(options.Health)}.{nameof(health.CacheDuration)}", health.CacheDuration);
+            check.NotNegative($"{nameof(options.Health)}.{nameof(health.FailureCacheDuration)}", health.FailureCacheDuration);
+            check.Positive($"{nameof(options.Health)}.{nameof(health.ProbeTimeout)}", health.ProbeTimeout);
+
+            if (!Enum.IsDefined(health.Depth))
+            {
+                check.Fail($"{nameof(options.Health)}.{nameof(health.Depth)} ({health.Depth}) is not a depth of the readiness check.");
+            }
+        }
+
         check.NotNegative(nameof(options.CatalogCacheTime), options.CatalogCacheTime);
         check.NotNegative(nameof(options.StatusPollBatchWindow), options.StatusPollBatchWindow);
         check.NotNegative(nameof(options.CacheDuration), options.CacheDuration);

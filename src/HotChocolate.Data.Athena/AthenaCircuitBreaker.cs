@@ -54,6 +54,28 @@ internal sealed class AthenaCircuitBreaker
         }
     }
 
+    /// <summary>
+    /// What a query would meet now, without taking part: the readiness check (OBS-11) reads it and must neither move the circuit nor take the
+    /// place of the query that tries after the break. An open circuit whose break is over is told as half-open: the next query is the one
+    /// that tries.
+    /// </summary>
+    public AthenaCircuitStatus Peek()
+    {
+        lock (_sync)
+        {
+            if (_state != AthenaCircuitState.Open)
+            {
+                return new AthenaCircuitStatus(_state, null);
+            }
+
+            var left = _openUntil - _time.GetUtcNow();
+
+            return left > TimeSpan.Zero
+                ? new AthenaCircuitStatus(AthenaCircuitState.Open, left)
+                : new AthenaCircuitStatus(AthenaCircuitState.HalfOpen, null);
+        }
+    }
+
     /// <summary>A place for a query that needs none: the gateway has no circuit breaker.</summary>
     public static Permit None { get; } = new(null, false);
 

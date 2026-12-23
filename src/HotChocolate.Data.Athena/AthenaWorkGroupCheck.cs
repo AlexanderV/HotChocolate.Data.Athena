@@ -52,7 +52,9 @@ public sealed class AthenaWorkGroupCheckOptions
     public bool RequireEnforcedConfiguration { get; set; }
 
     /// <summary>
-    /// The workgroups that are checked besides <see cref="AthenaOptions.WorkGroup"/> and those of <see cref="AthenaOptions.PriorityClasses"/>: those passed to <c>WithWorkGroup</c>.
+    /// The workgroups that are checked besides <see cref="AthenaOptions.WorkGroup"/> and those that <see cref="AthenaOptions.PriorityClasses"/>, <see cref="AthenaOptions.Entities"/>,
+    /// <see cref="AthenaOptions.Fields"/> and <see cref="AthenaOptions.Operations"/> name: those passed to <c>WithWorkGroup</c>, set by <c>[AthenaSettings]</c> or by <c>AddAthenaUserSettings</c>.
+    /// The readiness check (<see cref="AthenaOptions.Health"/>) checks them too.
     /// </summary>
     public IList<string> AdditionalWorkGroups { get; } = [];
 }
@@ -71,12 +73,7 @@ public sealed partial class AthenaWorkGroupChecker(IAmazonAthena athenaClient, I
     public async Task<IReadOnlyList<string>> CheckAsync(CancellationToken cancellationToken = default)
     {
         var findings = new List<string>();
-        var workGroups = new[] { _options.WorkGroup ?? "primary" }
-            .Concat(_options.WorkGroupCheck.AdditionalWorkGroups)
-            .Concat(_options.PriorityClasses.Values.Select(c => c.WorkGroup).OfType<string>())
-            .Distinct(StringComparer.Ordinal);
-
-        foreach (var name in workGroups)
+        foreach (var name in AthenaWorkGroups.Used(_options))
         {
             WorkGroup? workGroup;
 

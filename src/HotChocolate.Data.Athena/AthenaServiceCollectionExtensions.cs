@@ -429,4 +429,54 @@ public static class AthenaServiceCollectionExtensions
                 sp.GetRequiredService<IOptions<AthenaOptions>>()),
             failureStatus,
             tags));
+
+    /// <summary>
+    /// Adds the check of liveness (OBS-11): it says that the gateway runs and calls no one, so that an orchestrator that restarts
+    /// what is not alive does not restart the service because Athena is down. It carries the tag <see cref="AthenaHealthTags.Live"/>.
+    /// </summary>
+    /// <param name="builder">The health checks.</param>
+    /// <param name="name">The name of the check.</param>
+    /// <param name="failureStatus">Not used: the check does not fail.</param>
+    /// <param name="tags">Replaces the tag <see cref="AthenaHealthTags.Live"/>.</param>
+    public static IHealthChecksBuilder AddAthenaLiveness(
+        this IHealthChecksBuilder builder,
+        string name = "athena-live",
+        HealthStatus? failureStatus = null,
+        IEnumerable<string>? tags = null)
+        => builder.Add(new HealthCheckRegistration(
+            name,
+            _ => new AthenaLivenessCheck(),
+            failureStatus,
+            tags ?? [AthenaHealthTags.Live]));
+
+    /// <summary>
+    /// Adds the deep check of readiness (OBS-11): <c>GetWorkGroup</c> and, by default, a <c>SELECT 1</c> in every workgroup the gateway
+    /// uses, with the answer kept for a short time (<see cref="AthenaOptions.Health"/>), so that probes that come often cost the quota of calls
+    /// no more than one check does. An open circuit breaker is told at once and without a call. It carries the tag <see cref="AthenaHealthTags.Ready"/>.
+    /// With <see cref="AthenaReadinessDepth.Query"/> (the default) it needs <see cref="AddAthenaGateway"/>.
+    /// </summary>
+    /// <param name="builder">The health checks.</param>
+    /// <param name="name">The name of the check.</param>
+    /// <param name="failureStatus">The status of a failure of Athena or of the circuit; <see cref="HealthStatus.Unhealthy"/> when <c>null</c>. A workgroup that is not enabled is <see cref="HealthStatus.Degraded"/>.</param>
+    /// <param name="tags">Replaces the tag <see cref="AthenaHealthTags.Ready"/>.</param>
+    public static IHealthChecksBuilder AddAthenaReadiness(
+        this IHealthChecksBuilder builder,
+        string name = "athena-ready",
+        HealthStatus? failureStatus = null,
+        IEnumerable<string>? tags = null)
+    {
+        // One check and one window for every registration, whatever the name.
+        builder.Services.TryAddSingleton(sp => new AthenaReadiness(
+            sp.GetRequiredService<IAmazonAthena>(),
+            sp.GetRequiredService<IOptions<AthenaOptions>>(),
+            sp.GetService<AthenaQueryRunner>(),
+            sp.GetService<TimeProvider>(),
+            sp.GetService<ILogger<AthenaReadiness>>()));
+
+        return builder.Add(new HealthCheckRegistration(
+            name,
+            sp => new AthenaReadinessCheck(sp.GetRequiredService<AthenaReadiness>()),
+            failureStatus,
+            tags ?? [AthenaHealthTags.Ready]));
+    }
 }

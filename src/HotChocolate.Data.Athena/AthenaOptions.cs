@@ -92,6 +92,13 @@ public sealed class AthenaOptions
     public AthenaWorkGroupCheckOptions WorkGroupCheck { get; set; } = new();
 
     /// <summary>
+    /// The settings of the readiness check <c>AddAthenaReadiness</c> (OBS-11): how far a probe goes (<c>SELECT 1</c> in every workgroup the
+    /// gateway uses, or only the state of the workgroups), how long its answer is kept so that frequent probes do not spend the quota of
+    /// calls, and how long a check may take. Nothing happens until the check is added to the health checks of the application.
+    /// </summary>
+    public AthenaHealthOptions Health { get; set; } = new();
+
+    /// <summary>
     /// The settings of single entities, by the name of the class (<c>Order</c>) or its full name. They come
     /// after <see cref="AthenaSettingsAttribute"/> on the class and before the settings of the field.
     /// </summary>

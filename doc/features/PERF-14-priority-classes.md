@@ -108,6 +108,7 @@ query @athena(priority: REPORT) {
 - [DX-01](DX-01-options-validation.md) — Перевірка класів
 - [OBS-02](OBS-02-audit.md) — `Priority` у записі аудиту
 - [OBS-05](OBS-05-metric-dimensions.md) — Клас пріоритету як вимір метрик
+- [OBS-11](OBS-11-deep-readiness-check.md) — Workgroup класів перевіряє готовність
 
 ---
 

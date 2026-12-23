@@ -660,9 +660,12 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         run.Attempts = attempt + 1;
         run.QueryExecutionId = queryExecutionId;
 
-        _events.Raise(
-            () => new AthenaQueryStartedEvent(Describe(statement), statement.Principal, statement.WorkGroup ?? _options.WorkGroup, queryExecutionId, attempt),
-            static (listener, e) => listener.QueryStarted(e));
+        if (!statement.Probe)
+        {
+            _events.Raise(
+                () => new AthenaQueryStartedEvent(Describe(statement), statement.Principal, statement.WorkGroup ?? _options.WorkGroup, queryExecutionId, attempt),
+                static (listener, e) => listener.QueryStarted(e));
+        }
 
         QueryExecution execution;
         _running.TryAdd(queryExecutionId, client);

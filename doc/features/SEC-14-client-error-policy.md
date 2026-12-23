@@ -88,6 +88,7 @@ builder.Services.AddGraphQLServer().AddErrorFilter(error =>
 - [API-01](API-01-query-lifecycle.md) — Життєвий цикл запиту
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
 - [DOC-04](../errors.md) — Довідник кодів помилок: що бачить клієнт, чи повторює шлюз, як рахує circuit breaker
+- [OBS-11](OBS-11-deep-readiness-check.md) — Опис перевірки готовності не містить назв workgroup і тексту AWS
 
 ---
 

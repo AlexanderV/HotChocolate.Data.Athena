@@ -26,6 +26,9 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     // The statement with the values in their places, for the plan of a statement with parameters (GQL-14).
     internal string? Explainable { get; init; }
 
+    // The probe of the readiness check (OBS-11): it is not a query of a user, so the listeners of the diagnostic events do not hear of it.
+    internal bool Probe { get; init; }
+
     /// <summary>
     /// The time the statement may take altogether instead of <see cref="AthenaOptions.TotalTimeout"/>;
     /// <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> lifts the limit.
