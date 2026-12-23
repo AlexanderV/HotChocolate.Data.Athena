@@ -37,11 +37,19 @@ public sealed class AthenaApiRateLimits
     public AthenaApiRate? Other { get; set; }
 }
 
-internal enum AthenaApiCall
+/// <summary>The kinds of calls of the gateway to the Athena API: those <see cref="AthenaApiRateLimits"/> and <see cref="IAthenaCallPolicy"/> tell apart.</summary>
+public enum AthenaApiCall
 {
+    /// <summary><c>StartQueryExecution</c>.</summary>
     Start,
+
+    /// <summary><c>GetQueryExecution</c> and <c>BatchGetQueryExecution</c>: the polls for the state of a query.</summary>
     Status,
+
+    /// <summary><c>GetQueryResults</c>.</summary>
     Results,
+
+    /// <summary>The rest: <c>StopQueryExecution</c>, <c>ListQueryExecutions</c>, <c>GetQueryRuntimeStatistics</c>, <c>GetTableMetadata</c>.</summary>
     Other
 }
 

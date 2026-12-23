@@ -416,7 +416,7 @@
 
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
-| [PERF-01](features/PERF-01-throttling-and-retries.md) тротлінг і повтори | не потрібно | `MaxRetries`, `RetryDelay`, `MaxConcurrentQueries` — глобально | політика ззовні (PERF-15) |
+| [PERF-01](features/PERF-01-throttling-and-retries.md) тротлінг і повтори | не потрібно | `MaxRetries`, `RetryDelay`, `MaxConcurrentQueries` — глобально; політика ззовні замість повторів шлюзу — [PERF-15](features/PERF-15-resilience-policy.md) | — |
 | [PERF-02](features/PERF-02-single-flight-and-cache.md) single-flight і кеш | `maxAge` на полі ([PERF-09](features/PERF-09-max-age-argument.md)) і в директиві ([GQL-25](features/GQL-25-request-directive.md)) — лише звужує | `CacheDuration`, `CacheMaxEntries`, `CacheMaxBytes` ([PERF-06](features/PERF-06-cache-memory-bounds.md)) — глобально, для сутності й поля (API-20); `.WithMaxAge()` | вимикач single-flight (DX-09) |
 | [MIX-07](features/MIX-07-snapshot-cache.md) кеш за знімком Iceberg | нічого | `SnapshotCache` (глобально, сутність, поле: `[AthenaSettings(SnapshotCache = true)]`), `CacheDuration` — вік відповіді «який знімок поточний» | запити з кількома таблицями й `asOf` лишаються на `CacheDuration`; кеш між екземплярами (PERF-02) |
 | [PERF-03](features/PERF-03-bounded-queue.md) черга | нічого | `MaxQueuedQueries` (типово 100), `QueueTimeout` (типово 30 с) — глобально; `null` знімає межу | класи пріоритету, які клієнт обирає в межах сервера (PERF-14) |
@@ -429,6 +429,7 @@
 | [PERF-12](features/PERF-12-stale-while-revalidate.md) протермінований результат кешу | нічого; `maxAge` ([PERF-09](features/PERF-09-max-age-argument.md)) лише скорочує вікно | `StaleWhileRevalidate` і `RevalidationRetryAfter` у параметрах, шарах API-20 і `[AthenaSettings(StaleSeconds = …)]`; вимкнено за замовчуванням | оновлення розподілених шарів; окреме вікно для запитів, що не потрапили в кеш |
 | [PERF-13](features/PERF-13-cache-warmup.md) прогрівання кешу | нічого: клієнт лише знаходить готовий результат | `AddAthenaCacheWarmup` з переліком операцій (за текстом чи id збереженої), суб'єктами (`As`), `RunOnStart`, `StartDelay`, `Interval` (загальний і в операції), `Jitter`, `MaxConcurrency`; `IAthenaCacheWarmer` з коду | розподіл запусків між екземплярами; прогрівання всіх збережених операцій |
 | [PERF-14](features/PERF-14-priority-classes.md) класи пріоритету | `@athena(priority: REPORT)`: опустити запит на менш терміновий клас, який сервер дозволив обирати; терміновіший за призначений відхиляється | `PriorityClasses` (workgroup, `Rank`, `MaxConcurrentQueries`, `ClientSelectable`), `Priority` у параметрах і в шарах, `[AthenaSettings(Priority)]`, `WithPriority` | старіння запитів; узгодження черги між екземплярами; метрики за класами |
+| [PERF-15](features/PERF-15-resilience-policy.md) політика викликів ззовні | не потрібно: клієнтської ручки немає | `AddAthenaResilience(pipeline => …)` або `AddAthenaResilience("назва")` над конвеєром `AddResiliencePipeline` (пакет `HotChocolate.Data.Athena.Resilience`); власна реалізація `IAthenaCallPolicy`; `AthenaTransientErrors.IsTransient`, `AthenaResilience.CallKey` для стратегій | переклад винятків Polly у помилки GraphQL; перевірка конвеєра під час старту; конвеєр для каталогу динамічної схеми, перевірок при старті й читання з S3 |
 
 ### Спостережуваність і аудит
 
@@ -504,7 +505,7 @@
 | Безпека, орендарі | SEC-16 |
 | Джерела й типи | SRC-21, FLT-12, AGG-18, TYPE-10 – TYPE-18 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-14 |
-| Стійкість, спостережуваність, DX | PERF-10 – PERF-13, PERF-15, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
+| Стійкість, спостережуваність, DX | PERF-10, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
 
 ## Свідомо лише сервер

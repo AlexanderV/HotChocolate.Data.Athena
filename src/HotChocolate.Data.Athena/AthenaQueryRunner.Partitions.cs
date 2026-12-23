@@ -22,7 +22,7 @@ public sealed partial class AthenaQueryRunner : IAthenaPartitionRunner
         {
             var response = await InvokeAsync(
                 AthenaApiCall.Other,
-                () => lease.Client.GetTableMetadataAsync(
+                ct => lease.Client.GetTableMetadataAsync(
                     new GetTableMetadataRequest
                     {
                         CatalogName = table.Catalog ?? _options.Catalog ?? "AwsDataCatalog",
@@ -30,7 +30,7 @@ public sealed partial class AthenaQueryRunner : IAthenaPartitionRunner
                         TableName = table.Name,
                         WorkGroup = _options.WorkGroup
                     },
-                    cancellationToken),
+                    ct),
                 cancellationToken);
 
             return CreatePartitionTable(response.TableMetadata);

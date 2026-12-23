@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\HotChocolate.Data.Athena\HotChocolate.Data.Athena.csproj" />
+    <ProjectReference Include="..\..\src\HotChocolate.Data.Athena.Resilience\HotChocolate.Data.Athena.Resilience.csproj" />
     <ProjectReference Include="..\..\src\HotChocolate.Data.Athena.Tool\HotChocolate.Data.Athena.Tool.csproj" />
   </ItemGroup>
 

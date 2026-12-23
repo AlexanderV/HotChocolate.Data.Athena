@@ -38,6 +38,7 @@ builder.Services.AddAthenaGateway(o =>
 - [API-01](API-01-query-lifecycle.md) — Життєвий цикл запиту: пауза між перевірками стану й строк запиту
 - [HC-09](HC-09-diagnostic-event-listener.md) — Події повтору й тротлінгу називають справжню паузу
 - [DX-01](DX-01-options-validation.md) — `Jitter` перевіряється під час старту
+- [PERF-15](PERF-15-resilience-policy.md) — Якщо повтори викликів веде політика ззовні, паузи з відхиленням задає її конвеєр (`UseJitter` у Polly); `Jitter` шлюзу на них не діє
 
 ---
 

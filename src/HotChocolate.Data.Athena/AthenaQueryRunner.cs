@@ -27,6 +27,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     private readonly AthenaStatusPoller? _poller;
     private readonly AthenaApiRateLimiter?[] _limiters;
     private readonly AthenaCircuitBreaker? _breaker;
+    private readonly IAthenaCallPolicy? _policy;
     private readonly ConcurrentDictionary<string, IAmazonAthena> _running = new();
     private readonly Lazy<ClientPool<IAmazonS3>?> _files;
     private readonly bool _hasFileClientFactory;
@@ -42,6 +43,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     /// <param name="s3ClientFactory">The S3 clients of the principals.</param>
     /// <param name="listeners">The listeners of the diagnostic events (HC-09).</param>
     /// <param name="timeProvider">The clock of the circuit breaker (PERF-05).</param>
+    /// <param name="callPolicy">Runs the calls to the Athena API the way the application says; without it the gateway retries the throttled calls itself (PERF-15).</param>
     public AthenaQueryRunner(
         IAmazonAthena athenaClient,
         IOptions<AthenaOptions> options,
@@ -50,9 +52,11 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         Func<IAmazonS3>? s3Client = null,
         IAthenaS3ClientFactory? s3ClientFactory = null,
         IEnumerable<IAthenaDiagnosticEventListener>? listeners = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IAthenaCallPolicy? callPolicy = null)
     {
         _options = options.Value;
+        _policy = callPolicy;
         _clients = new AthenaClientPool(athenaClient, clientFactory, _options);
         _logger = logger ?? NullLogger<AthenaQueryRunner>.Instance;
         _events = new AthenaDiagnosticEvents(listeners, _logger);
@@ -79,9 +83,9 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                 _options.StatusPollBatchWindow,
                 (client, ids) => InvokeAsync(
                     AthenaApiCall.Status,
-                    () => client.BatchGetQueryExecutionAsync(
+                    ct => client.BatchGetQueryExecutionAsync(
                         new BatchGetQueryExecutionRequest { QueryExecutionIds = ids },
-                        CancellationToken.None),
+                        ct),
                     CancellationToken.None));
         }
     }
@@ -124,7 +128,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         {
             response = await InvokeAsync(
                 AthenaApiCall.Results,
-                () => client.GetQueryResultsAsync(request, cancellationToken),
+                ct => client.GetQueryResultsAsync(request, ct),
                 cancellationToken);
         }
         catch (InvalidRequestException ex)
@@ -388,7 +392,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         {
             var response = await InvokeAsync(
                 AthenaApiCall.Start,
-                () => lease.Client.StartQueryExecutionAsync(request, cancellationToken),
+                ct => lease.Client.StartQueryExecutionAsync(request, ct),
                 cancellationToken);
 
             _logger.LogInformation("Athena query {QueryExecutionId} was started in the background", response.QueryExecutionId);
@@ -411,7 +415,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         {
             var response = await InvokeAsync(
                 AthenaApiCall.Status,
-                () => lease.Client.GetQueryExecutionAsync(new GetQueryExecutionRequest { QueryExecutionId = queryExecutionId }, cancellationToken),
+                ct => lease.Client.GetQueryExecutionAsync(new GetQueryExecutionRequest { QueryExecutionId = queryExecutionId }, ct),
                 cancellationToken);
 
             return CreateState(response.QueryExecution, queryExecutionId);
@@ -431,7 +435,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         {
             await InvokeAsync(
                 AthenaApiCall.Other,
-                () => lease.Client.StopQueryExecutionAsync(new StopQueryExecutionRequest { QueryExecutionId = queryExecutionId }, cancellationToken),
+                ct => lease.Client.StopQueryExecutionAsync(new StopQueryExecutionRequest { QueryExecutionId = queryExecutionId }, ct),
                 cancellationToken);
 
             _logger.LogInformation("Athena query {QueryExecutionId} was asked to stop", queryExecutionId);
@@ -592,7 +596,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
 
         var startResponse = await InvokeAsync(
             AthenaApiCall.Start,
-            () => client.StartQueryExecutionAsync(request, cancellationToken),
+            ct => client.StartQueryExecutionAsync(request, ct),
             cancellationToken);
         var queryExecutionId = startResponse.QueryExecutionId;
 
@@ -775,7 +779,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         {
             // No word from the batch call this time: the query counts as still running.
             var execution = _poller is null
-                ? (await InvokeAsync(AthenaApiCall.Status, () => client.GetQueryExecutionAsync(request, cancellationToken), cancellationToken)).QueryExecution
+                ? (await InvokeAsync(AthenaApiCall.Status, ct => client.GetQueryExecutionAsync(request, ct), cancellationToken)).QueryExecution
                 : await _poller.GetAsync(client, queryExecutionId, cancellationToken)
                     ?? new QueryExecution { Status = new QueryExecutionStatus { State = QueryExecutionState.RUNNING } };
             var status = execution.Status;
@@ -869,7 +873,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         {
             var response = await InvokeAsync(
                 AthenaApiCall.Results,
-                () => client.GetQueryResultsAsync(request, cancellationToken),
+                ct => client.GetQueryResultsAsync(request, ct),
                 cancellationToken);
             var pageRows = response.ResultSet?.Rows ?? [];
 
@@ -1029,45 +1033,31 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             .Build());
     }
 
+    // One API call: by the policy of the application when there is one, else with the retries of the gateway for throttling.
+    private Task<TResponse> InvokeAsync<TResponse>(AthenaApiCall kind, Func<CancellationToken, Task<TResponse>> call, CancellationToken cancellationToken)
+        => _policy is null ? RetryThrottledAsync(kind, call, cancellationToken) : InvokeWithPolicyAsync(_policy, kind, call, cancellationToken);
+
     // Retries a single API call while Athena throttles it; every attempt waits for its place under the limit of the gateway.
-    private async Task<TResponse> InvokeAsync<TResponse>(AthenaApiCall kind, Func<Task<TResponse>> call, CancellationToken cancellationToken)
+    private async Task<TResponse> RetryThrottledAsync<TResponse>(AthenaApiCall kind, Func<CancellationToken, Task<TResponse>> call, CancellationToken cancellationToken)
     {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
-                var waitStarted = Stopwatch.GetTimestamp();
+                await WaitForPlaceAsync(kind, attempt, cancellationToken);
 
-                if (_limiters[(int)kind] is { } limiter && await limiter.WaitAsync(cancellationToken))
-                {
-                    AthenaDiagnostics.ApiRateLimited.Add(1, new KeyValuePair<string, object?>("call", kind.ToString().ToLowerInvariant()));
-
-                    var waited = Stopwatch.GetElapsedTime(waitStarted);
-                    var held = attempt;
-
-                    _events.Raise(
-                        () => new AthenaApiThrottledEvent(kind.ToString().ToLowerInvariant(), AthenaThrottleSource.Gateway, held, waited, GaveUp: false),
-                        static (listener, e) => listener.ApiThrottled(e));
-                }
-
-                return await call();
+                return await call(cancellationToken);
             }
-            catch (AmazonAthenaException ex) when (IsThrottling(ex))
+            catch (AmazonAthenaException ex) when (AthenaTransientErrors.IsThrottling(ex))
             {
                 var gaveUp = attempt >= _options.MaxRetries;
                 var pause = gaveUp ? TimeSpan.Zero : Jittered(GetRetryDelay(attempt));
-                var throttled = attempt;
 
-                _events.Raise(
-                    () => new AthenaApiThrottledEvent(kind.ToString().ToLowerInvariant(), AthenaThrottleSource.Athena, throttled, pause, gaveUp),
-                    static (listener, e) => listener.ApiThrottled(e));
+                RaiseThrottled(kind, attempt, pause, gaveUp);
 
                 if (gaveUp)
                 {
-                    throw new GraphQLException(ErrorBuilder.New()
-                        .SetMessage("Athena is throttling requests, try again later.")
-                        .SetCode(AthenaErrorCodes.Throttled)
-                        .Build());
+                    throw Throttled();
                 }
 
                 await Task.Delay(pause, cancellationToken);
@@ -1075,9 +1065,73 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         }
     }
 
-    private static bool IsThrottling(AmazonAthenaException exception)
-        => exception is TooManyRequestsException
-            || exception.ErrorCode is "ThrottlingException" or "TooManyRequestsException";
+    // The policy of the application retries; every attempt it makes waits for its place under the limit of the gateway.
+    private async Task<TResponse> InvokeWithPolicyAsync<TResponse>(
+        IAthenaCallPolicy policy,
+        AthenaApiCall kind,
+        Func<CancellationToken, Task<TResponse>> call,
+        CancellationToken cancellationToken)
+    {
+        var attempts = 0;
+
+        try
+        {
+            return await policy.ExecuteAsync(
+                kind,
+                async ct =>
+                {
+                    var attempt = Interlocked.Increment(ref attempts) - 1;
+
+                    await WaitForPlaceAsync(kind, attempt, ct);
+
+                    try
+                    {
+                        return await call(ct);
+                    }
+                    catch (AmazonAthenaException ex) when (AthenaTransientErrors.IsThrottling(ex))
+                    {
+                        RaiseThrottled(kind, attempt, TimeSpan.Zero, gaveUp: false);
+
+                        throw;
+                    }
+                },
+                cancellationToken);
+        }
+        catch (AmazonAthenaException ex) when (AthenaTransientErrors.IsThrottling(ex))
+        {
+            // The policy gave up: the throttling is the answer.
+            RaiseThrottled(kind, Math.Max(attempts - 1, 0), TimeSpan.Zero, gaveUp: true);
+
+            throw Throttled();
+        }
+    }
+
+    private async Task WaitForPlaceAsync(AthenaApiCall kind, int attempt, CancellationToken cancellationToken)
+    {
+        var waitStarted = Stopwatch.GetTimestamp();
+
+        if (_limiters[(int)kind] is { } limiter && await limiter.WaitAsync(cancellationToken))
+        {
+            AthenaDiagnostics.ApiRateLimited.Add(1, new KeyValuePair<string, object?>("call", kind.ToString().ToLowerInvariant()));
+
+            var waited = Stopwatch.GetElapsedTime(waitStarted);
+
+            _events.Raise(
+                () => new AthenaApiThrottledEvent(kind.ToString().ToLowerInvariant(), AthenaThrottleSource.Gateway, attempt, waited, GaveUp: false),
+                static (listener, e) => listener.ApiThrottled(e));
+        }
+    }
+
+    private void RaiseThrottled(AthenaApiCall kind, int attempt, TimeSpan pause, bool gaveUp)
+        => _events.Raise(
+            () => new AthenaApiThrottledEvent(kind.ToString().ToLowerInvariant(), AthenaThrottleSource.Athena, attempt, pause, gaveUp),
+            static (listener, e) => listener.ApiThrottled(e));
+
+    private static GraphQLException Throttled()
+        => new(ErrorBuilder.New()
+            .SetMessage("Athena is throttling requests, try again later.")
+            .SetCode(AthenaErrorCodes.Throttled)
+            .Build());
 
     private TimeSpan GetRetryDelay(int attempt)
         => TimeSpan.FromTicks(_options.RetryDelay.Ticks * (1L << Math.Min(attempt, 10)));

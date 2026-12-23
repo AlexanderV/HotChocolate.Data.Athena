@@ -31,10 +31,13 @@ builder.Services.AddAthenaGateway(o =>
 ## Особливості й обмеження
 
 Помилки запиту, які повтор не виправить (синтаксис, відсутня таблиця, права), не повторюються.
+
+Якщо застосунок зареєстрував політику викликів ([PERF-15](PERF-15-resilience-policy.md), конвеєр Polly), повтори викликів API веде вона: `MaxRetries`, `RetryDelay` і `Jitter` на них не діють, а перезапуск запиту з `AthenaError.Retryable` лишається за `MaxRetries`.
 - [API-25](API-25-api-rate-limit.md) — Обмежувач частоти викликів API
 - [HC-09](HC-09-diagnostic-event-listener.md) — Повтори й тротлінг приходять слухачеві як `QueryRetried` і `ApiThrottled`
 - [PERF-04](PERF-04-jitter.md) — Випадкове відхилення в паузах повторів: пауза тепер до чверті коротша за `RetryDelay` з подвоєнням
 - [PERF-05](PERF-05-circuit-breaker.md) — Circuit breaker: збій, що пережив повтори, рахується, і після кількох поспіль шлюз перестає питати Athena
+- [PERF-15](PERF-15-resilience-policy.md) — Політика викликів ззовні (Polly): повтори викликів веде конвеєр застосунку, а не `MaxRetries`
 
 ---
 

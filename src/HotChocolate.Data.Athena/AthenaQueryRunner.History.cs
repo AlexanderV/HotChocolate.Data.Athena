@@ -24,14 +24,14 @@ public sealed partial class AthenaQueryRunner : IAthenaHistoryRunner
         {
             var list = await InvokeAsync(
                 AthenaApiCall.Other,
-                () => lease.Client.ListQueryExecutionsAsync(
+                ct => lease.Client.ListQueryExecutionsAsync(
                     new ListQueryExecutionsRequest
                     {
                         WorkGroup = query.WorkGroup ?? _options.WorkGroup,
                         MaxResults = query.MaxResults,
                         NextToken = query.PageToken
                     },
-                    cancellationToken),
+                    ct),
                 cancellationToken);
 
             var ids = list.QueryExecutionIds ?? [];
@@ -44,7 +44,7 @@ public sealed partial class AthenaQueryRunner : IAthenaHistoryRunner
 
             var batch = await InvokeAsync(
                 AthenaApiCall.Status,
-                () => lease.Client.BatchGetQueryExecutionAsync(new BatchGetQueryExecutionRequest { QueryExecutionIds = ids }, cancellationToken),
+                ct => lease.Client.BatchGetQueryExecutionAsync(new BatchGetQueryExecutionRequest { QueryExecutionIds = ids }, ct),
                 cancellationToken);
 
             // Athena lists the newest first; a batch answers in no order of its own.
@@ -76,9 +76,9 @@ public sealed partial class AthenaQueryRunner : IAthenaHistoryRunner
         {
             var response = await InvokeAsync(
                 AthenaApiCall.Other,
-                () => lease.Client.GetQueryRuntimeStatisticsAsync(
+                ct => lease.Client.GetQueryRuntimeStatisticsAsync(
                     new GetQueryRuntimeStatisticsRequest { QueryExecutionId = queryExecutionId },
-                    cancellationToken),
+                    ct),
                 cancellationToken);
 
             return CreateRuntimeStatistics(response.QueryRuntimeStatistics);

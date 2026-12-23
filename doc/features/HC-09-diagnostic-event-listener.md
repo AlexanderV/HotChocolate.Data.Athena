@@ -69,6 +69,7 @@ builder.Services.AddAthenaDiagnosticListener<QueryEvents>();   // або AddAthe
 - [PERF-11](PERF-11-cache-invalidation.md) — Подія `CacheInvalidated`
 - [PERF-12](PERF-12-stale-while-revalidate.md) — Подія `CacheRevalidated` і `CacheHit.Stale`
 - [PERF-13](PERF-13-cache-warmup.md) — Подія `CacheWarmed`
+- [PERF-15](PERF-15-resilience-policy.md) — З політикою викликів `ApiThrottled` приходить за кожну спробу, яку Athena притримала, і ще раз із `GaveUp = true`, коли конвеєр здався; `Delay` у ній нуль
 - [PERF-07](PERF-07-distributed-cache.md) — `CacheHit.Distributed`: результат прийшов зі спільного кешу
 - [PERF-08](PERF-08-execution-index.md) — `CacheHit.Distributed` і для результату, прочитаного з запиту іншого екземпляра
 
