@@ -32,6 +32,10 @@ public class ScalarSpecificationTests
         "as input the seconds may be left out (`2024-01-15T10:30`), which RFC 3339 does not allow, and the fraction has up to 7 digits. " +
         "A value with `Z` or an offset, a date alone, a time alone, a space or a lower-case `t` instead of `T`, a leap second (`:60`) and a fraction of more than 7 digits are refused.";
 
+    private const string IpAddressDescription =
+        "An IPv4 address in dotted decimals or an IPv6 address, written as a string: \"192.168.0.1\", \"2001:db8::1\". " +
+        "A scope, a prefix, brackets and leading zeros are not accepted.";
+
     private const string BigDecimalUrl = "https://speleotrove.com/decimal/daconvs.html#refnumsyn";
 
     private const string LocalDateTimeUrl = "https://www.rfc-editor.org/rfc/rfc3339#section-5.6";
@@ -46,6 +50,9 @@ public class ScalarSpecificationTests
         Assert.Equal($"\"{BigIntDescription}\" scalar BigInt", ScalarBlock(sdl, "BigInt"));
         Assert.Equal($"\"{BigDecimalDescription}\" scalar BigDecimal @specifiedBy(url: \"{BigDecimalUrl}\")", ScalarBlock(sdl, "BigDecimal"));
         Assert.Equal($"\"{LocalDateTimeDescription}\" scalar LocalDateTime @specifiedBy(url: \"{LocalDateTimeUrl}\")", ScalarBlock(sdl, "LocalDateTime"));
+
+        // No document describes the form the engine takes, so there is no @specifiedBy (TYPE-13).
+        Assert.Equal($"\"{IpAddressDescription.Replace("\"", "\\\"")}\" scalar IpAddress", ScalarBlock(sdl, "IpAddress"));
     }
 
     [Fact]
@@ -101,9 +108,9 @@ public class ScalarSpecificationTests
             .ToList();
 
         // A new scalar has to be added to the tests above, with a description and, where a document specifies it, @specifiedBy.
-        Assert.Equal(new[] { "BigDecimal", "BigInt", "LocalDateTime" }, scalars.Select(s => s.Name).Order().ToArray());
+        Assert.Equal(new[] { "BigDecimal", "BigInt", "IpAddress", "LocalDateTime" }, scalars.Select(s => s.Name).Order().ToArray());
         Assert.All(scalars, s => Assert.False(string.IsNullOrWhiteSpace(s.Description), s.Name));
-        Assert.Equal(new[] { "BigInt" }, scalars.Where(s => s.SpecifiedBy is null).Select(s => s.Name).ToArray());
+        Assert.Equal(new[] { "BigInt", "IpAddress" }, scalars.Where(s => s.SpecifiedBy is null).Select(s => s.Name).Order().ToArray());
         Assert.All(
             scalars.Where(s => s.SpecifiedBy is not null),
             s => Assert.True(Uri.TryCreate(s.SpecifiedBy, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps, s.Name));
@@ -370,5 +377,7 @@ public class ScalarSpecificationTests
         public TimeSpan Span { get; set; }
 
         public Uri? Link { get; set; }
+
+        public System.Net.IPAddress? Address { get; set; }
     }
 }

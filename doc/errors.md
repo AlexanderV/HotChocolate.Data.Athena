@@ -52,10 +52,13 @@
 | `ATHENA_INVALID_CURSOR` | запит клієнта | ні, почати сторінки спочатку | не доходить | — |
 | `ATHENA_INVALID_DISTINCT` | запит клієнта | ні, змінити запит | не доходить | — |
 | `ATHENA_INVALID_JOB` | запит клієнта | ні | не доходить | — |
+| `ATHENA_INVALID_SORT` | запит клієнта | ні, змінити сортування | не доходить | — |
 | `ATHENA_INVALID_SQL` | помилка сервера | ні | не доходить | — |
 | `ATHENA_INVALID_VALUE` | дані | ні | не доходить | — |
 | `ATHENA_JOB_NOT_FINISHED` | запит клієнта | пізніше, коли запит завершиться | не доходить | `status` |
 | `ATHENA_LIMIT_TOO_LARGE` | відмова політики | ні, зменшити `take` | не доходить | — |
+| `ATHENA_NAMED_QUERY_CHANGED` | помилка сервера | ні | не доходить | `namedQuery` |
+| `ATHENA_NAMED_QUERY_NOT_FOUND` | помилка сервера | ні | не доходить | `namedQuery` |
 | `ATHENA_NULL_VALUE` | дані | ні | не доходить | — |
 | `ATHENA_OFFSET_TOO_LARGE` | відмова політики | ні, зменшити `skip` | не доходить | — |
 | `ATHENA_PARTITION_FILTER_REQUIRED` | відмова політики | ні, додати фільтр | не доходить | — |
@@ -73,6 +76,7 @@
 | `ATHENA_RUNTIME_STATISTICS_UNAVAILABLE` | запит клієнта | ні | не доходить | `queryExecutionId` |
 | `ATHENA_SCAN_BUDGET_EXCEEDED` | межа вартості | ні, вужчий запит | відповідь | `queryExecutionId`, `dataScannedInBytes`, `estimatedBytes`, `remainingBytes` |
 | `ATHENA_SERVICE_ERROR` | збій Athena | так, шлюз уже повторив | збій | `queryExecutionId`, `errorCategory`, `errorType`, `retryable` |
+| `ATHENA_SORT_IGNORE_CASE_DISABLED` | відмова політики | ні, змінити сортування | не доходить | — |
 | `ATHENA_THROTTLED` | збій Athena | так, з паузою | збій | — |
 | `ATHENA_VALUE_OUT_OF_RANGE` | дані | ні | не доходить | — |
 
@@ -199,10 +203,19 @@
 - **Що робити клієнтові.** Запустити запит заново й користуватися отриманим дескриптором.
 - **Що перевірити оператору.** `CursorSigningKey` (дескриптор підписано тим самим ключем, що й курсори, тож заміна ключа без `PreviousCursorSigningKeys` обриває й дескриптори) і чи суб'єкт запиту той самий, що в запуску.
 
+### ATHENA_INVALID_SORT
+
+- **Що означає.** Клієнт обрав значення сортування, яке не можна застосувати до цього поля.
+- **Коли виникає.** Значення з `IGNORE_CASE` (`ASC_IGNORE_CASE`, `DESC_IGNORE_CASE` і чотири з `NULLS_FIRST` чи `NULLS_LAST`) над полем, що не є текстом: число, дата, не текстове поле `row` ([FLT-20](features/FLT-20-ignore-case-sorting.md)). Запиту до Athena немає.
+- **Що бачить клієнт.** «`age` is not text: only text can be sorted ignoring case.»; розширень немає; не маскується.
+- **Повтор і circuit breaker.** Шлюз не повторює; коло помилку не бачить.
+- **Що робити клієнтові.** Обрати `ASC` чи `DESC` (з `NULLS_*`, якщо треба), без `IGNORE_CASE`, або інше, текстове, поле.
+- **Що перевірити оператору.** Нічого: це помилка запиту. Порядок сервера (`DefaultOrder`, `ForcedOrder`) з `IGNORE CASE` над не текстом помилкою клієнта не є: це помилка налаштування сервера, `InvalidOperationException`.
+
 ### ATHENA_INVALID_SQL
 
 - **Що означає.** SQL, який склав шлюз (чи сервер у своїх виразах), не пройшов перевірку перед відправленням. Причина зазвичай у коді чи налаштуваннях сервера, а не в запиті клієнта.
-- **Коли виникає.** SQL не розбирається («The generated Presto SQL is not valid (рядок:символ): …»), це не один запит `SELECT` («Only queries are allowed.», «… only a single statement is allowed.») ([SEC-01](features/SEC-01-sql-injection-protection.md)), або він читає чужу таблицю, табличну функцію чи викликає заборонену функцію — `AthenaOptions.SqlSources` ([SEC-11](features/SEC-11-sql-source-check.md)). Джерелами хибного SQL стають вирази сервера: `[AthenaExpression]`, SQL маски, `FromSql` і вибірка як джерело ([SRC-11](features/SRC-11-select-as-source.md)), власний візитор. Вираз, який шлюз не зміг розібрати, щоб знайти колонки, які він читає ([SEC-15](features/SEC-15-computed-column-access.md)), теж дає цей код («Unexpected `x` at 1:5.»).
+- **Коли виникає.** SQL не розбирається («The generated Presto SQL is not valid (рядок:символ): …»), це не один запит `SELECT` («Only queries are allowed.», «… only a single statement is allowed.») ([SEC-01](features/SEC-01-sql-injection-protection.md)), або він читає чужу таблицю, табличну функцію чи викликає заборонену функцію — `AthenaOptions.SqlSources` ([SEC-11](features/SEC-11-sql-source-check.md)). Джерелами хибного SQL стають вирази сервера: `[AthenaExpression]`, SQL маски, `FromSql` і вибірка як джерело ([SRC-11](features/SRC-11-select-as-source.md)), власний візитор. Вираз, який шлюз не зміг розібрати, щоб знайти колонки, які він читає ([SEC-15](features/SEC-15-computed-column-access.md)), теж дає цей код («Unexpected `x` at 1:5.»). Текст named query, який не є одним запитом `SELECT`, містить `?` чи читає таблицю, якої оголошення не назвало ([API-27](features/API-27-named-queries.md)), теж дає цей код; тоді в помилки є розширення `namedQuery`, а причину бачить лише журнал і `IncludeErrorDetails`.
 - **Що бачить клієнт.** Типово «The generated SQL was refused before it reached Athena.»; з `IncludeErrorDetails` — причина (імена таблиць, функцій, позиція). Причина лежить у винятку помилки (`AthenaQueryException`); окремо бібліотека її в журнал не пише: підключіть фільтр помилок Hot Chocolate чи слухача діагностики. Помилку розбору виразу, яка виникла поза перевіркою перед відправленням, не маскує нічого.
 - **Повтор і circuit breaker.** Шлюз не повторює; коло помилку не бачить. До Athena нічого не йде.
 - **Що робити клієнтові.** Нічого: звернутися до власника шлюзу, назвавши операцію й час.
@@ -234,6 +247,24 @@
 - **Повтор і circuit breaker.** Шлюз не повторює; коло помилку не бачить.
 - **Що робити клієнтові.** Попросити не більше `MaxLimit` і читати решту сторінками.
 - **Що перевірити оператору.** `MaxLimit`, `TakeOverLimit` (глобально, на сутності, полі, користувачеві); чи `MaxPageSize` Hot Chocolate не більший за `MaxLimit` ([HC-01](features/HC-01-settings-consistency-check.md)).
+
+### ATHENA_NAMED_QUERY_CHANGED
+
+- **Що означає.** Named query Athena має текст, якого сервер не затвердив.
+- **Коли виникає.** Оголошення named query (`AddAthenaNamedQuery`) назвало `Sha256`, а SHA-256 тексту, який зберігає Athena, серед них немає: текст змінили в Athena, відколи сервер його затвердив ([API-27](features/API-27-named-queries.md)). Запит не виконується й нічого не читає.
+- **Що бачить клієнт.** «The named query "x" has a text the server did not approve.»; розширення `namedQuery` з іменем оголошення; хеш і причину — лише з `IncludeErrorDetails` і в журналі (`Warning`); не маскується.
+- **Повтор і circuit breaker.** Шлюз не повторює; коло помилку не бачить.
+- **Що робити клієнтові.** Нічого: звернутися до власника шлюзу, назвавши поле й час.
+- **Що перевірити оператору.** Хто змінив named query в Athena і чи зміна правильна; якщо так, додати новий хеш до `Sha256` оголошення (запис журналу має його), якщо ні, повернути текст. Відмову, як і текст, шлюз тримає `NamedQueryCacheTime` (типово 5 хвилин, `CacheTime` оголошення): після виправлення зачекати чи поставити нуль.
+
+### ATHENA_NAMED_QUERY_NOT_FOUND
+
+- **Що означає.** Named query, який оголосив сервер, не знайдено або не можна однозначно вибрати.
+- **Коли виникає.** За `Id` чи `Name` оголошення (`AddAthenaNamedQuery`) у workgroup нічого немає; кілька named query мають одне ім'я (оголосіть потрібний за `Id`); named query збережено в іншому workgroup, ніж названо в оголошенні ([API-27](features/API-27-named-queries.md)). Запит не виконується.
+- **Що бачить клієнт.** «The named query "x" was not found.»; розширення `namedQuery` з іменем оголошення; причину (який workgroup, скільки збігів) — лише з `IncludeErrorDetails` і в журналі (`Warning`); не маскується.
+- **Повтор і circuit breaker.** Шлюз не повторює; коло помилку не бачить.
+- **Що робити клієнтові.** Нічого: звернутися до власника шлюзу, назвавши поле й час.
+- **Що перевірити оператору.** `Id`, `Name` і `WorkGroup` оголошення проти того, що є в консолі Athena (named query, видалений і створений знову, має інший `Id`); права ролі шлюзу на `GetNamedQuery`, `ListNamedQueries` і `BatchGetNamedQuery`.
 
 ### ATHENA_NULL_VALUE
 
@@ -389,6 +420,15 @@
 - **Повтор і circuit breaker.** Шлюз уже повторив `retryable`. Для кола збій.
 - **Що робити клієнтові.** Повторити пізніше.
 - **Що перевірити оператору.** Стан сервісу Athena в регіоні (AWS Health), `QueryExecutionId` у консолі, журнал із причиною, circuit breaker ([PERF-05](features/PERF-05-circuit-breaker.md)).
+
+### ATHENA_SORT_IGNORE_CASE_DISABLED
+
+- **Що означає.** Сервер не дозволяє сортувати без урахування регістру в цьому місці.
+- **Коли виникає.** Клієнт обрав значення з `IGNORE_CASE`, а `SortIgnoreCase` вимкнено для сутності, поля, операції чи користувача ([FLT-20](features/FLT-20-ignore-case-sorting.md)). Запиту до Athena немає.
+- **Що бачить клієнт.** «Sorting `name` ignoring case is not available here.»; розширень немає; не маскується.
+- **Повтор і circuit breaker.** Шлюз не повторює; коло помилку не бачить.
+- **Що робити клієнтові.** Обрати значення сортування без `IGNORE_CASE`.
+- **Що перевірити оператору.** `SortIgnoreCase` глобально, на сутності, полі, операції й користувачеві (`[AthenaSettings(SortIgnoreCase = false)]`): вужчий шар може знову ввімкнути те, що вимкнув ширший, а `AddAthenaSorting(ignoreCase: false)` прибирає ці значення зі схеми зовсім.
 
 ### ATHENA_THROTTLED
 

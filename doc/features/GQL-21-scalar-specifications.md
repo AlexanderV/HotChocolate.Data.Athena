@@ -61,6 +61,7 @@ scalar LocalDateTime @specifiedBy(url: "https://www.rfc-editor.org/rfc/rfc3339#s
 - [BUG-02](BUG-02-large-decimals.md) — Числа `decimal` понад 28 цифр: скаляр `BigDecimal`
 - [TYPE-07](TYPE-07-local-date-time.md) — Місцевий час: скаляр `LocalDateTime`
 - [GQL-12](GQL-12-partition-contract-in-the-schema.md) — Вимоги партицій у схемі: так само описи в схемі
+- [TYPE-13](TYPE-13-ipaddress.md) — скаляр `IpAddress` теж має опис (форма запису й що відхиляється) і, як `BigInt`, не має `@specifiedBy`: документа, що описує форму, яку приймає рушій, немає; тест схеми й перелік скалярів збірки його знають
 
 ---
 
