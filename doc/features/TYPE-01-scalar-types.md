@@ -69,6 +69,7 @@ public class AnimalLog
 - [TYPE-08](TYPE-08-records-and-constructors.md) — Records і типи без конструктора за замовчуванням
 - [TYPE-09](TYPE-09-column-naming-policy.md) — Політика іменування колонок
 - [TYPE-12](TYPE-12-interval-timespan.md) — `interval day to second` як `TimeSpan`
+- [GQL-21](GQL-21-scalar-specifications.md) — Описи й `@specifiedBy` власних скалярів
 
 ---
 

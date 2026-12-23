@@ -50,6 +50,7 @@ SELECT "at" FROM "stamps" WHERE "at" > TIMESTAMP '2024-01-15 10:30:00' LIMIT 100
 - [BUG-03](BUG-03-timestamp-literals.md) — Літерали часу без поясу
 - [BUG-19](BUG-19-time-zones.md) — Час із часовим поясом
 - [FLT-09](FLT-09-date-part-filters.md) — Частини дати у фільтрах
+- [GQL-21](GQL-21-scalar-specifications.md) — Опис і `@specifiedBy` скаляра `LocalDateTime`
 
 ---
 

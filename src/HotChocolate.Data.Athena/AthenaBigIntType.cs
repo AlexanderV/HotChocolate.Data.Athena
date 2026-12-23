@@ -19,10 +19,17 @@ namespace HotChocolate.Data.Athena;
 /// </summary>
 public sealed class AthenaBigIntType : ScalarType<long>
 {
+    // GQL-21. No standard describes this exact text, so the scalar has no @specifiedBy: the description is its specification.
+    private const string TypeDescription =
+        "A signed 64-bit integer (`bigint` of Athena: from -9223372036854775808 to 9223372036854775807), written as a decimal string, for example `\"9007199254740993\"`, " +
+        "so that a client that reads JSON numbers as doubles (JavaScript) does not lose digits above 2^53. " +
+        "As input a string of digits with an optional sign (`-5`, `+5`) or an integer number is accepted; " +
+        "a fraction, an exponent, spaces, a hexadecimal number and a value outside the 64-bit range are refused.";
+
     public AthenaBigIntType()
         : base("BigInt", BindingBehavior.Explicit)
     {
-        Description = "A signed 64-bit integer, written as a string: \"9007199254740993\". A number is accepted as input.";
+        Description = TypeDescription;
     }
 
     public override ScalarSerializationType SerializationType => ScalarSerializationType.String;

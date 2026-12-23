@@ -96,6 +96,7 @@ SELECT "id" FROM "events" WHERE "day" = DATE '2024-01-01' AND "region" = 'eu' AN
 - [HC-02](HC-02-schema-without-code.md) — Схема без коду
 - GQL-26 — відкритий пункт [чекліста](../checklist.md): згода клієнта на повне сканування
 - [COST-19](COST-19-partition-filter-in-or-branches.md) — Колонка в кожній гілці `or`
+- [GQL-21](GQL-21-scalar-specifications.md) — Описи скалярів у схемі
 
 ---
 

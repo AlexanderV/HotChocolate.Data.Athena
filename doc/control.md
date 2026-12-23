@@ -386,6 +386,7 @@
 | [GQL-08](features/GQL-08-backward-cursor-paging.md) пагінація назад | `last`, `before` | `[UsePaging(AllowBackwardPagination = false)]` прибирає аргументи | |
 | [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує; `statistics:` просить статистику, рішення за сервером ([OBS-12](features/OBS-12-statistics-on-demand.md)) | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | |
 | [GQL-16](features/GQL-16-server-sort-order.md) сортування з боку сервера | `order` діє, коли сервер не задав примусового порядку, і впорядковує рівні за ним рядки; колонку примусового порядку клієнт не змінить | `DefaultOrder` / `ForcedOrder` в `AthenaSettings` (глобально, сутність, поле, конфігурація); `.OrderBy` / `.ThenBy`, `.OrderByDefault` / `.ThenByDefault` у резолвері; сторінки за `skip` без порядку — за ключем | |
+| [GQL-21](features/GQL-21-scalar-specifications.md) `@specifiedBy` і описи власних скалярів | клієнт лише читає опис і `specifiedByURL` в інтроспекції | нічого: опис і посилання — частина визначення скалярів `BigInt`, `BigDecimal`, `LocalDateTime`, на запити, безпеку й вартість не впливають | `BigInt` без посилання (документа немає); новий власний скаляр додається до тесту й дістає опис |
 | [FLT-20](features/FLT-20-ignore-case-sorting.md) сортування без урахування регістру | значення `*_IGNORE_CASE` у `order` над текстовими полями | `AddAthenaSorting(ignoreCase: false)` прибирає їх зі схеми; `SortIgnoreCase` у шарах налаштувань забороняє; порядок сервера з `IGNORE CASE` — [GQL-16](features/GQL-16-server-sort-order.md) | `QueryContext<T>` (HC-05) значень не читає; `[UseAthenaAggregation]` не охоплено |
 | [GQL-26](features/GQL-26-full-scan-consent.md) згода на повне сканування | `fullScan: true` на полі, агрегації, зв'язку | прапорець `AthenaArguments.FullScan` чи `FullScan` агрегації дає аргумент; `AllowFullScan` у `AthenaArgumentPolicy` забирає — глобально, сутність, поле | opt-in схеми (HC-16) |
 | [GQL-09](features/GQL-09-entity-key.md) ключ сутності | курсори й рядки зв'язку впорядковані за ключем; клієнт ключа не вибирає | `[AthenaKey]` на властивості (на кількох — складений ключ), інакше `Id`; лямбда в `ToConnectionAsync` має перевагу | запис за ключем (SRC-18), поле «за ключем» (HC-13) |
@@ -517,7 +518,7 @@
 | API Athena | API-28 – API-31, API-33 |
 | Вартість | COST-21 |
 | Джерела й типи | SRC-21, FLT-12, AGG-18, TYPE-11, TYPE-13 – TYPE-18 |
-| GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-14 |
+| GraphQL і Hot Chocolate | GQL-22 – GQL-24, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-10, PERF-16, OBS-07 – OBS-10, DX-02, DX-05, DX-07, DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
 

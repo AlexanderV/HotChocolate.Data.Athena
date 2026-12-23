@@ -69,6 +69,7 @@ SELECT "id", "balance" FROM "accounts" WHERE "balance" > DECIMAL '10000000000000
 - [TYPE-02](TYPE-02-complex-types.md) — Складні типи
 - [BUG-05](BUG-05-invalid-values.md) — Значення, які не вдається прочитати
 - TYPE-16 — відкритий пункт [чекліста](../checklist.md): `BigInteger` та інші типи .NET
+- [GQL-21](GQL-21-scalar-specifications.md) — Опис і `@specifiedBy` скаляра `BigDecimal`
 
 ---
 

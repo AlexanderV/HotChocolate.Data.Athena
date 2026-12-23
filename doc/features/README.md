@@ -242,6 +242,7 @@
 | [GQL-14](GQL-14-explain-and-dry-run.md) | SQL і план у відповіді, режим «не виконувати» | клієнт у межах сервера |
 | [GQL-15](GQL-15-null-placement.md) | Порядок `NULL` у сортуванні | клієнт у межах сервера |
 | [GQL-16](GQL-16-server-sort-order.md) | Сортування з боку сервера: типове й примусове | сервер |
+| [GQL-21](GQL-21-scalar-specifications.md) | `@specifiedBy` і описи власних скалярів: `BigInt`, `BigDecimal`, `LocalDateTime` | бібліотека |
 | [FLT-20](FLT-20-ignore-case-sorting.md) | Сортування без урахування регістру | клієнт у межах сервера |
 | [GQL-26](GQL-26-full-scan-consent.md) | Згода клієнта на повне сканування: `fullScan: true` | клієнт у межах сервера |
 

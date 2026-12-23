@@ -59,6 +59,7 @@ SELECT "externalid" FROM "orders" WHERE "externalid" = 9007199254740993 LIMIT 10
 - [FLT-07](FLT-07-null-safe-negation.md) — `neqOrNull` / `ninOrNull`
 - [SRC-06](SRC-06-time-travel-and-sampling.md) — Time travel: `asOfVersion`
 - [TYPE-07](TYPE-07-local-date-time.md) — Місцевий час: скаляр `LocalDateTime` замість `DateTime`
+- [GQL-21](GQL-21-scalar-specifications.md) — Опис скаляра `BigInt` у схемі (посилання `@specifiedBy` немає)
 
 ---
 
