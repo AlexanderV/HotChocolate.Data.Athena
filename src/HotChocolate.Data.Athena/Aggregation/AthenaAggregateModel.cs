@@ -288,7 +288,8 @@ internal static class AthenaAggregateSchema
     private static bool IsPlain(Type type)
         => type.IsPrimitive || type.IsEnum
             || type == typeof(string) || type == typeof(decimal) || type == typeof(AthenaDecimal) || type == typeof(Guid)
-            || type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly) || type == typeof(TimeOnly);
+            || type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly) || type == typeof(TimeOnly)
+            || type == typeof(System.Net.IPAddress);
 
     /// <summary>The nullable type of a key that is an element of <paramref name="column"/>.</summary>
     public static Type ElementKeyType(AthenaColumn column)

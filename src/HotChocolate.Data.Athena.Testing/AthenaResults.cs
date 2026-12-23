@@ -26,7 +26,7 @@ public static class AthenaResults
     /// <param name="columns">The names of the columns, as the statement selects them (the name of the column, not of the property).</param>
     /// <param name="rows">
     /// The rows, each with a value for every column. A value is a string, a number, a <see cref="bool"/>, a <see cref="decimal"/>, a
-    /// <see cref="AthenaDecimal"/>, a <see cref="Guid"/>, a date, a time, a moment, <c>byte[]</c>, an enum or <c>null</c>; it is written the way
+    /// <see cref="AthenaDecimal"/>, a <see cref="Guid"/>, an <see cref="System.Net.IPAddress"/>, a date, a time, a moment, <c>byte[]</c>, an enum or <c>null</c>; it is written the way
     /// Athena prints it. What the library selects as JSON (arrays, rows, maps) is a string of JSON.
     /// </param>
     /// <exception cref="ArgumentException">A row has not as many values as there are columns, or a value is of a type that has no text.</exception>
@@ -134,6 +134,8 @@ public static class AthenaResults
             byte[] bytes => string.Join(' ', bytes.Select(b => b.ToString("x2", culture))),
             Enum member => EnumText(member),
             AthenaDecimal number => number.ToString(),
+            // The engine prints an address of ::ffff:0:0/96 as IPv4 and keeps no scope.
+            System.Net.IPAddress address => (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : new System.Net.IPAddress(address.GetAddressBytes())).ToString(),
             IFormattable number => number.ToString(null, culture),
             _ => throw new ArgumentException($"A value of {value.GetType().Name} has no text Athena would return: write it as a string.", nameof(value))
         };

@@ -28,7 +28,10 @@ public enum AthenaTypeKind
     Row,
 
     /// <summary><c>interval day to second</c>, a <see cref="TimeSpan"/> (TYPE-12). <c>interval year to month</c> is not a kind: a month has no length of a <see cref="TimeSpan"/>.</summary>
-    IntervalDayToSecond
+    IntervalDayToSecond,
+
+    /// <summary><c>ipaddress</c>, an <see cref="System.Net.IPAddress"/> (TYPE-13).</summary>
+    IpAddress
 }
 
 /// <summary>A field of a <c>row</c> (<c>struct</c>); a row whose fields have no names has none.</summary>
@@ -196,6 +199,7 @@ public sealed class AthenaDataType : IEquatable<AthenaDataType>
             AthenaTypeKind.Json => "json",
             AthenaTypeKind.Uuid => "uuid",
             AthenaTypeKind.IntervalDayToSecond => "interval day to second",
+            AthenaTypeKind.IpAddress => "ipaddress",
             AthenaTypeKind.Array => $"array({Element})",
             AthenaTypeKind.Map => $"map({Key}, {Value})",
             _ => $"row({string.Join(", ", Fields.Select(f => f.Name is null ? f.Type.ToString() : $"{f.Name} {f.Type}"))})"
@@ -300,6 +304,8 @@ public sealed class AthenaDataType : IEquatable<AthenaDataType>
                     return Of(AthenaTypeKind.Uuid);
                 case "interval":
                     return ReadInterval();
+                case "ipaddress":
+                    return Of(AthenaTypeKind.IpAddress);
                 case "array":
                     {
                         var closing = Open();

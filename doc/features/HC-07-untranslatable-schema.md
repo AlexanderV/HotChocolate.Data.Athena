@@ -101,6 +101,7 @@ public class Device
 - [SRC-13](SRC-13-sort-by-related-column.md) — Сортування за колонкою зв'язаного рядка
 - [TYPE-02](TYPE-02-complex-types.md) — Складні типи
 - [TYPE-12](TYPE-12-interval-timespan.md) — `TimeSpan` більше не вилучається зі схеми
+- [TYPE-13](TYPE-13-ipaddress.md) — `IPAddress` лишається в `where` і `order` (скаляр), а поля класу в схемі не з'являються
 
 ---
 

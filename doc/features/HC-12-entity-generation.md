@@ -142,6 +142,7 @@ File.WriteAllText($"{entity.ClassName}.cs", entity.Source);
 - [API-07](API-07-table-check-at-startup.md) — порівняння сутностей із таблицями каталогу при старті: згенерований клас можна зареєструвати й там
 - [TYPE-12](TYPE-12-interval-timespan.md) — Генератор пише `TimeSpan` для `interval day to second`
 - [SEC-16](SEC-16-sql-manifest.md) — До інструмента `athena-entities` додано підкоманду `manifest`
+- [TYPE-13](TYPE-13-ipaddress.md) — генератор пише `IPAddress` і `using System.Net;`
 
 ---
 

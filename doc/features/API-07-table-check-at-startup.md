@@ -86,6 +86,7 @@ The table `zoo_db.events` has no column `user_name` that `Event.UserName` is map
 - [TYPE-09](TYPE-09-column-naming-policy.md) — Політика іменування колонок: перевірка шукає колонки за нею
 - [HC-10](HC-10-untyped-rows.md) — Опис таблиці з каталогу (`IAthenaTableCatalog`) для рядків без класу
 - [TYPE-12](TYPE-12-interval-timespan.md) — Звірка колонки `interval day to second` з `TimeSpan`
+- [TYPE-13](TYPE-13-ipaddress.md) — `IPAddress` очікує колонку `ipaddress`; для тексту підказка про `TryCast` і `AthenaIpAddressTextConverter`; властивість `string` над `ipaddress` проходить
 
 ---
 

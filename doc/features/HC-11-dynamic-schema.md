@@ -112,6 +112,7 @@ builder.Services
 - [API-07](API-07-table-check-at-startup.md) — порівняння сутностей із таблицями каталогу при старті
 - [GQL-09](GQL-09-entity-key.md) — ключ сутності
 - [TYPE-12](TYPE-12-interval-timespan.md) — `interval day to second` у схемі з каталогу
+- [TYPE-13](TYPE-13-ipaddress.md) — колонка `ipaddress` динамічної таблиці має тип `IPAddress`
 
 ---
 

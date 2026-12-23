@@ -157,6 +157,7 @@ var query = rows.Create(definition);
 - [TYPE-06](TYPE-06-uuid-literal.md) — колонка `uuid`
 - [COST-02](COST-02-partition-filter-guard.md) — перевірка партицій
 - [TYPE-12](TYPE-12-interval-timespan.md) — `interval day to second` у рядках без класу
+- [TYPE-13](TYPE-13-ipaddress.md) — `AthenaTypeKind.IpAddress`: колонка `ipaddress` читається як `IPAddress`
 
 ---
 

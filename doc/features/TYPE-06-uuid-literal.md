@@ -48,6 +48,7 @@ SELECT "id" FROM "tokens" WHERE "uid" = UUID '3f2504e0-4f89-11d3-9a0c-0305e82c33
 - [TYPE-01](TYPE-01-scalar-types.md) — Скалярні типи
 - [TYPE-05](TYPE-05-value-converters.md) — Конвертери значень
 - [FLT-04](FLT-04-map-filters.md) — Фільтри за `map`
+- [TYPE-13](TYPE-13-ipaddress.md) — `IPADDRESS '…'` — ще один типізований літерал поруч з `UUID '…'`; параметром виконання не стає
 
 ---
 

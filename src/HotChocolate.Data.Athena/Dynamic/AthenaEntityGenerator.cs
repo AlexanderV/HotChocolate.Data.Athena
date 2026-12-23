@@ -73,6 +73,11 @@ public static class AthenaEntityGenerator
             text.AppendLine("using System.Text.Json;");
         }
 
+        if (types.SelectMany(Members).Any(p => Mentions(p.PropertyType, typeof(System.Net.IPAddress))))
+        {
+            text.AppendLine("using System.Net;");
+        }
+
         text.AppendLine("using HotChocolate.Data.Athena;");
         text.AppendLine();
 

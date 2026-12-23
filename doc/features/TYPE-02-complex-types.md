@@ -60,6 +60,7 @@ SELECT "id", CAST("tags" AS JSON) AS "tags", CAST("address" AS JSON) AS "address
 - [SRC-10](SRC-10-unnest-as-rows.md) — `UNNEST`: розгортання масиву в рядки як окреме поле
 - [TYPE-03](TYPE-03-row-subfield-projection.md) — Проєкція підполів `row`
 - [TYPE-12](TYPE-12-interval-timespan.md) — Інтервал у масиві, мапі й `row`
+- [TYPE-13](TYPE-13-ipaddress.md) — адреса в `array`, `map` і `row` перед `JSON` перетворюється на текст, бо `ipaddress` у `JSON` не перетворюється
 
 ---
 

@@ -36,6 +36,7 @@ internal static partial class AthenaCastTypes
             : type == typeof(DateTime) ? "timestamp"
             : type == typeof(DateTimeOffset) ? "timestamp with time zone"
             : type == typeof(Guid) ? "uuid"
+            : type == typeof(System.Net.IPAddress) ? "ipaddress"
             : null;
     }
 }

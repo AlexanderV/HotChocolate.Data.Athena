@@ -67,6 +67,7 @@ public class AnimalLog
 - SEC-14 — відкритий пункт [чекліста](../checklist.md): політика помилок для клієнта
 - [SRC-15](SRC-15-try-cast-columns.md) — Безпечне приведення брудних даних на боці рушія
 - [TYPE-05](TYPE-05-value-converters.md) — Конвертери значень: значення, яке конвертер не прочитав
+- [TYPE-13](TYPE-13-ipaddress.md) — текст, що не є адресою, дає `ATHENA_INVALID_VALUE`; з `UseNull` — `null`
 
 ---
 

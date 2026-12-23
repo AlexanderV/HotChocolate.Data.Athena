@@ -372,6 +372,7 @@
 | [TYPE-08](features/TYPE-08-records-and-constructors.md) records і конструктори | нічого: тип сутності й так видно в схемі | опис типу; `[AthenaConstructor]` — коли конструкторів із параметрами кілька однакової довжини | структури, `[SetsRequiredMembers]`-конструктор не перевірялися |
 | [TYPE-09](features/TYPE-09-column-naming-policy.md) іменування колонок | нічого: імена колонок клієнт не бачить, поля GraphQL не змінюються | `[AthenaColumnNaming]` на збірці чи типі; `[AthenaColumn("…")]` — виняток для властивості | вирази й предикати розробника не переписуються |
 | [TYPE-12](features/TYPE-12-interval-timespan.md) інтервал як `TimeSpan` | значення `Duration` (ISO 8601) у фільтрі й у відповіді | автоматично за типом властивості; `InvalidValueHandling` для значень, які не читаються | `interval year to month` не читається |
+| [TYPE-13](features/TYPE-13-ipaddress.md) тип `ipaddress` | значення `IpAddress` (рядок) у фільтрі, сортуванні й відповіді | автоматично за типом властивості `IPAddress`; для текстової колонки з адресами — `[AthenaColumn(TryCast = true)]` або `[AthenaConverter(typeof(AthenaIpAddressTextConverter))]`; `InvalidValueHandling` для значень, які не читаються | підмережі й CIDR (FLT-19), колонки розділу, ключі зв'язків і фільтр за значеннями `map` з адресами |
 
 ### GraphQL
 
@@ -520,7 +521,7 @@
 | Рівні серверного керування | DX-09 |
 | API Athena | API-28 – API-31, API-33 |
 | Вартість | COST-21 |
-| Джерела й типи | SRC-21, FLT-12, AGG-18, TYPE-11, TYPE-13 – TYPE-18 |
+| Джерела й типи | SRC-21, FLT-12, AGG-18, TYPE-11, TYPE-14 – TYPE-18 |
 | GraphQL і Hot Chocolate | GQL-22 – GQL-24, HC-14 |
 | Стійкість, спостережуваність, DX | PERF-10, PERF-16, OBS-07, OBS-10, DX-02, DX-05, DX-07, DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |

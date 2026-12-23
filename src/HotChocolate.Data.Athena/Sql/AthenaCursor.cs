@@ -10,7 +10,9 @@ public static class AthenaCursor
     // JSON has no NaN and no infinity, they are written as strings.
     private static readonly JsonSerializerOptions s_jsonOptions = new()
     {
-        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals
+        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals,
+        // An address is its text; the class has no form of its own that survives (TYPE-13).
+        Converters = { new Metadata.AthenaIpAddressJsonConverter() }
     };
 
     /// <param name="row">The entity the cursor points at.</param>

@@ -64,6 +64,7 @@ context.AthenaAggregate<Order, TagCount>("orders", g => g
 - [FLT-02](FLT-02-array-and-nested-filters.md) — Фільтри за масивами й вкладеними структурами
 - [AGG-12](AGG-12-grouping-sets.md) — `GROUPING SETS` з довільними наборами ключів
 - [SRC-10](SRC-10-unnest-as-rows.md) — `UNNEST`: розгортання масиву в рядки як окреме поле
+- [TYPE-13](TYPE-13-ipaddress.md) — `groupByElement` за елементами масиву адрес
 
 ---
 

@@ -42,6 +42,7 @@ WHERE (upper("species")) = 'LION' ORDER BY (upper("species")) ASC LIMIT 100
 - [SRC-11](SRC-11-select-as-source.md) — Довільний `SELECT` розробника як джерело
 - [SRC-14](SRC-14-expression-arguments.md) — Обчислювані колонки з аргументами поля
 - [SRC-15](SRC-15-try-cast-columns.md) — Безпечне приведення брудних даних
+- [TYPE-13](TYPE-13-ipaddress.md) — приклад `[AthenaColumn(TryCast = true)]` над текстовою колонкою з адресами
 
 ---
 

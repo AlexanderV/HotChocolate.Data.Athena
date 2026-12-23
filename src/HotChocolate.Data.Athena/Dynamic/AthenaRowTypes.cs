@@ -124,6 +124,7 @@ internal static class AthenaRowTypes
                 AthenaTypeKind.Date => typeof(DateOnly),
                 AthenaTypeKind.Time => typeof(TimeOnly),
                 AthenaTypeKind.IntervalDayToSecond => typeof(TimeSpan),
+                AthenaTypeKind.IpAddress => typeof(System.Net.IPAddress),
                 AthenaTypeKind.Timestamp => typeof(DateTime),
                 AthenaTypeKind.TimestampWithTimeZone => typeof(DateTimeOffset),
                 AthenaTypeKind.Json => typeof(JsonElement),

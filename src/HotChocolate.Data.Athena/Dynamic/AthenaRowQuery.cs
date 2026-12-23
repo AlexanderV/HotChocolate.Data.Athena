@@ -214,12 +214,16 @@ public sealed class AthenaRowQuery
             => @operator switch
             {
                 AthenaRowOperator.NotEqual => Expression.NotEqual(left, right),
-                AthenaRowOperator.Greater => Expression.GreaterThan(left, right),
-                AthenaRowOperator.GreaterOrEqual => Expression.GreaterThanOrEqual(left, right),
-                AthenaRowOperator.Less => Expression.LessThan(left, right),
-                AthenaRowOperator.LessOrEqual => Expression.LessThanOrEqual(left, right),
+                AthenaRowOperator.Greater => Expression.GreaterThan(left, right, false, Operator(left, nameof(AthenaIpAddress.Greater))),
+                AthenaRowOperator.GreaterOrEqual => Expression.GreaterThanOrEqual(left, right, false, Operator(left, nameof(AthenaIpAddress.GreaterOrEqual))),
+                AthenaRowOperator.Less => Expression.LessThan(left, right, false, Operator(left, nameof(AthenaIpAddress.Less))),
+                AthenaRowOperator.LessOrEqual => Expression.LessThanOrEqual(left, right, false, Operator(left, nameof(AthenaIpAddress.LessOrEqual))),
                 _ => throw new ArgumentOutOfRangeException(nameof(@operator), @operator, "Not a comparison of a value.")
             };
+
+        // An IPAddress has no operators to compare with (TYPE-13): the node says what it stands for, the translator reads that.
+        private static System.Reflection.MethodInfo? Operator(Expression operand, string name)
+            => operand.Type == typeof(System.Net.IPAddress) ? typeof(AthenaIpAddress).GetMethod(name) : null;
 
         // The value as the property has it: an int for a bigint column, the text of a date for a date column.
         private static object? Convert(AthenaColumn column, object? value)
@@ -245,6 +249,7 @@ public sealed class AthenaRowQuery
                     _ when type == typeof(DateOnly) && value is string text => DateOnly.Parse(text, CultureInfo.InvariantCulture),
                     _ when type == typeof(TimeOnly) && value is string text => TimeOnly.Parse(text, CultureInfo.InvariantCulture),
                     _ when type == typeof(TimeSpan) && value is string text => AthenaInterval.Parse(text),
+                    _ when type == typeof(System.Net.IPAddress) && value is string text => AthenaIpAddress.Parse(text),
                     _ when type == typeof(DateTime) && value is DateOnly date => date.ToDateTime(TimeOnly.MinValue),
                     _ when type == typeof(DateTime) && value is DateTimeOffset offset => offset.UtcDateTime,
                     _ when type == typeof(DateTime) && value is string text => DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),

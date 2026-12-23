@@ -50,6 +50,7 @@ WHERE "day" >= CAST(? AS DATE) AND "created" < CAST(? AS TIMESTAMP WITH TIME ZON
 - [API-08](API-08-query-length-limit.md) — Межа довжини SQL
 - [COST-02](COST-02-partition-filter-guard.md) — Обов'язкові фільтри за партиціями
 - [TYPE-12](TYPE-12-interval-timespan.md) — Літерал інтервалу параметром не стає
+- [TYPE-13](TYPE-13-ipaddress.md) — літерал `IPADDRESS '…'` лишається в тексті запиту
 
 ---
 

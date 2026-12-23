@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -14,7 +15,7 @@ public static class AthenaRowMapper
     [
         typeof(string), typeof(bool), typeof(byte), typeof(short), typeof(int), typeof(long),
         typeof(float), typeof(double), typeof(decimal), typeof(AthenaDecimal), typeof(Guid),
-        typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly), typeof(TimeOnly), typeof(TimeSpan)
+        typeof(DateTime), typeof(DateTimeOffset), typeof(DateOnly), typeof(TimeOnly), typeof(TimeSpan), typeof(IPAddress)
     ];
 
     // One set of converters per way of handling NaN and Infinity.
@@ -38,6 +39,7 @@ public static class AthenaRowMapper
                 new TextConverter<DateOnly>(),
                 new TextConverter<TimeOnly>(),
                 new TextConverter<TimeSpan>(),
+                new TextConverter<IPAddress>(),
                 new TextConverter<byte[]>(),
                 new DecimalConverter(),
                 new FloatConverter<double>(nonFinite),
@@ -529,6 +531,12 @@ public static class AthenaRowMapper
         if (type == typeof(TimeSpan))
         {
             return AthenaInterval.Parse(rawValue);
+        }
+
+        // ipaddress (TYPE-13)
+        if (type == typeof(IPAddress))
+        {
+            return AthenaIpAddress.Parse(rawValue);
         }
 
         if (type == typeof(byte[]))

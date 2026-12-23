@@ -68,6 +68,7 @@ SELECT "id", parse_duration("text") AS "elapsed" FROM "timings" WHERE (parse_dur
 - [API-21](API-21-typed-literal-parameters.md) — Дати й час як параметри виконання
 - [SRC-07](SRC-07-computed-and-pseudo-columns.md) — Обчислювані колонки
 - [HC-10](HC-10-untyped-rows.md), [HC-11](HC-11-dynamic-schema.md), [HC-12](HC-12-entity-generation.md) — Рядки без класу, схема й сутності з каталогу
+- [TYPE-13](TYPE-13-ipaddress.md) — `ipaddress` — третій типізований літерал поруч з `UUID '…'` та `INTERVAL`; параметром виконання не стає
 
 ---
 

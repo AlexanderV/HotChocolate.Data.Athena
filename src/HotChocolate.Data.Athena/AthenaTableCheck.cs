@@ -187,6 +187,7 @@ public sealed partial class AthenaTableChecker(
             "array" or "map" or "struct" or "row" => "complex",
             "json" => "json",
             "uuid" => "uuid",
+            "ipaddress" => "ipaddress",
             _ => null
         };
 
@@ -255,14 +256,25 @@ public sealed partial class AthenaTableChecker(
             // Text is read as well: a column of text that holds a TimeSpan the way .NET writes it.
             expected = ["interval", "text"];
         }
+        else if (type == typeof(System.Net.IPAddress))
+        {
+            // Text is read, but the engine compares an address with an address and not with text (TYPE-13).
+            expected = ["ipaddress"];
+        }
         else
         {
             return null;
         }
 
-        if (!expected.Contains(kind))
+        // The text of an address is a string, so a property of text reads a column of addresses (TYPE-13).
+        if (!expected.Contains(kind) && !(type == typeof(string) && kind == "ipaddress"))
         {
-            return $"the column is {Article(kind)} value, the property expects {string.Join(" or ", expected)}.";
+            var reason = $"the column is {Article(kind)} value, the property expects {string.Join(" or ", expected)}.";
+
+            return type == typeof(System.Net.IPAddress) && kind == "text"
+                ? $"{reason} A column of text is read with [AthenaColumn(TryCast = true)], which has the engine compare the addresses, "
+                    + $"or with [AthenaConverter(typeof({nameof(AthenaIpAddressTextConverter)}))], which compares the text."
+                : reason;
         }
 
         if (IntegerBits(type) is { } bits && ColumnBits(name) > bits)
@@ -285,7 +297,7 @@ public sealed partial class AthenaTableChecker(
         return null;
     }
 
-    private static string Article(string kind) => kind is "integer" || kind.StartsWith("interval", StringComparison.Ordinal) ? $"an {kind}" : $"a {kind}";
+    private static string Article(string kind) => kind is "integer" or "ipaddress" || kind.StartsWith("interval", StringComparison.Ordinal) ? $"an {kind}" : $"a {kind}";
 
     private static int? IntegerBits(Type type)
         => type == typeof(byte) ? 8 : type == typeof(short) ? 16 : type == typeof(int) ? 32 : type == typeof(long) ? 64 : null;

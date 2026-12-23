@@ -82,6 +82,9 @@ public static class PrestoSqlFormatter
             case Enum member:
                 // A name, the value of [EnumMember] or a number, as the enum declares.
                 return FormatValue(AthenaEnumMap.For(member.GetType()).ToStored(member));
+            case System.Net.IPAddress address:
+                // ipaddress (TYPE-13): the engine compares it with an address, not with text
+                return AthenaIpAddress.Literal(address);
             case Guid:
                 return FormatString(value.ToString()!);
             case AthenaUuidLiteral uuid:

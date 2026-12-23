@@ -54,6 +54,7 @@ public static class AthenaRequestExecutorBuilderExtensions
 
             convention.BindRuntimeType<AthenaDecimal, ComparableOperationFilterInputType<AthenaDecimal>>();
             convention.BindRuntimeType<AthenaDecimal?, ComparableOperationFilterInputType<AthenaDecimal?>>();
+            convention.BindRuntimeType<System.Net.IPAddress, AthenaIpAddressOperationFilterInputType>();
 
             convention.Operation(AthenaFilterOperations.Matches).Name("matches");
             convention.Operation(AthenaFilterOperations.IEquals).Name("ieq");
@@ -144,6 +145,9 @@ public static class AthenaRequestExecutorBuilderExtensions
         {
             convention.AddDefaults();
 
+            // An address is one value, not an object to sort by its parts (TYPE-13).
+            convention.BindRuntimeType<System.Net.IPAddress, DefaultSortEnumType>();
+
             var operations = ignoreCase ? [.. AthenaSortOperations.All, .. AthenaSortOperations.IgnoreCase] : AthenaSortOperations.All;
 
             foreach (var (id, name) in operations)
@@ -167,11 +171,12 @@ public static class AthenaRequestExecutorBuilderExtensions
     }
 
     /// <summary>
-    /// Maps <see cref="AthenaDecimal"/> to the scalar <c>BigDecimal</c>. The scalar appears in the schema
-    /// only when a field uses the type. <see cref="AddAthenaFiltering"/> calls this already.
+    /// Maps <see cref="AthenaDecimal"/> to the scalar <c>BigDecimal</c> and <see cref="System.Net.IPAddress"/> (<c>ipaddress</c>, TYPE-13)
+    /// to the scalar <c>IpAddress</c>. A scalar appears in the schema only when a field uses its type.
+    /// <see cref="AddAthenaFiltering"/> calls this already.
     /// </summary>
     public static IRequestExecutorBuilder AddAthenaTypes(this IRequestExecutorBuilder builder)
-        => builder.BindRuntimeType<AthenaDecimal, AthenaDecimalType>().TryAddTypeInterceptor<AthenaTotalCountTypes>();
+        => builder.BindRuntimeType<AthenaDecimal, AthenaDecimalType>().BindRuntimeType<System.Net.IPAddress, AthenaIpAddressType>().TryAddTypeInterceptor<AthenaTotalCountTypes>();
 
     /// <summary>
     /// Declares a table set and adds the enum of its keys to the schema, <c>OrdersDataset</c> for the set <c>orders</c>,

@@ -214,6 +214,7 @@
 | [TYPE-08](TYPE-08-records-and-constructors.md) | Records і типи без конструктора за замовчуванням, `required` | бібліотека |
 | [TYPE-09](TYPE-09-column-naming-policy.md) | Політика іменування колонок: `snake_case` для збірки чи типу | сервер |
 | [TYPE-12](TYPE-12-interval-timespan.md) | Тип `interval day to second` як `TimeSpan` | бібліотека |
+| [TYPE-13](TYPE-13-ipaddress.md) | Тип `ipaddress` як `IPAddress`: скаляр `IpAddress`, літерал `IPADDRESS '…'`, порядок за адресою | бібліотека |
 
 ### GraphQL
 

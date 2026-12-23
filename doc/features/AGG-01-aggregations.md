@@ -65,6 +65,7 @@ FROM "logs" WHERE "zone" = 'A' GROUP BY "species" ORDER BY "count" DESC LIMIT 10
 - [AGG-13](AGG-13-statistical-aggregates.md) — Статистичні функції в полях агрегації
 - [TYPE-12](TYPE-12-interval-timespan.md) — Агрегати над `TimeSpan`
 - [BUG-36](BUG-36-group-pages-without-order.md) — Сторінки груп за `skip` мають порядок: порядок клієнта й ключі групування
+- [TYPE-13](TYPE-13-ipaddress.md) — ключ групи, `min`, `max`, `countDistinct`, `approxDistinct` для адрес; `sum`, `avg` і `approxPercentile` немає
 
 ---
 
