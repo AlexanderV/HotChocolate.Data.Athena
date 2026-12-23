@@ -52,7 +52,7 @@ var findings = await app.Services.GetRequiredService<AthenaWorkGroupChecker>().C
 
 - Потрібен дозвіл IAM `athena:GetWorkGroup`. Якщо workgroup прочитати не вдалося (немає дозволу, мережі, такого workgroup), це теж знахідка: у режимі `Fail` застосунок не запуститься.
 - Перевірка працює як `IHostedService`, тобто лише там, де є хост (`WebApplication`, `Host`). Старт хоста чекає на її завершення.
-- Перевіряється `AthenaOptions.WorkGroup` (або `primary`, якщо не задано) і перелічені в `AdditionalWorkGroups`. Workgroup, який резолвер передає у `.WithWorkGroup(...)`, бібліотека наперед не знає — додайте його в перелік.
+- Перевіряється `AthenaOptions.WorkGroup` (або `primary`, якщо не задано), workgroup класів пріоритету ([PERF-14](PERF-14-priority-classes.md)) і перелічені в `AdditionalWorkGroups`. Workgroup, який резолвер передає у `.WithWorkGroup(...)`, бібліотека наперед не знає — додайте його в перелік.
 - Перевірка одноразова. Якщо workgroup змінили після старту, про це скаже лише health check ([OBS-04](OBS-04-health-check.md)) — і тільки про стан.
 - `BytesScannedCutoffPerQuery` — єдина межа, що зупиняє запит під час виконання; бюджет шлюзу ([COST-04](COST-04-scan-budget.md)) рахує байти вже після завершення запиту.
 - Правила задаються глобально, для всіх перевірюваних workgroup однакові.

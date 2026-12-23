@@ -202,6 +202,13 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
     public AthenaPrestoExecutable<T> WithWorkGroup(string workGroup) => With(_query with { WorkGroup = workGroup });
 
     /// <summary>
+    /// Runs the query in the class <paramref name="priority"/> of the queue of the gateway (<see cref="AthenaOptions.PriorityClasses"/>,
+    /// PERF-14), instead of the one the layers give it: its workgroup and its place in the queue. A client that chooses a class with
+    /// <c>@athena(priority:)</c> may only go less urgent than this.
+    /// </summary>
+    public AthenaPrestoExecutable<T> WithPriority(string priority) => With(_query with { Priority = priority });
+
+    /// <summary>
     /// Limits the time the query may take altogether: waiting, retries, running and reading the result.
     /// The shorter of it and <see cref="AthenaOptions.TotalTimeout"/> applies.
     /// </summary>
@@ -1573,6 +1580,10 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         // is not cached (a changing function, a term of zero) has no window.
         var stale = AthenaMaxAge.Stale(_options.StaleWhileRevalidate, cacheDuration, AthenaMaxAge.Shortest(_scope?.MaxAge, _query.MaxAge));
 
+        // The class the server gave the query, or a less urgent one the client chose (PERF-14); the workgroup of the class comes
+        // after the one that was named for the query and before the one of the options.
+        var (priority, priorityClass) = AthenaPriorities.Resolve(_options, _query.Priority ?? _options.Priority, _scope?.Priority);
+
         // The runner has the global options only: what the layers of this query say travels with the statement.
         return statement with
         {
@@ -1580,7 +1591,8 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             Explainable = statement.Parameters.Count > 0 && _scope is { ExplainRequested: true }
                 ? PrestoSqlAntlrProcessor.ValidateAndOptimize(rawSql)
                 : null,
-            WorkGroup = _query.WorkGroup ?? _options.WorkGroup,
+            WorkGroup = _query.WorkGroup ?? priorityClass?.WorkGroup ?? _options.WorkGroup,
+            Priority = priority,
             OutputLocation = prefixed ? AthenaOutputLocation.Expand(_options.PrincipalOutputLocation!, principal!) : _options.OutputLocation,
             Timeout = _scope is null ? total : _scope.NarrowTimeout(total),
             QueryTimeout = _options.QueryTimeout,
@@ -1984,6 +1996,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             TraceId = Activity.Current is { IdFormat: ActivityIdFormat.W3C } activity ? activity.TraceId.ToString() : null,
             Table = _query.Table,
             WorkGroup = statement.WorkGroup,
+            Priority = statement.Priority,
             SqlFactory = _options.AuditDetail switch
             {
                 AthenaAuditDetail.Full => () => statement.Sql,

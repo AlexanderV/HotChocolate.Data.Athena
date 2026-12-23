@@ -24,6 +24,7 @@
 | `StoredResultMaxRows` | розмір збереженого результату ([API-04](API-04-stored-result-paging.md)) |
 | `RequirePartitionFilter`, `RequireAllPartitionFilters`, `RequireBoundedPartitionRanges` | вимога фільтра по партиції: хоча б за однією колонкою або за всіма ([COST-06](COST-06-partition-column-policy.md)); обидві межі діапазону ([COST-07](COST-07-partition-range-width.md)) |
 | `WorkGroup` | workgroup запиту |
+| `Priority` | клас запитів у черзі шлюзу, з його workgroup ([PERF-14](PERF-14-priority-classes.md)) |
 | `OutputLocation`, `PrincipalOutputLocation` | місце результатів у S3 і шаблон із `{principal}` для запитів суб'єкта ([TEN-03](TEN-03-output-location-per-principal.md)) |
 | `TotalTimeout` | загальний дедлайн; `Timeout.InfiniteTimeSpan` знімає його |
 | `QueryTimeout` | час одного виконання в Athena |
@@ -117,6 +118,7 @@ builder.Services.Configure<AthenaOptions>(builder.Configuration.GetSection("Athe
 - [SEC-05](SEC-05-filter-complexity-limits.md) — Обмеження складності фільтра
 - [BUG-12](BUG-12-total-timeout.md) — Загальний дедлайн запиту
 - [API-14](API-14-workgroup-per-query.md) — Workgroup, каталог і база на запит
+- [PERF-14](PERF-14-priority-classes.md) — `Priority` призначає клас запитам шаром
 - [PERF-02](PERF-02-single-flight-and-cache.md) — Об'єднання однакових запитів і кеш шлюзу
 - [HC-01](HC-01-settings-consistency-check.md) — Звірка таймаутів, `MaxLimit` і `DefaultLimit` рівнів із налаштуваннями Hot Chocolate
 - [COST-18](COST-18-operation-settings.md) — Налаштування й бюджет відомої операції

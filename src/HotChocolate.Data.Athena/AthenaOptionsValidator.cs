@@ -12,7 +12,7 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
 {
     public ValidateOptionsResult Validate(string? name, AthenaOptions options)
     {
-        var check = new Findings();
+        var check = new Findings(options.PriorityClasses);
 
         // Rows and offsets.
         check.Positive(nameof(options.DefaultLimit), options.DefaultLimit);
@@ -49,6 +49,13 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         {
             check.Positive($"{nameof(options.PrincipalConcurrency)}[\"{principal}\"]", queries);
         }
+
+        foreach (var (priority, priorityClass) in options.PriorityClasses)
+        {
+            check.PriorityClass($"{nameof(options.PriorityClasses)}[\"{priority}\"]", priority, priorityClass);
+        }
+
+        check.Priority(nameof(options.Priority), options.Priority);
         check.Positive(nameof(options.MaxQueriesPerRequest), options.MaxQueriesPerRequest);
         check.Positive(nameof(options.CacheMaxEntries), options.CacheMaxEntries);
         check.Positive(nameof(options.MaxPrincipalClients), options.MaxPrincipalClients);
@@ -240,9 +247,9 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
     }
 
     /// <summary>What is wrong with the settings a function returned for a user, with the same rules as for a layer in the options.</summary>
-    internal static IReadOnlyList<string> Check(AthenaUserSettings settings)
+    internal static IReadOnlyList<string> Check(AthenaUserSettings settings, AthenaOptions options)
     {
-        var check = new Findings();
+        var check = new Findings(options.PriorityClasses);
 
         check.Layer(nameof(settings.Query), settings.Query);
         check.Positive(nameof(settings.MaxScannedBytesPerRequest), settings.MaxScannedBytesPerRequest);
@@ -251,7 +258,7 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         return [.. check.Failures.Select(failure => failure["AthenaOptions.".Length..])];
     }
 
-    private sealed class Findings
+    private sealed class Findings(IDictionary<string, AthenaPriorityClass> classes)
     {
         // Athena reuses a result for 7 days at most.
         private static readonly TimeSpan s_longestReuse = TimeSpan.FromDays(7);
@@ -404,8 +411,40 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             }
         }
 
+        // A class: a name the schema can have, a workgroup that is named, a cap that is a number of queries.
+        public void PriorityClass(string at, string name, AthenaPriorityClass? priorityClass)
+        {
+            if (!AthenaPriorities.ValidName().IsMatch(name))
+            {
+                Fail($"{at} has a name that is not one of the schema: use letters, digits and \"_\", not starting with a digit.");
+            }
+
+            if (priorityClass is null)
+            {
+                Fail($"{at} must not be null.");
+                return;
+            }
+
+            Positive($"{at}.{nameof(priorityClass.MaxConcurrentQueries)}", priorityClass.MaxConcurrentQueries);
+
+            if (priorityClass.WorkGroup is { } workGroup && string.IsNullOrWhiteSpace(workGroup))
+            {
+                Fail($"{at}.{nameof(priorityClass.WorkGroup)} is empty: name the workgroup or leave it null.");
+            }
+        }
+
+        // The class a layer or the options assign has to be declared.
+        public void Priority(string at, string? name)
+        {
+            if (name is not null && !classes.ContainsKey(name))
+            {
+                Fail($"{at} (\"{name}\") is not a class of {nameof(AthenaOptions.PriorityClasses)}.");
+            }
+        }
+
         public void Layer(string at, AthenaSettings settings)
         {
+            Priority($"{at}.{nameof(settings.Priority)}", settings.Priority);
             Operators(at, settings.FilterOperators);
             Locations(at, settings.OutputLocation, settings.PrincipalOutputLocation);
             Positive($"{at}.{nameof(settings.DefaultLimit)}", settings.DefaultLimit);

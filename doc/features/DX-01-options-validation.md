@@ -33,6 +33,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 | --- | --- |
 | `DefaultLimit`, `MaxLimit` | додатні, `DefaultLimit` ≤ `MaxLimit` |
 | `MaxOffset`, `MaxQueuedQueries`, `MaxRetries`, `ScanEstimate`, `PartitionScanEstimates` | не від'ємні |
+| `PriorityClasses`, `Priority` ([PERF-14](PERF-14-priority-classes.md)) | ім'я класу — ім'я схеми (літери, цифри, `_`, не з цифри); `MaxConcurrentQueries` класу не менший за 1; `WorkGroup` не порожній; клас не `null`; `Priority` у параметрах, сутності, полі чи операції називає оголошений клас |
 | `MaxConcurrentQueries`, `CacheMaxEntries`, `MaxQueriesPerRequest`, `MaxPrincipalClients`, `StoredResultMaxRows`, `MaxQueryLength` | додатні |
 | межі в байтах: `MaxScannedBytesPerRequest`, `MaxScannedBytesPerQuery`, `DailyScanQuota`, `MonthlyScanQuota`, `MaxResultBytes`, `CacheMaxBytes` | додатні (`null` знімає межу) |
 | `PollInterval`, `QueryTimeout`, `StoredResultLifetime`, `PrincipalClientLifetime` | додатні; `MaxPollInterval` ≥ `PollInterval` |
@@ -82,6 +83,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 - [PERF-11](PERF-11-cache-invalidation.md) — `Invalidation` перевіряється під час старту
 - [PERF-12](PERF-12-stale-while-revalidate.md) — `StaleWhileRevalidate` і `RevalidationRetryAfter` перевіряються під час старту
 - [PERF-13](PERF-13-cache-warmup.md) — Параметри прогрівача перевіряються під час старту
+- [PERF-14](PERF-14-priority-classes.md) — Класи пріоритету й призначені класи перевіряються під час старту
 
 ---
 

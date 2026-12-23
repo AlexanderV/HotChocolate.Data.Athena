@@ -39,6 +39,7 @@ builder.Services.AddAthenaGateway(o =>
 - [PERF-05](PERF-05-circuit-breaker.md) — Кеш віддає відповіді й тоді, коли circuit breaker не пускає нових запитів до Athena
 - [PERF-07](PERF-07-distributed-cache.md) — Розподілений кеш: другий рівень, спільний для екземплярів, за кешем у пам'яті
 - [PERF-08](PERF-08-execution-index.md) — Індекс виконань: екземпляр без результату читає його з запиту іншого екземпляра
+- [PERF-14](PERF-14-priority-classes.md) — Кеш не розрізняє класи пріоритету, лише workgroup
 - [PERF-13](PERF-13-cache-warmup.md) — Кеш прогрівається заданими операціями до того, як спитає клієнт
 - [PERF-12](PERF-12-stale-while-revalidate.md) — Протермінований результат віддається ще певний час, поки він оновлюється у фоні
 - [PERF-11](PERF-11-cache-invalidation.md) — Скидання кешу за таблицею і повне, до кінця строку

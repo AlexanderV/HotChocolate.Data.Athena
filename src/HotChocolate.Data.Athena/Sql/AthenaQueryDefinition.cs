@@ -26,6 +26,9 @@ public sealed partial record AthenaQueryDefinition
     /// <summary>The workgroup to run in instead of the configured one.</summary>
     public string? WorkGroup { get; init; }
 
+    /// <summary>The class of the query in the queue of the gateway (PERF-14), instead of the one the layers give.</summary>
+    public string? Priority { get; init; }
+
     /// <summary>The time the query may take altogether, see <see cref="AthenaOptions.TotalTimeout"/>.</summary>
     public TimeSpan? Timeout { get; init; }
 

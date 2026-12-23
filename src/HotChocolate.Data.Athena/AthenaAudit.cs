@@ -130,6 +130,9 @@ public sealed record AthenaAuditEntry
 
     public string? WorkGroup { get; init; }
 
+    /// <summary>The class of the statement in the queue of the gateway (PERF-14), <c>null</c> for none.</summary>
+    public string? Priority { get; init; }
+
     /// <summary>The id of the query in Athena. For a result of the cache of the gateway, the id of the run that made it.</summary>
     public string? QueryExecutionId { get; init; }
 

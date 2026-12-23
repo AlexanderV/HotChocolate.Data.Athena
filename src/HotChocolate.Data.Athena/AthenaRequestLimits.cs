@@ -52,6 +52,12 @@ public sealed record AthenaRequestLimits
     /// </summary>
     public bool DryRun { get; init; }
 
+    /// <summary>
+    /// The class the client chose for the request, <c>@athena(priority: REPORT)</c> (PERF-14). Only the directive sets it: it is
+    /// a wish that holds when it is not more urgent than what the server assigned, not a limit of the server.
+    /// </summary>
+    internal string? Priority { get; init; }
+
     /// <summary>The smaller of every limit that both sides set; strict when either side is.</summary>
     public AthenaRequestLimits Narrow(AthenaRequestLimits? other)
         => other is null
@@ -65,7 +71,8 @@ public sealed record AthenaRequestLimits
                 Strict = Strict || other.Strict,
                 AsOf = Smaller(AsOf, other.AsOf),
                 Explain = Explain || other.Explain,
-                DryRun = DryRun || other.DryRun
+                DryRun = DryRun || other.DryRun,
+                Priority = other.Priority
             };
 
     internal static T? Smaller<T>(T? first, T? second) where T : struct, IComparable<T>
@@ -95,7 +102,8 @@ public sealed record AthenaRequestLimits
                 Strict = Value(context, directive, AthenaDirectiveType.Strict) is BooleanValueNode { Value: true },
                 AsOf = Moment(context, directive, AthenaDirectiveType.AsOf),
                 Explain = Value(context, directive, AthenaDirectiveType.Explain) is BooleanValueNode { Value: true },
-                DryRun = Value(context, directive, AthenaDirectiveType.DryRun) is BooleanValueNode { Value: true }
+                DryRun = Value(context, directive, AthenaDirectiveType.DryRun) is BooleanValueNode { Value: true },
+                Priority = Value(context, directive, AthenaDirectiveType.Priority) is EnumValueNode name ? name.Value : null
             });
         }
 
@@ -161,6 +169,12 @@ public sealed class AthenaDirectiveOptions
     /// <summary><c>maxAge</c>: the age in seconds a result may have.</summary>
     public bool MaxAge { get; set; } = true;
 
+    /// <summary>
+    /// <c>priority</c>: the class of the queue of the gateway for the request (PERF-14). Only there when the server has a class that a client
+    /// may choose (<see cref="AthenaPriorityClass.ClientSelectable"/>); a class more urgent than the server's is refused.
+    /// </summary>
+    public bool Priority { get; set; } = true;
+
     /// <summary><c>strict</c>: a <c>take</c> or <c>skip</c> above the limits of the server is an error, not lowered.</summary>
     public bool Strict { get; set; } = true;
 
@@ -188,6 +202,7 @@ internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : Dire
     public const string AsOf = "asOf";
     public const string Explain = "explain";
     public const string DryRun = "dryRun";
+    public const string Priority = "priority";
 
     protected override void Configure(IDirectiveTypeDescriptor descriptor)
     {
@@ -232,6 +247,13 @@ internal sealed class AthenaDirectiveType(AthenaDirectiveOptions options) : Dire
         {
             descriptor.Argument(DryRun).Type<BooleanType>()
                 .Description("The SQL is written and checked but not sent to Athena: the fields get no rows.");
+        }
+
+        // The enum has a value for every class a client may choose; without one it would have none.
+        if (options.Priority && AthenaPriorities.Selectable(descriptor.Extend().Context.Services).Count > 0)
+        {
+            descriptor.Argument(Priority).Type<AthenaPriorityType>()
+                .Description("The class of the queue of the gateway the operation runs in; never more urgent than the server gave it.");
         }
 
         if (options.Strict)

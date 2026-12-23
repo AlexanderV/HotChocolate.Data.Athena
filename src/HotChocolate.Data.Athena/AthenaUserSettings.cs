@@ -101,24 +101,25 @@ internal static class AthenaUserLayer
 
         return current => Check(
             provider.GetSettings(new AthenaUserSettingsContext(principal, current.Clone(), entityType, fieldKey, operationHash, services)),
-            principal)?.Query;
+            principal,
+            current)?.Query;
     }
 
     /// <summary>The budget the user has for the request, <c>null</c> without a provider.</summary>
     public static AthenaUserSettings? ForRequest(IServiceProvider? services, string? principal, AthenaOptions current, string? operationHash)
         => services?.GetService<IAthenaUserSettingsProvider>() is { } provider
-            ? Check(provider.GetSettings(new AthenaUserSettingsContext(principal, current.Clone(), null, null, operationHash, services)), principal)
+            ? Check(provider.GetSettings(new AthenaUserSettingsContext(principal, current.Clone(), null, null, operationHash, services)), principal, current)
             : null;
 
     // What the function returns is checked like a layer in the options: a wrong value stops the query, not the host.
-    private static AthenaUserSettings? Check(AthenaUserSettings? settings, string? principal)
+    private static AthenaUserSettings? Check(AthenaUserSettings? settings, string? principal, AthenaOptions options)
     {
         if (settings is null)
         {
             return null;
         }
 
-        var failures = AthenaOptionsValidator.Check(settings);
+        var failures = AthenaOptionsValidator.Check(settings, options);
 
         if (failures.Count > 0)
         {

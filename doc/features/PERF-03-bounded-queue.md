@@ -28,6 +28,7 @@ builder.Services.AddAthenaGateway(o =>
 
 ## Пов'язані пункти
 
+- [PERF-14](PERF-14-priority-classes.md) — Класи пріоритету: ранг і межа місць у цій черзі
 - [COST-23](COST-23-default-cost-limits.md) — Типові межі вартості
 - [TEN-06](TEN-06-fair-concurrency.md) — Суб'єкти отримують місця по черзі, з межею на суб'єкта
 - [BUG-29](BUG-29-strict-queue-limit.md) — Межа черги під сплеском

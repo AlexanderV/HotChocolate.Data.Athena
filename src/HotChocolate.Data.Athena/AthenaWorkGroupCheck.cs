@@ -52,7 +52,7 @@ public sealed class AthenaWorkGroupCheckOptions
     public bool RequireEnforcedConfiguration { get; set; }
 
     /// <summary>
-    /// The workgroups that are checked besides <see cref="AthenaOptions.WorkGroup"/>: those passed to <c>WithWorkGroup</c>.
+    /// The workgroups that are checked besides <see cref="AthenaOptions.WorkGroup"/> and those of <see cref="AthenaOptions.PriorityClasses"/>: those passed to <c>WithWorkGroup</c>.
     /// </summary>
     public IList<string> AdditionalWorkGroups { get; } = [];
 }
@@ -73,6 +73,7 @@ public sealed partial class AthenaWorkGroupChecker(IAmazonAthena athenaClient, I
         var findings = new List<string>();
         var workGroups = new[] { _options.WorkGroup ?? "primary" }
             .Concat(_options.WorkGroupCheck.AdditionalWorkGroups)
+            .Concat(_options.PriorityClasses.Values.Select(c => c.WorkGroup).OfType<string>())
             .Distinct(StringComparer.Ordinal);
 
         foreach (var name in workGroups)

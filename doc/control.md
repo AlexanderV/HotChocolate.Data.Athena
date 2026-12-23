@@ -428,6 +428,7 @@
 | [PERF-11](features/PERF-11-cache-invalidation.md) скидання кешу | мутації `invalidateAthenaTable(table:)` і `clearAthenaCache` лише після `AddAthenaCacheAdmin(allow)`; клієнт сам нічого не скидає | `IAthenaCacheInvalidator` (`InvalidateTableAsync`, `ClearAsync`); правило `allow` для запитів до мутацій (користувач, суб'єкт, таблиця); `Invalidation` (`Timeout`, `KeyPrefix`, `MarkLifetime`) для міток спільних шарів | скидання пам'яті інших екземплярів одним викликом; скидання за партицією; HTTP-endpoint |
 | [PERF-12](features/PERF-12-stale-while-revalidate.md) протермінований результат кешу | нічого; `maxAge` ([PERF-09](features/PERF-09-max-age-argument.md)) лише скорочує вікно | `StaleWhileRevalidate` і `RevalidationRetryAfter` у параметрах, шарах API-20 і `[AthenaSettings(StaleSeconds = …)]`; вимкнено за замовчуванням | оновлення розподілених шарів; окреме вікно для запитів, що не потрапили в кеш |
 | [PERF-13](features/PERF-13-cache-warmup.md) прогрівання кешу | нічого: клієнт лише знаходить готовий результат | `AddAthenaCacheWarmup` з переліком операцій (за текстом чи id збереженої), суб'єктами (`As`), `RunOnStart`, `StartDelay`, `Interval` (загальний і в операції), `Jitter`, `MaxConcurrency`; `IAthenaCacheWarmer` з коду | розподіл запусків між екземплярами; прогрівання всіх збережених операцій |
+| [PERF-14](features/PERF-14-priority-classes.md) класи пріоритету | `@athena(priority: REPORT)`: опустити запит на менш терміновий клас, який сервер дозволив обирати; терміновіший за призначений відхиляється | `PriorityClasses` (workgroup, `Rank`, `MaxConcurrentQueries`, `ClientSelectable`), `Priority` у параметрах і в шарах, `[AthenaSettings(Priority)]`, `WithPriority` | старіння запитів; узгодження черги між екземплярами; метрики за класами |
 
 ### Спостережуваність і аудит
 
@@ -484,7 +485,6 @@
 | AGG-17, SRC-23 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
 | SRC-28, SRC-25, GQL-19 | `sampleMethod`, тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | HC-16 | opt-in для дорогих полів | сервер вмикає на полі |
-| PERF-14 | клас пріоритету в директиві операції | сервер задає класи й хто який може обрати |
 | OBS-12 | клієнт просить статистику й вартість | сервер вирішує для кожного запиту (роль, середовище) |
 | API-12 | `@stream` | сервер вмикає на полі |
 | GQL-17, GQL-20 | підписка на стан запиту й на зміни | сервер вмикає, обмежує кількість і строк |
@@ -515,7 +515,7 @@
 | --- | --- | --- |
 | Фільтри рядків, авторизація колонок | 1 | нічого |
 | SQL-вирази обчислюваних колонок, довільний SQL | 2 | параметри виразу, які оголосив сервер ([SRC-14](features/SRC-14-expression-arguments.md)) |
-| Workgroup | 2 | клас пріоритету (PERF-14) |
+| Workgroup | 2 | клас пріоритету ([PERF-14](features/PERF-14-priority-classes.md)) |
 | Каталог, база, таблиця, `OutputLocation` | 2 | логічний набір даних з переліку сервера ([TEN-05](features/TEN-05-table-sets.md)) |
 | Які аргументи має поле і в яких межах | — | нічого: це схема, її задає сервер |
 | Параметри виконання, підпис курсорів, повтори, опитування, паралелізм | 4 | нічого: на відповідь не впливають |

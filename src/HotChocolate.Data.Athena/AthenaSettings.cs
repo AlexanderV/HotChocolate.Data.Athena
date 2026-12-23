@@ -208,6 +208,12 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.AuditDetail"/>
     public AthenaAuditDetail? AuditDetail { get; set; }
 
+    /// <summary>
+    /// The class of the queries (PERF-14, <see cref="AthenaOptions.PriorityClasses"/>): its workgroup and its place in the queue.
+    /// A name that is not declared is an error of the configuration. The narrower layer wins; a client may choose a less urgent class.
+    /// </summary>
+    public string? Priority { get; set; }
+
     /// <summary>Writes what is set into <paramref name="options"/>, which is a copy that belongs to one query.</summary>
     internal void ApplyTo(AthenaOptions options)
     {
@@ -281,6 +287,7 @@ public sealed class AthenaSettings
         options.InvalidValueHandling = InvalidValueHandling ?? options.InvalidValueHandling;
         options.NonFiniteNumberHandling = NonFiniteNumberHandling ?? options.NonFiniteNumberHandling;
         options.AuditDetail = AuditDetail ?? options.AuditDetail;
+        options.Priority = Priority ?? options.Priority;
 
         options.FilterLimits.MaxPredicates = Limit(MaxFilterPredicates, options.FilterLimits.MaxPredicates);
         options.FilterLimits.MaxDepth = Limit(MaxFilterDepth, options.FilterLimits.MaxDepth);
@@ -642,6 +649,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.WorkGroup;
         set => Settings.WorkGroup = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.Priority"/>
+    public string? Priority
+    {
+        get => Settings.Priority;
+        set => Settings.Priority = value;
     }
 
     /// <inheritdoc cref="AthenaSettings.OutputLocation"/>

@@ -19,7 +19,7 @@ public class FairQueueTests
     {
         var scheduler = new AthenaQueryScheduler(_options);
         var order = new List<string>();
-        var first = await scheduler.EnterAsync("a", CancellationToken.None);
+        var first = await scheduler.EnterAsync("a", null, CancellationToken.None);
 
         // Three queries of a, then one of b: b does not wait for all of a.
         var waiting = new[] { ("a", "a1"), ("a", "a2"), ("a", "a3"), ("b", "b1") }
@@ -37,7 +37,7 @@ public class FairQueueTests
     {
         var scheduler = new AthenaQueryScheduler(_options);
         var order = new List<string>();
-        var first = await scheduler.EnterAsync(null, CancellationToken.None);
+        var first = await scheduler.EnterAsync(null, null, CancellationToken.None);
 
         var waiting = new[] { (null, "n1"), (null, "n2"), ("b", "b1") }
             .Select(q => RunAsync(scheduler, q.Item1, q.Item2, order))
@@ -58,12 +58,12 @@ public class FairQueueTests
         _options.MaxConcurrentQueriesPerPrincipal = 2;
         var scheduler = new AthenaQueryScheduler(_options);
 
-        var a1 = await scheduler.EnterAsync("a", CancellationToken.None);
-        await scheduler.EnterAsync("a", CancellationToken.None);
-        var third = scheduler.EnterAsync("a", CancellationToken.None);
+        var a1 = await scheduler.EnterAsync("a", null, CancellationToken.None);
+        await scheduler.EnterAsync("a", null, CancellationToken.None);
+        var third = scheduler.EnterAsync("a", null, CancellationToken.None);
 
         // b still gets a place at once.
-        await scheduler.EnterAsync("b", CancellationToken.None).WaitAsync(s_wait);
+        await scheduler.EnterAsync("b", null, CancellationToken.None).WaitAsync(s_wait);
         Assert.False(third.IsCompleted);
 
         a1.Leave();
@@ -80,10 +80,10 @@ public class FairQueueTests
 
         for (var i = 0; i < 3; i++)
         {
-            await scheduler.EnterAsync("gold", CancellationToken.None).WaitAsync(s_wait);
+            await scheduler.EnterAsync("gold", null, CancellationToken.None).WaitAsync(s_wait);
         }
 
-        Assert.False(scheduler.EnterAsync("gold", CancellationToken.None).IsCompleted);
+        Assert.False(scheduler.EnterAsync("gold", null, CancellationToken.None).IsCompleted);
     }
 
     // A place a capped principal cannot take goes to the next one in turn.
@@ -94,10 +94,10 @@ public class FairQueueTests
         _options.MaxConcurrentQueriesPerPrincipal = 1;
         var scheduler = new AthenaQueryScheduler(_options);
 
-        var a = await scheduler.EnterAsync("a", CancellationToken.None);
-        var b = await scheduler.EnterAsync("b", CancellationToken.None);
-        var a2 = scheduler.EnterAsync("a", CancellationToken.None);
-        var c = scheduler.EnterAsync("c", CancellationToken.None);
+        var a = await scheduler.EnterAsync("a", null, CancellationToken.None);
+        var b = await scheduler.EnterAsync("b", null, CancellationToken.None);
+        var a2 = scheduler.EnterAsync("a", null, CancellationToken.None);
+        var c = scheduler.EnterAsync("c", null, CancellationToken.None);
 
         b.Leave();
 
@@ -117,10 +117,10 @@ public class FairQueueTests
         _options.MaxQueuedQueries = 1;
         var scheduler = new AthenaQueryScheduler(_options);
 
-        await scheduler.EnterAsync("a", CancellationToken.None);
-        _ = scheduler.EnterAsync("b", CancellationToken.None);
+        await scheduler.EnterAsync("a", null, CancellationToken.None);
+        _ = scheduler.EnterAsync("b", null, CancellationToken.None);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => scheduler.EnterAsync("c", CancellationToken.None));
+        var exception = await Assert.ThrowsAsync<GraphQLException>(() => scheduler.EnterAsync("c", null, CancellationToken.None));
 
         Assert.Equal(AthenaErrorCodes.Busy, exception.Errors[0].Code);
         Assert.Contains("1 queries are already waiting", exception.Message);
@@ -133,15 +133,15 @@ public class FairQueueTests
         _options.MaxQueuedQueries = 1;
         var scheduler = new AthenaQueryScheduler(_options);
 
-        var first = await scheduler.EnterAsync("a", CancellationToken.None);
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => scheduler.EnterAsync("b", CancellationToken.None));
+        var first = await scheduler.EnterAsync("a", null, CancellationToken.None);
+        var exception = await Assert.ThrowsAsync<GraphQLException>(() => scheduler.EnterAsync("b", null, CancellationToken.None));
 
         Assert.Contains("No query slot became free within", exception.Message);
 
         // Its place in the queue is free again, and the next query gets the place. Without the time limit: on a busy machine
         // the 50 ms could pass before the first query below gives its place back.
         _options.QueueTimeout = null;
-        var next = scheduler.EnterAsync("c", CancellationToken.None);
+        var next = scheduler.EnterAsync("c", null, CancellationToken.None);
         first.Leave();
         await next.WaitAsync(s_wait);
     }
@@ -152,9 +152,9 @@ public class FairQueueTests
         var scheduler = new AthenaQueryScheduler(_options);
         using var cancellation = new CancellationTokenSource();
 
-        var first = await scheduler.EnterAsync("a", CancellationToken.None);
-        var cancelled = scheduler.EnterAsync("b", cancellation.Token);
-        var next = scheduler.EnterAsync("c", CancellationToken.None);
+        var first = await scheduler.EnterAsync("a", null, CancellationToken.None);
+        var cancelled = scheduler.EnterAsync("b", null, cancellation.Token);
+        var next = scheduler.EnterAsync("c", null, CancellationToken.None);
 
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
@@ -168,9 +168,9 @@ public class FairQueueTests
     {
         var scheduler = new AthenaQueryScheduler(_options);
 
-        var first = await scheduler.EnterAsync("a", CancellationToken.None);
-        var second = scheduler.EnterAsync("b", CancellationToken.None);
-        var third = scheduler.EnterAsync("c", CancellationToken.None);
+        var first = await scheduler.EnterAsync("a", null, CancellationToken.None);
+        var second = scheduler.EnterAsync("b", null, CancellationToken.None);
+        var third = scheduler.EnterAsync("c", null, CancellationToken.None);
 
         first.Leave();
         first.Leave();
@@ -239,7 +239,7 @@ public class FairQueueTests
 
     private static async Task RunAsync(AthenaQueryScheduler scheduler, string? principal, string name, List<string> order)
     {
-        var place = await scheduler.EnterAsync(principal, CancellationToken.None);
+        var place = await scheduler.EnterAsync(principal, null, CancellationToken.None);
 
         lock (order)
         {

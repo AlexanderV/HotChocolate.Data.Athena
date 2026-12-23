@@ -579,6 +579,19 @@ public sealed class AthenaOptions
     public IDictionary<string, int> PrincipalConcurrency { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
 
     /// <summary>
+    /// The classes of queries in the queue of the gateway (PERF-14), by name: a workgroup, a place in the queue and a cap for each.
+    /// Empty (the default): there are no classes and the queue is what <see cref="MaxConcurrentQueriesPerPrincipal"/> makes it.
+    /// A name is a name of the schema too (letters, digits and <c>_</c>); the case does not matter.
+    /// </summary>
+    public IDictionary<string, AthenaPriorityClass> PriorityClasses { get; } = new Dictionary<string, AthenaPriorityClass>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The class of the queries that no layer gives another (<see cref="AthenaSettings.Priority"/>): a name from <see cref="PriorityClasses"/>;
+    /// <c>null</c> for none, which stands where rank 0 does.
+    /// </summary>
+    public string? Priority { get; set; }
+
+    /// <summary>
     /// The time a query may wait for a free slot before it is refused. 30 seconds by default;
     /// <c>null</c> lets it wait until its request is cancelled.
     /// </summary>

@@ -38,6 +38,7 @@ query ($budget: Long) @athena(maxScannedBytes: $budget) { orders { id } }
 | `maxScannedBytes` (від 1) | байти, які операція може просканувати | `MaxScannedBytesPerRequest` |
 | `maxQueries` (від 1) | кількість запитів до Athena в операції | `MaxQueriesPerRequest` |
 | `maxAge` (секунди, від 0) | вік результату: з кешу шлюзу й з повторного використання в Athena | `CacheDuration` і `ResultReuseMaxAge` |
+| `priority` (ім'я класу) | клас запитів у черзі шлюзу й його workgroup ([PERF-14](PERF-14-priority-classes.md)); лише клас, який сервер дозволив обирати й який не терміновіший за призначений; аргумент є, лише коли такий клас оголошено | клас, який призначив сервер |
 | `asOf` (дата й час) | момент, на який Iceberg-таблиці операції читаються в усіх її запитах ([SRC-17](SRC-17-consistent-read.md)) | `ConsistentRead` сутності; `MinAsOf` і `MaxAsOfAge` її політики |
 | `strict` (`true` / `false`) | `take` понад `MaxLimit` і `skip` понад `MaxOffset` відхиляються, а не зменшуються ([COST-22](COST-22-limit-overflow-policy.md)) | `TakeOverLimit` і `SkipOverLimit`: відмова будь-якої зі сторін |
 
@@ -78,6 +79,7 @@ builder.Services.AddSingleton<IAthenaRequestLimitsProvider, HeaderLimits>();
 - [PERF-09](PERF-09-max-age-argument.md) — аргумент `maxAge` поля, коротший з двох віків діє; OBS-12 — відкритий пункт [чекліста](../checklist.md); [COST-18](COST-18-operation-settings.md) і [TEN-04](TEN-04-user-settings.md) — зроблено
 - [SRC-17](SRC-17-consistent-read.md) — Єдиний момент часу для запитів одного GraphQL-запиту
 - [GQL-14](GQL-14-explain-and-dry-run.md) — `explain` і `dryRun` директиви
+- [PERF-14](PERF-14-priority-classes.md) — аргумент `priority`: клас запитів у черзі шлюзу
 
 ---
 

@@ -48,6 +48,7 @@ builder.Services.AddAthenaAuditLog();   // ILogger, категорія HotChocol
 | `Operation`, `OperationType` | ім'я операції (`null` в анонімної) і її вид: `query`, `mutation` |
 | `Field`, `Path` | координати поля (`Query.orders`) і шлях до нього у відповіді без індексів (`orders.items`) |
 | `TraceId` | ідентифікатор трасування поточної `Activity` (для запиту HTTP — `Activity` ASP.NET Core, але вона є, лише коли хтось її слухає, наприклад OpenTelemetry); `null`, коли активності немає. Зв'язок із трасуванням ([OBS-03](OBS-03-response-statistics-and-opentelemetry.md)) |
+| `Priority` | клас запиту в черзі шлюзу ([PERF-14](PERF-14-priority-classes.md)), `null` без класу |
 | `Table`, `WorkGroup` | таблиця, яку читає запит, у тому вигляді, в якому вона стоїть в SQL (`"events"`, `"analytics"."events"`), і workgroup, у якому запит виконано |
 | `QueryExecutionId`, `DataScannedInBytes`, `ReusedPreviousResult`, `FromCache` | ідентифікатор в Athena, просканований обсяг (нуль для результату з кешу шлюзу чи повторно використаного в Athena), чи результат узято без запиту |
 | `Revalidation` | запис про оновлення протермінованого результату кешу ([PERF-12](PERF-12-stale-while-revalidate.md)): його запустив кеш від імені запиту, який отримав старий результат, а не клієнт; для запитів клієнта `false` |
@@ -126,6 +127,7 @@ public class Patient { … }
 - [OBS-03](OBS-03-response-statistics-and-opentelemetry.md) — `TraceId` зв'язує запис із трасуванням
 - [PERF-12](PERF-12-stale-while-revalidate.md) — оновлення протермінованого результату має запис із `Revalidation = true`
 - [PERF-13](PERF-13-cache-warmup.md) — запити прогрівача мають запис із `Warmup = true`
+- [PERF-14](PERF-14-priority-classes.md) — запис має `Priority` — клас запиту в черзі
 - [TEN-01](TEN-01-client-per-principal.md) — суб'єкт запиту (`Principal`)
 - [TEN-02](TEN-02-scan-quota.md) — квота; відмова квоти — запис `Refused`
 - [API-20](API-20-settings-layers.md) — шари налаштувань, до яких належить `AuditDetail`

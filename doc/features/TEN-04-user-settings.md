@@ -69,6 +69,7 @@ builder.Services.AddAthenaUserSettings(context =>
 
 ## Пов'язані пункти
 
+- [PERF-14](PERF-14-priority-classes.md) — Функція може призначити користувачу клас пріоритету (`Priority`)
 - [API-20](API-20-settings-layers.md) — Шари серверних налаштувань
 - [COST-18](COST-18-operation-settings.md) — Налаштування й бюджет відомої операції
 - [TEN-01](TEN-01-client-per-principal.md) — Клієнт Athena на орендаря чи користувача

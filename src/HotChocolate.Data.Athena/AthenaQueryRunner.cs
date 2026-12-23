@@ -284,7 +284,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         try
         {
             // Waits for a free place, but neither in an unbounded queue nor forever; the principals take turns.
-            place = await _scheduler.EnterAsync(statement.Principal, cancellationToken);
+            place = await _scheduler.EnterAsync(statement.Principal, statement.Priority, cancellationToken);
         }
         catch (OperationCanceledException) when (IsDeadline(deadline, caller))
         {

@@ -16,6 +16,13 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     /// <summary>The workgroup to run in instead of <see cref="AthenaOptions.WorkGroup"/>.</summary>
     public string? WorkGroup { get; init; }
 
+    /// <summary>
+    /// The class of the statement in the queue of the gateway (<see cref="AthenaOptions.PriorityClasses"/>, PERF-14): the place of its
+    /// rank and its cap. <c>null</c> for none. The workgroup of the class is not taken from here: the executables of the gateway write
+    /// it into <see cref="WorkGroup"/>. A name that is not declared is an error.
+    /// </summary>
+    public string? Priority { get; init; }
+
     // The statement with the values in their places, for the plan of a statement with parameters (GQL-14).
     internal string? Explainable { get; init; }
 

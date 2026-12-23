@@ -289,6 +289,9 @@ public sealed class AthenaRequestScope(
     /// <summary>The age the request accepts at the most (<c>@athena(maxAge:)</c>), <c>null</c> when it says nothing.</summary>
     internal TimeSpan? MaxAge => _limits.MaxAge;
 
+    /// <summary>The class the client chose for the request (<c>@athena(priority:)</c>, PERF-14), <c>null</c> when it chose none.</summary>
+    internal string? Priority => _limits.Priority;
+
     private AthenaWarmupMode? _warmup;
 
     /// <summary>
