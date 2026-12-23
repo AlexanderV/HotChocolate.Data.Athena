@@ -30,7 +30,7 @@ public sealed class CachingAthenaQueryRunner(
     IAthenaExecutionIndex? index = null,
     IAthenaInvalidationMarks? marks = null,
     AthenaMetricTags? metricTags = null)
-    : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IAthenaHistoryRunner, IAthenaPartitionRunner, IAthenaCacheInvalidator
+    : IAthenaQueryRunner, IAthenaStoredResultRunner, IAthenaJobRunner, IAthenaHistoryRunner, IAthenaPartitionRunner, IAthenaNamedQueryRunner, IAthenaCacheInvalidator
 {
     // Expired results are looked for at most this often: every call would walk the whole cache.
     private static readonly TimeSpan s_sweepInterval = TimeSpan.FromSeconds(1);
@@ -258,6 +258,17 @@ public sealed class CachingAthenaQueryRunner(
         => (inner as IAthenaPartitionRunner
             ?? throw new NotSupportedException($"{inner.GetType().Name} cannot read tables: it does not implement {nameof(IAthenaPartitionRunner)}."))
             .GetPartitionTableAsync(table, principal, cancellationToken);
+
+    // The named queries are text, not results: what the gateway reads of them it keeps in its own place (API-27).
+    public Task<AthenaNamedQuery?> GetNamedQueryAsync(string namedQueryId, string? principal, CancellationToken cancellationToken = default)
+        => NamedQueries.GetNamedQueryAsync(namedQueryId, principal, cancellationToken);
+
+    public Task<IReadOnlyList<AthenaNamedQuery>> FindNamedQueriesAsync(string name, string? workGroup, string? principal, CancellationToken cancellationToken = default)
+        => NamedQueries.FindNamedQueriesAsync(name, workGroup, principal, cancellationToken);
+
+    private IAthenaNamedQueryRunner NamedQueries
+        => inner as IAthenaNamedQueryRunner
+            ?? throw new NotSupportedException($"{inner.GetType().Name} cannot read named queries: it does not implement {nameof(IAthenaNamedQueryRunner)}.");
 
     private IAthenaHistoryRunner History
         => inner as IAthenaHistoryRunner

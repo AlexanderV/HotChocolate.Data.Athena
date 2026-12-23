@@ -29,7 +29,7 @@ builder.Services.AddAthenaGateway(o =>
 | `Start` | `StartQueryExecution` (також запуск у фоні, [API-10](API-10-long-running-queries.md)) |
 | `Status` | `GetQueryExecution`, `BatchGetQueryExecution` (опитування стану, [API-09](API-09-batch-status-polling.md)) |
 | `Results` | `GetQueryResults` (читання результату й сторінки збереженого результату) |
-| `Other` | `StopQueryExecution`, `ListQueryExecutions`, `GetQueryRuntimeStatistics` ([API-16](API-16-query-history.md)) |
+| `Other` | `StopQueryExecution`, `ListQueryExecutions`, `GetQueryRuntimeStatistics` ([API-16](API-16-query-history.md)), `GetNamedQuery`, `ListNamedQueries`, `BatchGetNamedQuery` ([API-27](API-27-named-queries.md)) |
 
 ## Особливості й обмеження
 
@@ -51,6 +51,7 @@ builder.Services.AddAthenaGateway(o =>
 - [PERF-15](PERF-15-resilience-policy.md) — Політика викликів ззовні: кожна спроба конвеєра чекає свого місця під обмежувачем
 - [HC-09](HC-09-diagnostic-event-listener.md) — Виклик, який чекав обмежувача, приходить слухачеві як `ApiThrottled` із `Source = Gateway`
 - [API-32](API-32-sdk-retries.md) — обмежувач бачить лише спроби шлюзу, запити SDK токен не беруть; з `MaxErrorRetry = 0` кожен запит бере токен
+- [API-27](API-27-named-queries.md) — виклики named queries входять у вид `Other`
 
 ---
 

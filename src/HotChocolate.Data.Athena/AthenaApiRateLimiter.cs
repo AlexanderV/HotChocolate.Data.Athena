@@ -33,7 +33,7 @@ public sealed class AthenaApiRateLimits
     /// <summary><c>GetQueryResults</c>.</summary>
     public AthenaApiRate? Results { get; set; }
 
-    /// <summary>The rest: <c>StopQueryExecution</c>, <c>ListQueryExecutions</c>, <c>GetQueryRuntimeStatistics</c>.</summary>
+    /// <summary>The rest: <c>StopQueryExecution</c>, <c>ListQueryExecutions</c>, <c>GetQueryRuntimeStatistics</c>, <c>GetNamedQuery</c>, <c>ListNamedQueries</c>, <c>BatchGetNamedQuery</c>.</summary>
     public AthenaApiRate? Other { get; set; }
 }
 
@@ -49,7 +49,7 @@ public enum AthenaApiCall
     /// <summary><c>GetQueryResults</c>.</summary>
     Results,
 
-    /// <summary>The rest: <c>StopQueryExecution</c>, <c>ListQueryExecutions</c>, <c>GetQueryRuntimeStatistics</c>, <c>GetTableMetadata</c>.</summary>
+    /// <summary>The rest: <c>StopQueryExecution</c>, <c>ListQueryExecutions</c>, <c>GetQueryRuntimeStatistics</c>, <c>GetTableMetadata</c>, <c>GetNamedQuery</c>, <c>ListNamedQueries</c>, <c>BatchGetNamedQuery</c>.</summary>
     Other
 }
 

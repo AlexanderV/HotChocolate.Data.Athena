@@ -152,6 +152,17 @@ Athena__PreviousCursorSigningKeys__0=bm92aWogcGVyZXNoaXlub2sga2x5dWNo
     "MaxResultBytes": 52428800,
     "ScanEstimate": 1073741824,
     "PartitionScanEstimates": { "day": 104857600, "region": 1048576 },
+    "NamedQueryCacheTime": "00:10:00",
+    "NamedQueries": {
+      "daily": {
+        "Name": "daily report",
+        "WorkGroup": "primary",
+        "Tables": [ "sales" ],
+        "Sha256": [ "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08" ],
+        "CacheTime": "00:01:00"
+      },
+      "by-id": { "Id": "0cc175b9-c0f1-b6a8-31cb-a2ee9f2a3f10", "Tables": [ "sales" ] }
+    },
     "DailyScanQuota": 1099511627776,
     "MonthlyScanQuota": 10995116277760,
     "AllowQueriesWithoutQuotaStore": true,

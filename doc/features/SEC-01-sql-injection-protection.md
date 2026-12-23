@@ -43,6 +43,7 @@ SELECT "id" FROM "zoo_db"."analytics_logs" WHERE "species" = 'li''on; DROP TABLE
 - [TEN-05](TEN-05-table-sets.md) — Безпечний вибір таблиці: набір таблиць із білим списком
 - [DX-03](DX-03-roslyn-analyzers.md) — `ATHENA002`: SQL-текст, зібраний з рядків
 - [FLT-13](FLT-13-like-operator.md) — Шаблон `like` — літерал, зіпсований шаблон відхиляється
+- [API-27](API-27-named-queries.md) — текст named query проходить той самий guard «один `SELECT`», `?` відхиляються
 
 ---
 

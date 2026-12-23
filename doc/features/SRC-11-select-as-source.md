@@ -74,6 +74,7 @@ WHERE "orders" >= 2 ORDER BY "total" DESC LIMIT 100
 - [API-03](API-03-execution-parameters.md) — Параметризоване виконання
 - [SRC-20](SRC-20-union-of-tables.md) — Одне поле над кількома таблицями одного типу (`UNION ALL`)
 - [DX-03](DX-03-roslyn-analyzers.md) — `ATHENA002`: SQL-текст, зібраний з рядків
+- [API-27](API-27-named-queries.md) — текст збереженого named query як джерело: затверджений хешем, таблиці з оголошення
 
 ---
 

@@ -19,6 +19,8 @@ public static class AthenaErrorCodes
     public const string InvalidSql = "ATHENA_INVALID_SQL";
     public const string JobNotFinished = "ATHENA_JOB_NOT_FINISHED";
     public const string LimitTooLarge = "ATHENA_LIMIT_TOO_LARGE";
+    public const string NamedQueryChanged = "ATHENA_NAMED_QUERY_CHANGED";
+    public const string NamedQueryNotFound = "ATHENA_NAMED_QUERY_NOT_FOUND";
     public const string NullValue = "ATHENA_NULL_VALUE";
     public const string OffsetTooLarge = "ATHENA_OFFSET_TOO_LARGE";
     public const string PartitionFilterRequired = "ATHENA_PARTITION_FILTER_REQUIRED";

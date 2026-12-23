@@ -511,6 +511,21 @@ public sealed class AthenaOptions
     public AthenaApiRateLimits ApiRateLimits { get; set; } = new();
 
     /// <summary>
+    /// The named queries of Athena (saved queries) the gateway may run (API-27), by the name the server gives them in its code: what
+    /// <c>AddAthenaNamedQuery</c> declares. Empty by default: the gateway reads no named query that is not declared here, and
+    /// never lists what the account has. Each one says which named query it is (<see cref="AthenaNamedQueryOptions.Name"/> or
+    /// <see cref="AthenaNamedQueryOptions.Id"/>), what its text may read and which text is approved.
+    /// </summary>
+    public IDictionary<string, AthenaNamedQueryOptions> NamedQueries { get; } = new Dictionary<string, AthenaNamedQueryOptions>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// How long the text of a named query that was read stays in the memory of the gateway before Athena is asked again (API-27):
+    /// whoever may edit the named query changes what the gateway runs within this time. Five minutes by default; zero asks
+    /// for every query. A named query can say another time (<see cref="AthenaNamedQueryOptions.CacheTime"/>).
+    /// </summary>
+    public TimeSpan NamedQueryCacheTime { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
     /// The most rows <c>totalCount</c> counts: the count reads one row more than this and stops, and a result
     /// above it is reported as this number with <c>totalCountCapped: true</c>, "more than N". <c>null</c>, the default,
     /// counts every row, which on a big table scans all of it. Can differ per entity and per field

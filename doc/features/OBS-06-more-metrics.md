@@ -64,6 +64,7 @@ builder.Services.AddOpenTelemetry()
 - [PERF-03](PERF-03-bounded-queue.md) — Черга шлюзу
 - [PERF-15](PERF-15-resilience-policy.md) — Політика викликів ззовні
 - [API-32](API-32-sdk-retries.md) — `athena.api.throttled` рахує спроби шлюзу, а не запити SDK
+- [API-27](API-27-named-queries.md) — виклики named queries рахуються під `call=other` в `athena.api.rate_limited` і `athena.api.throttled`
 
 ---
 

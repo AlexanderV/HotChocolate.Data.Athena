@@ -66,6 +66,7 @@
 | [API-23](API-23-sql-attribution.md) | Коментар-атрибуція на початку SQL | сервер |
 | [API-24](API-24-failure-metrics.md) | Категорія й тип помилки Athena як теги метрики | бібліотека |
 | [API-25](API-25-api-rate-limit.md) | Обмежувач частоти викликів API | сервер |
+| [API-27](API-27-named-queries.md) | Збережені запити Athena (named queries) як поля GraphQL | клієнт у межах сервера |
 | [API-32](API-32-sdk-retries.md) | Повтори AWS SDK й повтори шлюзу: `SdkRetries` | сервер |
 
 ### Вартість і партиції

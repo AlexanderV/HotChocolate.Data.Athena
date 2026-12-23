@@ -64,6 +64,7 @@ builder.Services.AddAthenaResilience("athena-calls");
 - [HC-09](HC-09-diagnostic-event-listener.md) — Подія `ApiThrottled`
 - [DX-04](DX-04-testing-package.md) — Пакет для тестів лишає клієнта AWS осторонь; підставного `IAmazonAthena` немає
 - [API-32](API-32-sdk-retries.md) — з політикою повтори SDK варто вимкнути (`SdkRetries.MaxErrorRetry = 0`), інакше кожна спроба конвеєра — кілька запитів; старт попереджає
+- [API-27](API-27-named-queries.md) — виклики named queries (`GetNamedQuery`, `ListNamedQueries`, `BatchGetNamedQuery`, вид `Other`) проходять `IAthenaCallPolicy`
 
 ---
 

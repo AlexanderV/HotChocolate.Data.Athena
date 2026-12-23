@@ -98,6 +98,7 @@ var sources = AthenaSqlSources.Read(query.Print());
 - [SEC-10](SEC-10-column-masking.md) — Маскування колонок
 - [FLT-05](FLT-05-json-field-filters.md) — Фільтри за JSON у рядковій колонці
 - [SRC-11](SRC-11-select-as-source.md) — Довільний `SELECT` розробника як джерело
+- [API-27](API-27-named-queries.md) — таблиці в тексті named query перевіряє оголошення (`Tables`, `Sha256`), а не `AllowedTables`; функції — як для SRC-11
 
 ---
 
