@@ -24,6 +24,8 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     private readonly ILogger _logger;
     private readonly AthenaQueryScheduler _scheduler;
     private readonly AthenaDiagnosticEvents _events;
+    private readonly ILogger _slowQueryLog;
+    private readonly TimeProvider _time;
     private readonly AthenaStatusPoller? _poller;
     private readonly AthenaApiRateLimiter?[] _limiters;
     private readonly AthenaCircuitBreaker? _breaker;
@@ -46,6 +48,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     /// <param name="timeProvider">The clock of the circuit breaker (PERF-05).</param>
     /// <param name="callPolicy">Runs the calls to the Athena API the way the application says; without it the gateway retries the throttled calls itself (PERF-15).</param>
     /// <param name="metricTags">The tags of the dimensions of the metrics; shared with the cache of the gateway so that both keep to one limit of values (OBS-05).</param>
+    /// <param name="loggerFactory">Gives the logger of the slow queries its own category (<see cref="AthenaSlowQueryLog.Category"/>, OBS-08); without it the entries go to <paramref name="logger"/>.</param>
     public AthenaQueryRunner(
         IAmazonAthena athenaClient,
         IOptions<AthenaOptions> options,
@@ -56,7 +59,8 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         IEnumerable<IAthenaDiagnosticEventListener>? listeners = null,
         TimeProvider? timeProvider = null,
         IAthenaCallPolicy? callPolicy = null,
-        AthenaMetricTags? metricTags = null)
+        AthenaMetricTags? metricTags = null,
+        ILoggerFactory? loggerFactory = null)
     {
         _options = options.Value;
         _policy = callPolicy;
@@ -66,6 +70,8 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             athenaClient,
             clientFactory is null ? null : new AthenaSdkRetryReporter(clientFactory, _options, callPolicy is not null, _logger),
             _options);
+        _slowQueryLog = loggerFactory?.CreateLogger(AthenaSlowQueryLog.Category) ?? _logger;
+        _time = timeProvider ?? TimeProvider.System;
         _events = new AthenaDiagnosticEvents(listeners, _logger);
         _scheduler = new AthenaQueryScheduler(_options);
         _breaker = _options.CircuitBreaker is { } breaker
@@ -186,13 +192,15 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     private async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, bool readRows, CancellationToken cancellationToken)
     {
         var run = new Run { Tags = _metricTags.For(statement) };
-        var begun = Stopwatch.GetTimestamp();
+        var begun = _time.GetTimestamp();
 
         try
         {
             var result = await ExecuteAsync(statement, readRows, run, cancellationToken);
+            var elapsed = _time.GetElapsedTime(begun);
 
-            Complete(statement, run, begun, AthenaQueryOutcome.Succeeded, result.Statistics, null);
+            Complete(statement, run, elapsed, AthenaQueryOutcome.Succeeded, result.Statistics, null);
+            WatchQuery(statement, run, elapsed, AthenaQueryOutcome.Succeeded, result, readRows, null, null);
 
             return result;
         }
@@ -203,7 +211,10 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                 : code == AthenaErrorCodes.QueryTimeout ? AthenaQueryOutcome.TimedOut
                 : AthenaQueryOutcome.Failed;
 
-            Complete(statement, run, begun, outcome, null, code);
+            var elapsed = _time.GetElapsedTime(begun);
+
+            Complete(statement, run, elapsed, outcome, null, code);
+            WatchQuery(statement, run, elapsed, outcome, null, rowsRead: false, code, ex);
 
             throw;
         }
@@ -212,7 +223,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     private void Complete(
         AthenaStatement statement,
         Run run,
-        long begun,
+        TimeSpan elapsed,
         AthenaQueryOutcome outcome,
         AthenaQueryStatistics? statistics,
         string? errorCode)
@@ -221,7 +232,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                 Describe(statement),
                 statement.Principal,
                 outcome,
-                Stopwatch.GetElapsedTime(begun),
+                elapsed,
                 run.Attempts,
                 statistics?.QueryExecutionId ?? run.QueryExecutionId,
                 statistics?.DataScannedInBytes ?? 0,

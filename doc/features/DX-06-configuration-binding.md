@@ -245,6 +245,7 @@ Athena__PreviousCursorSigningKeys__0=bm92aWogcGVyZXNoaXlub2sga2x5dWNo
     "MetricDimensionLimit": 50,
     "LogScopes": false,
     "LogScopePrincipal": true,
+    "SlowQueries": { "SlowThreshold": "00:00:30", "ExpensiveThresholdBytes": 10737418240, "ExpensiveThresholdPrice": 0.5, "Level": "Error" },
     "SdkRetries": {
       "MaxErrorRetry": 1,
       "Mode": "Adaptive",
@@ -278,6 +279,7 @@ Athena__PreviousCursorSigningKeys__0=bm92aWogcGVyZXNoaXlub2sga2x5dWNo
         "TakeOverLimit": "Refuse",
         "SkipOverLimit": "Clamp",
         "SortIgnoreCase": false,
+        "SlowQueries": { "SlowThreshold": "00:00:05", "Level": "Information" },
         "NegationMatchesNull": false,
         "JoinRelations": true,
         "BatchByKey": true,

@@ -144,6 +144,13 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     /// <summary>The name of the GraphQL operation the statement was made for; a dimension of the metrics, like <see cref="Table"/>.</summary>
     public string? Operation { get; init; }
 
+    /// <summary>
+    /// What the end of the query needs to judge it against the thresholds of the server (<see cref="AthenaOptions.SlowQueries"/>, OBS-08): the
+    /// thresholds and the audit detail of the layers of its query, and where in the request it comes from. <c>null</c> for a statement that
+    /// no executable of the gateway made: the global options judge it, and it has no field.
+    /// </summary>
+    internal AthenaQueryWatch? Watch { get; init; }
+
     public static implicit operator AthenaStatement(string sql) => new(sql, []);
 }
 

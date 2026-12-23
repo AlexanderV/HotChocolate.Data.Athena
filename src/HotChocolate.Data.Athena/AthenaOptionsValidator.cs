@@ -12,7 +12,7 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
 {
     public ValidateOptionsResult Validate(string? name, AthenaOptions options)
     {
-        var check = new Findings(options.PriorityClasses);
+        var check = new Findings(options.PriorityClasses) { Priced = options.PricePerTerabyte is not null };
 
         // Rows and offsets.
         check.Positive(nameof(options.DefaultLimit), options.DefaultLimit);
@@ -247,6 +247,7 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             options.FilterLimits.MaxPatternLength,
             options.FilterLimits.MaxRelationFilters);
         check.Arguments(nameof(options.Arguments), options.Arguments);
+        check.SlowQueries(nameof(options.SlowQueries), options.SlowQueries);
         check.Rate($"{nameof(options.ApiRateLimits)}.{nameof(options.ApiRateLimits.Start)}", options.ApiRateLimits.Start);
         check.Rate($"{nameof(options.ApiRateLimits)}.{nameof(options.ApiRateLimits.Status)}", options.ApiRateLimits.Status);
         check.Rate($"{nameof(options.ApiRateLimits)}.{nameof(options.ApiRateLimits.Results)}", options.ApiRateLimits.Results);
@@ -277,7 +278,7 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
     /// <summary>What is wrong with the settings a function returned for a user, with the same rules as for a layer in the options.</summary>
     internal static IReadOnlyList<string> Check(AthenaUserSettings settings, AthenaOptions options)
     {
-        var check = new Findings(options.PriorityClasses);
+        var check = new Findings(options.PriorityClasses) { Priced = options.PricePerTerabyte is not null };
 
         check.Layer(nameof(settings.Query), settings.Query);
         check.Positive(nameof(settings.MaxScannedBytesPerRequest), settings.MaxScannedBytesPerRequest);
@@ -292,6 +293,9 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
         private static readonly TimeSpan s_longestReuse = TimeSpan.FromDays(7);
 
         public List<string> Failures { get; } = [];
+
+        // The gateway has a price per terabyte: a threshold in money has something to be counted with.
+        public bool Priced { get; init; }
 
         public void Fail(string message) => Failures.Add($"AthenaOptions.{message}");
 
@@ -522,6 +526,43 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             Estimates($"{at}.{nameof(settings.PartitionScanEstimates)}", settings.PartitionScanEstimates);
             Filters(at, settings.MaxFilterPredicates, settings.MaxFilterDepth, settings.MaxFilterListSize, settings.MaxFilterPatternLength, settings.MaxFilterRelations);
             Arguments($"{at}.{nameof(settings.Arguments)}", settings.Arguments);
+            SlowQueries($"{at}.{nameof(settings.SlowQueries)}", settings.SlowQueries);
+        }
+
+        // The thresholds of the slow query log; Timeout.InfiniteTimeSpan, long.MaxValue and decimal.MaxValue lift one of the layer before.
+        public void SlowQueries(string at, AthenaSlowQueryOptions? slow)
+        {
+            if (slow is null)
+            {
+                Fail($"{at} must not be null.");
+
+                return;
+            }
+
+            if (slow.SlowThreshold is { } duration && duration != System.Threading.Timeout.InfiniteTimeSpan && duration < TimeSpan.Zero)
+            {
+                Fail($"{at}.{nameof(slow.SlowThreshold)} ({duration}) must not be negative; Timeout.InfiniteTimeSpan lifts it.");
+            }
+
+            if (slow.ExpensiveThresholdBytes is < 0 and var bytes)
+            {
+                Fail($"{at}.{nameof(slow.ExpensiveThresholdBytes)} ({bytes}) must not be negative; long.MaxValue lifts it.");
+            }
+
+            if (slow.ExpensiveThresholdPrice is < 0 and var price)
+            {
+                Fail($"{at}.{nameof(slow.ExpensiveThresholdPrice)} ({price}) must not be negative; decimal.MaxValue lifts it.");
+            }
+
+            if (slow.Price is { } threshold && !Priced)
+            {
+                Fail($"{at}.{nameof(slow.ExpensiveThresholdPrice)} ({threshold}) needs {nameof(AthenaOptions.PricePerTerabyte)}: without a price the gateway cannot tell what a query costs.");
+            }
+
+            if (slow.Level is { } level && !Enum.IsDefined(level))
+            {
+                Fail($"{at}.{nameof(slow.Level)} ({(int)level}) is not a log level.");
+            }
         }
     }
 }

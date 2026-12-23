@@ -65,6 +65,7 @@ builder.Services.AddAthenaGateway(o =>
 - [OBS-06](OBS-06-more-metrics.md) — Метрики, які отримують виміри
 - [PERF-14](PERF-14-priority-classes.md) — Класи пріоритету: вимір `Priority` і workgroup класу
 - [DX-01](DX-01-options-validation.md) — `MetricDimensionLimit` і невідомі виміри перевіряються на старті
+- [OBS-08](OBS-08-slow-query-log.md) — лічильник `athena.queries.slow` несе виміри метрик разом із тегом `reason`
 
 ---
 

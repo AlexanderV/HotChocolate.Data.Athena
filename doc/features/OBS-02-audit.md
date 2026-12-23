@@ -134,7 +134,7 @@ public class Patient { … }
 - [COST-04](COST-04-scan-budget.md) — бюджет сканування запиту; відмова — запис `Refused`
 - [API-04](API-04-stored-result-paging.md) — сторінки збереженого результату; кожне читання рядків — запис `ResultPage`
 - [OBS-13](OBS-13-audit-of-refusals.md) — аудит запитів, відхилених до появи SQL
-- Відкриті пункти [чекліста](../checklist.md): OBS-08 (журнал повільних запитів)
+- [OBS-08](OBS-08-slow-query-log.md) — запис повільного запиту має той самий `QueryExecutionId`, а текст SQL у ньому не виходить за `AuditDetail`
 - [OBS-09](OBS-09-log-scopes.md) — рядок журнального приймача пишеться в області запиту: ті самі ім'я операції, поле й шлях, що в записі
 
 ---

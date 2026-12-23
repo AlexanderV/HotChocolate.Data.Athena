@@ -74,6 +74,7 @@ builder.Services.AddAthenaDiagnosticListener<QueryEvents>();   // або AddAthe
 - [PERF-08](PERF-08-execution-index.md) — `CacheHit.Distributed` і для результату, прочитаного з запиту іншого екземпляра
 - [API-32](API-32-sdk-retries.md) — `ApiThrottled` рахує спроби шлюзу, а не запити SDK
 - [API-27](API-27-named-queries.md) — виклики named queries дають `ApiThrottled` з видом `Other`
+- [OBS-08](OBS-08-slow-query-log.md) — нова подія `SlowQuery`, метод інтерфейсу з типовим порожнім тілом
 
 ---
 

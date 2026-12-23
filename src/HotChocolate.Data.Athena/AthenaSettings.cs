@@ -211,6 +211,9 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.AuditDetail"/>
     public AthenaAuditDetail? AuditDetail { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.SlowQueries"/>
+    public AthenaSlowQueryOptions SlowQueries { get; set; } = new();
+
     /// <summary>
     /// The class of the queries (PERF-14, <see cref="AthenaOptions.PriorityClasses"/>): its workgroup and its place in the queue.
     /// A name that is not declared is an error of the configuration. The narrower layer wins; a client may choose a less urgent class.
@@ -291,6 +294,7 @@ public sealed class AthenaSettings
         options.InvalidValueHandling = InvalidValueHandling ?? options.InvalidValueHandling;
         options.NonFiniteNumberHandling = NonFiniteNumberHandling ?? options.NonFiniteNumberHandling;
         options.AuditDetail = AuditDetail ?? options.AuditDetail;
+        options.SlowQueries.Merge(SlowQueries);
         options.Priority = Priority ?? options.Priority;
 
         options.FilterLimits.MaxPredicates = Limit(MaxFilterPredicates, options.FilterLimits.MaxPredicates);
@@ -856,6 +860,34 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.AuditDetail ?? default;
         set => Settings.AuditDetail = value;
+    }
+
+    /// <summary>Seconds from which a query is reported as slow, see <see cref="AthenaSlowQueryOptions.SlowThreshold"/>. A negative value lifts the threshold of the layer before.</summary>
+    public double SlowQuerySeconds
+    {
+        get => Settings.SlowQueries.SlowThreshold?.TotalSeconds ?? default;
+        set => Settings.SlowQueries.SlowThreshold = value < 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(value);
+    }
+
+    /// <summary>Bytes from which a query is reported as expensive, see <see cref="AthenaSlowQueryOptions.ExpensiveThresholdBytes"/>. A negative value, or <see cref="long.MaxValue"/>, lifts the threshold of the layer before.</summary>
+    public long ExpensiveQueryBytes
+    {
+        get => Settings.SlowQueries.ExpensiveThresholdBytes ?? default;
+        set => Settings.SlowQueries.ExpensiveThresholdBytes = value < 0 ? long.MaxValue : value;
+    }
+
+    /// <summary>The price from which a query is reported as expensive, see <see cref="AthenaSlowQueryOptions.ExpensiveThresholdPrice"/>. A negative value lifts the threshold of the layer before.</summary>
+    public double ExpensiveQueryPrice
+    {
+        get => (double?)Settings.SlowQueries.ExpensiveThresholdPrice ?? default;
+        set => Settings.SlowQueries.ExpensiveThresholdPrice = value < 0 ? decimal.MaxValue : (decimal)value;
+    }
+
+    /// <summary>The level of the log entry of a slow query, see <see cref="AthenaSlowQueryOptions.Level"/>.</summary>
+    public Microsoft.Extensions.Logging.LogLevel SlowQueryLogLevel
+    {
+        get => Settings.SlowQueries.Level ?? default;
+        set => Settings.SlowQueries.Level = value;
     }
 
     /// <summary>The operators of the filter that are switched off, by their names in the schema: <c>["matches", "icontains"]</c>.</summary>

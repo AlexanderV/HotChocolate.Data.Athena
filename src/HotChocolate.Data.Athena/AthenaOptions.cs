@@ -134,6 +134,7 @@ public sealed class AthenaOptions
             MaxRelationFilters = FilterLimits.MaxRelationFilters
         };
         clone.Arguments = Arguments.Clone();
+        clone.SlowQueries = SlowQueries.Clone();
         clone.PartitionScanEstimates = new Dictionary<string, long>(PartitionScanEstimates, StringComparer.OrdinalIgnoreCase);
 
         return clone;
@@ -568,6 +569,14 @@ public sealed class AthenaOptions
     /// <see cref="MinBilledBytesPerQuery"/>; it is not the bill.
     /// </summary>
     public decimal? PricePerTerabyte { get; set; }
+
+    /// <summary>
+    /// The thresholds from which a query is reported as slow or expensive (OBS-08): a log entry in the category
+    /// <see cref="AthenaSlowQueryLog.Category"/>, the event <see cref="IAthenaDiagnosticEventListener.SlowQuery"/> and a count in
+    /// <c>athena.queries.slow</c>. Nothing is reported by default. The settings of an entity or of a field
+    /// (<see cref="AthenaSettings.SlowQueries"/>) replace single values; the client has no say in it.
+    /// </summary>
+    public AthenaSlowQueryOptions SlowQueries { get; set; } = new();
 
     /// <summary>The currency of <see cref="PricePerTerabyte"/>, for the response only.</summary>
     public string PriceCurrency { get; set; } = "USD";

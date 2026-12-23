@@ -86,7 +86,8 @@ public static class AthenaServiceCollectionExtensions
             sp.GetServices<IAthenaDiagnosticEventListener>(),
             sp.GetService<TimeProvider>(),
             sp.GetService<IAthenaCallPolicy>(),
-            sp.GetRequiredService<AthenaMetricTags>()));
+            sp.GetRequiredService<AthenaMetricTags>(),
+            sp.GetService<ILoggerFactory>()));
         // One set of values per dimension for every runner: they keep to one limit together (OBS-05).
         services.TryAddSingleton(sp => new AthenaMetricTags(sp.GetRequiredService<IOptions<AthenaOptions>>().Value));
         services.TryAddSingleton<IAthenaQueryRunner>(sp => new CachingAthenaQueryRunner(

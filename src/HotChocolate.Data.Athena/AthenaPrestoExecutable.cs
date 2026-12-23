@@ -1631,7 +1631,9 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             Principal = principal,
             Table = AthenaTableNames.Normalize(_query.Table),
             Field = _origin?.Field,
-            Operation = _origin?.Operation
+            Operation = _origin?.Operation,
+            // The thresholds of the slow query log and the detail of the audit are those of this query, not of the global options (OBS-08).
+            Watch = new AthenaQueryWatch(_options.SlowQueries, _options.AuditDetail, _origin, _query.Table)
         };
     }
 

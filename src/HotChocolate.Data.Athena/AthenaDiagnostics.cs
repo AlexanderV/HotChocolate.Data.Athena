@@ -82,6 +82,11 @@ public static class AthenaDiagnostics
     internal static readonly Counter<long> Polls =
         s_meter.CreateCounter<long>("athena.polls", description: "The polls for the state of a running query.");
 
+    internal static readonly Counter<long> SlowQueries =
+        s_meter.CreateCounter<long>(
+            "athena.queries.slow",
+            description: "The queries that reached a threshold of AthenaOptions.SlowQueries, once for each threshold they reached; reason is duration, scanned_bytes or price.");
+
     internal static readonly UpDownCounter<long> Waiting =
         s_meter.CreateUpDownCounter<long>("athena.queries.waiting", description: "The queries waiting in the gateway.");
 }

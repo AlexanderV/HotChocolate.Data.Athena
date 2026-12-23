@@ -44,6 +44,16 @@ public interface IAthenaDiagnosticEventListener
 
     /// <summary>The cache warmer ran an operation, see <see cref="IAthenaCacheWarmer"/> (PERF-13).</summary>
     void CacheWarmed(AthenaCacheWarmedEvent e);
+
+    /// <summary>
+    /// A query reached a threshold of <see cref="AthenaOptions.SlowQueries"/>: it took long, scanned much or costs much (OBS-08). It is called
+    /// once for a query, with the thresholds it reached in <see cref="AthenaSlowQueryEvent.Exceeded"/>. A result of the cache of the gateway
+    /// and a statement that joined a run are no query of their own, so they are not told. The method has an empty body, so that a listener
+    /// written before it keeps compiling.
+    /// </summary>
+    void SlowQuery(AthenaSlowQueryEvent e)
+    {
+    }
 }
 
 /// <summary>A listener of which an override of the events it needs is enough.</summary>
@@ -96,6 +106,11 @@ public abstract class AthenaDiagnosticEventListener : IAthenaDiagnosticEventList
 
     /// <inheritdoc />
     public virtual void CacheWarmed(AthenaCacheWarmedEvent e)
+    {
+    }
+
+    /// <inheritdoc />
+    public virtual void SlowQuery(AthenaSlowQueryEvent e)
     {
     }
 }

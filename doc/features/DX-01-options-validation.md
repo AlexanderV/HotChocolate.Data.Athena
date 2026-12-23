@@ -89,6 +89,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 - [DX-03](DX-03-roslyn-analyzers.md) — Аналізатори Roslyn: перевірка коду під час збирання
 - [DX-06](DX-06-configuration-binding.md) — Перевірка секції конфігурації йде до перевірки значень
 - [API-32](API-32-sdk-retries.md) — `SdkRetries.MaxErrorRetry`, `Mode` і `Check` перевіряються разом з рештою
+- [OBS-08](OBS-08-slow-query-log.md) — нові правила: поріг у грошах потребує `PricePerTerabyte`, від'ємні пороги й невідомий `Level` відхиляються
 
 ---
 

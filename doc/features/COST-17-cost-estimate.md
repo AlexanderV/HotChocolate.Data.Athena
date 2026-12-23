@@ -55,6 +55,7 @@ builder.Services.AddGraphQL().AddAthenaStatistics();
 - [API-19](API-19-full-statistics.md) — Повна статистика запиту
 - [COST-13](COST-13-scan-budget-reservation.md) — Резервування бюджету для паралельних запитів
 - [OBS-12](OBS-12-statistics-on-demand.md) — Оцінка вартості показується за тим самим правилом
+- [OBS-08](OBS-08-slow-query-log.md) — `ExpensiveThresholdPrice` рахується за тією самою формулою ціни
 
 ---
 
