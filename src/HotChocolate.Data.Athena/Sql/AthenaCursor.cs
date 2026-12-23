@@ -88,6 +88,10 @@ public static class AthenaCursor
     // Empty, as it was before the cursors had a purpose: the cursors that were issued stay valid.
     private const string Purpose = "";
 
+    // What the expression is compared with: a value of the cursor, lowered by the engine when the expression is the lower case of the column.
+    private static string Literal(AthenaCursorKey key, object value)
+        => key.IgnoreCase ? AthenaSortItem.Lower(PrestoSqlFormatter.FormatValue(value)) : PrestoSqlFormatter.FormatValue(value);
+
     /// <summary>
     /// Renders the predicate for the rows that follow the row with <paramref name="values"/>,
     /// or precede it when <paramref name="backward"/> is set:
@@ -102,7 +106,7 @@ public static class AthenaCursor
         IReadOnlyList<object?> values,
         bool backward = false)
         => CreatePredicate(
-            orderBy.Select(item => new AthenaCursorKey(item.KeySql, item.Descending, item.NullsFirst, item.IsNullable, item.MayBeNan, item.Column.ToStored)).ToArray(),
+            orderBy.Select(item => new AthenaCursorKey(item.KeySql, item.Descending, item.NullsFirst, item.IsNullable, item.MayBeNan, item.Column.ToStored, item.IgnoreCase)).ToArray(),
             values,
             backward);
 
@@ -151,7 +155,7 @@ public static class AthenaCursor
                 }
                 else
                 {
-                    alternatives.Add($"{key} {(greater ? ">" : "<")} {PrestoSqlFormatter.FormatValue(value)}");
+                    alternatives.Add($"{key} {(greater ? ">" : "<")} {Literal(item, value)}");
 
                     if (greater && item.MayBeNan)
                     {
@@ -183,7 +187,7 @@ public static class AthenaCursor
                 ? $"{key} IS NULL"
                 : isNan
                     ? $"is_nan({key})"
-                    : $"{key} = {PrestoSqlFormatter.FormatValue(value)}");
+                    : $"{key} = {Literal(item, value)}");
         }
 
         return branches.Count switch
@@ -201,10 +205,15 @@ public static class AthenaCursor
 /// </summary>
 /// <param name="Sql">The expression the rows are ordered by.</param>
 /// <param name="ToStored">Turns the value of the cursor into what the expression holds.</param>
+/// <param name="IgnoreCase">
+/// The expression is the lower case of the column (FLT-20): the value of the cursor is compared as its lower case, by the same
+/// function of the engine, and keeps its case in the cursor.
+/// </param>
 internal readonly record struct AthenaCursorKey(
     string Sql,
     bool Descending,
     bool NullsFirst,
     bool IsNullable,
     bool MayBeNan,
-    Func<object?, object?> ToStored);
+    Func<object?, object?> ToStored,
+    bool IgnoreCase = false);

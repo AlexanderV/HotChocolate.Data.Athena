@@ -192,7 +192,7 @@ public static class AthenaResolverContextExtensions
             RelatedTables = [.. filtered.RelatedTables, .. joined.Joins.Select(j => j.Table)],
             SubqueryScanBytes = filtered.SubqueryScanBytes + joined.ScanBytes,
             Columns = columns.Select(c => cuts.TryGetValue(c, out var cut) ? cut : guard.Mask(c).SelectSql).ToArray(),
-            OrderBy = GetOrderBy(context, map, guard, joined.Joins),
+            OrderBy = GetOrderBy(context, map, options.SortIgnoreCase, guard, joined.Joins),
             UndeclaredField = undeclaredField,
             MaskedColumns = guard.MaskAll(map).Masked
         };
@@ -288,7 +288,7 @@ public static class AthenaResolverContextExtensions
         configure(builder);
 
         // The groups are sorted by their own items: a field of a row is no item of a group.
-        var orderBy = GetOrderBy(context, resultMap, allowRows: false);
+        var orderBy = GetOrderBy(context, resultMap, GetOptions(context, typeof(TSource)).SortIgnoreCase, allowRows: false);
         var selected = GetSelectedColumns(context, resultMap, typeof(TResult), null, out _);
 
         // Aggregates nobody asked for are not computed, they would only add scanned columns.
@@ -607,6 +607,7 @@ public static class AthenaResolverContextExtensions
     private static List<AthenaSortItem> GetOrderBy(
         IResolverContext context,
         AthenaEntityMap map,
+        bool allowIgnoreCase,
         AthenaColumnGuard? guard = null,
         IReadOnlyList<AthenaJoin>? joins = null,
         bool allowRows = true)
@@ -625,7 +626,7 @@ public static class AthenaResolverContextExtensions
             // A column of the related row of a joined relation (SRC-13).
             if (field.Field.Member is PropertyInfo relation && relation.IsDefined(typeof(AthenaRelationAttribute)))
             {
-                items.AddRange(AthenaRelationJoins.SortKeysOf(field).Select(key => AthenaRelationJoins.SortItem(context, key, joins ?? [])));
+                items.AddRange(AthenaRelationJoins.SortKeysOf(field).Select(key => AthenaRelationJoins.SortItem(context, key, joins ?? [], allowIgnoreCase)));
                 continue;
             }
 
@@ -641,16 +642,18 @@ public static class AthenaResolverContextExtensions
             if (field.Value is ISortingInfo nested && allowRows)
             {
                 guard?.Demand(column, AthenaColumnUsage.Sort);
-                items.AddRange(AthenaNestedSort.Items(column, guard?.Mask(column) ?? column, field.Field.Name, nested));
+                items.AddRange(AthenaNestedSort.Items(column, guard?.Mask(column) ?? column, field.Field.Name, nested, allowIgnoreCase));
                 continue;
             }
 
-            var (descending, nullsFirst) = AthenaSortOperations.Read(field.Value, field.Field.Name);
+            var choice = AthenaSortOperations.Read(field.Value, field.Field.Name);
 
+            AthenaSortOperations.Check(choice.IgnoreCase, column, field.Field.Name, allowIgnoreCase);
             guard?.Demand(column, AthenaColumnUsage.Sort);
-            items.Add(new AthenaSortItem(guard?.Mask(column) ?? column, descending)
+            items.Add(new AthenaSortItem(guard?.Mask(column) ?? column, choice.Descending)
             {
-                NullsFirst = nullsFirst,
+                NullsFirst = choice.NullsFirst,
+                IgnoreCase = choice.IgnoreCase,
                 IsOfSubtype = column.Property.DeclaringType is { } owner && !owner.IsAssignableFrom(map.Type)
             });
         }

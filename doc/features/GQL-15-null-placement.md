@@ -58,6 +58,7 @@ context.AthenaQuery<Order>("orders").OrderByDefault(o => o.Customer, descending:
 - [GQL-16](GQL-16-server-sort-order.md) — Сортування з боку сервера
 - [GQL-05](GQL-05-cursor-paging.md) — Курсорна пагінація
 - [BUG-30](BUG-30-cursor-paging-over-nan.md) — Курсорна пагінація за колонкою з `NaN`
+- [FLT-20](FLT-20-ignore-case-sorting.md) — Шість значень з `IGNORE_CASE` мають ті самі `NULLS FIRST` / `NULLS LAST`; через `QueryContext<T>` (HC-05) значення поза `ASC` / `DESC` Hot Chocolate передає неправильно: проба `ASC_NULLS_FIRST` дала `ORDER BY "name" DESC`
 
 ---
 

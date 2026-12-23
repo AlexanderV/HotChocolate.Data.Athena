@@ -123,7 +123,7 @@ public class ServerOrderTests
 
     [Theory]
     [InlineData("Missing", "`Missing` in the order of the server is not a column of `Event`.")]
-    [InlineData("Region UP", "`Region UP` in the order of the server is not `Property`, then `ASC` or `DESC`, then `NULLS FIRST` or `NULLS LAST`.")]
+    [InlineData("Region UP", "`Region UP` in the order of the server is not `Property`, then `ASC` or `DESC`, then `NULLS FIRST` or `NULLS LAST`, then `IGNORE CASE`.")]
     [InlineData("Tags", "`Tags` in the order of the server is an array, an object or a binary value, which cannot be sorted.")]
     [InlineData("Region,", "The order of the server `Region,` has an empty item.")]
     public async Task An_order_that_does_not_fit_the_entity_is_a_mistake_of_the_server(string order, string message)

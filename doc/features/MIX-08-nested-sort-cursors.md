@@ -71,6 +71,7 @@ SELECT "id", "origin"."city" AS "origin.city" FROM "parcels" WHERE ((("origin"."
 - [MIX-05](MIX-05-composite-key-paging.md) — ключ із кількох колонок
 - [MIX-06](MIX-06-snapshot-cursors.md) — знімок Iceberg у курсорі
 - [MIX-11](MIX-11-hierarchy-column-filters.md) — Курсорні сторінки за колонкою підтипу: ключ `null` у рядка іншого типу
+- [FLT-20](FLT-20-ignore-case-sorting.md) — Курсор порівнює `lower(...)` з `lower(значення)`
 
 ---
 

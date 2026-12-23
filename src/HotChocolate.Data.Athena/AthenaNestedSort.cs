@@ -19,7 +19,8 @@ internal static class AthenaNestedSort
     /// <param name="masked">The column as the current user sees it: masked or as it is.</param>
     /// <param name="field">The name of the column in <c>order</c>, for the messages.</param>
     /// <param name="nested">The sort of the row: its fields, which may be rows themselves.</param>
-    public static IEnumerable<AthenaSortItem> Items(AthenaColumn root, AthenaColumn masked, string field, ISortingInfo nested)
+    /// <param name="allowIgnoreCase">The server lets the client sort text without regard to case (FLT-20).</param>
+    public static IEnumerable<AthenaSortItem> Items(AthenaColumn root, AthenaColumn masked, string field, ISortingInfo nested, bool allowIgnoreCase = true)
     {
         var leaves = new List<(List<MemberInfo> Members, List<string> Names, ISortingValueNode Value)>();
 
@@ -27,9 +28,9 @@ internal static class AthenaNestedSort
 
         foreach (var (members, names, value) in leaves)
         {
-            var (descending, nullsFirst) = AthenaSortOperations.Read(value, names[^1]);
+            var choice = AthenaSortOperations.Read(value, names[^1]);
 
-            yield return Item(root, masked, members, names, descending, nullsFirst);
+            yield return Item(root, masked, members, names, choice.Descending, choice.NullsFirst, choice.IgnoreCase, allowIgnoreCase);
         }
     }
 
@@ -44,7 +45,9 @@ internal static class AthenaNestedSort
         IReadOnlyList<MemberInfo> members,
         IReadOnlyList<string> names,
         bool descending,
-        bool nullsFirst)
+        bool nullsFirst,
+        bool ignoreCase = false,
+        bool allowIgnoreCase = true)
     {
         var fields = AthenaRowFields.Follow(root, members, names, out var error)
             ?? throw new GraphQLException($"Sorting by `{string.Join('.', names.Take(members.Count + 1))}` is not supported for Athena: {error}");
@@ -54,10 +57,12 @@ internal static class AthenaNestedSort
             throw new GraphQLException($"Sorting by `{string.Join('.', names)}` is not supported for Athena: the engine does not order json, arrays and maps.");
         }
 
+        AthenaSortOperations.Check(ignoreCase, fields[^1], string.Join('.', names), allowIgnoreCase);
+
         // The sort key is a select item of its own, no property is mapped to it.
         var key = AthenaRowFields.Column(root, masked, fields);
 
-        return new AthenaSortItem(key, descending) { NullsFirst = nullsFirst, Path = [root.Property, .. fields.Select(field => field.Property)] };
+        return new AthenaSortItem(key, descending) { NullsFirst = nullsFirst, IgnoreCase = ignoreCase, Path = [root.Property, .. fields.Select(field => field.Property)] };
     }
 
     // The fields below a row, depth first, in the order they were written: one leaf is one value of ASC or DESC.

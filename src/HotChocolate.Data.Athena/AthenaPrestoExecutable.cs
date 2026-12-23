@@ -97,26 +97,26 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
     /// Sorts the rows by <paramref name="property"/> before whatever the client asks in <c>order</c>, which then only
     /// sorts the rows that are equal here. Replaces the forced order of the settings (<see cref="AthenaOptions.ForcedOrder"/>).
     /// </summary>
-    public AthenaPrestoExecutable<T> OrderBy<TValue>(Expression<Func<T, TValue>> property, bool descending = false, bool nullsFirst = false)
-        => With(_query with { ForcedOrderBy = [ServerSortItem(property, descending, nullsFirst)] });
+    public AthenaPrestoExecutable<T> OrderBy<TValue>(Expression<Func<T, TValue>> property, bool descending = false, bool nullsFirst = false, bool ignoreCase = false)
+        => With(_query with { ForcedOrderBy = [ServerSortItem(property, descending, nullsFirst, ignoreCase)] });
 
     /// <summary>Adds <paramref name="property"/> to the end of the order the client cannot change, see <see cref="OrderBy"/>.</summary>
-    public AthenaPrestoExecutable<T> ThenBy<TValue>(Expression<Func<T, TValue>> property, bool descending = false, bool nullsFirst = false)
-        => With(_query with { ForcedOrderBy = [.. _query.ForcedOrderBy, ServerSortItem(property, descending, nullsFirst)] });
+    public AthenaPrestoExecutable<T> ThenBy<TValue>(Expression<Func<T, TValue>> property, bool descending = false, bool nullsFirst = false, bool ignoreCase = false)
+        => With(_query with { ForcedOrderBy = [.. _query.ForcedOrderBy, ServerSortItem(property, descending, nullsFirst, ignoreCase)] });
 
     /// <summary>
     /// Sorts the rows by <paramref name="property"/> when the client does not send <c>order</c>. Replaces the default
     /// order of the settings (<see cref="AthenaOptions.DefaultOrder"/>).
     /// </summary>
-    public AthenaPrestoExecutable<T> OrderByDefault<TValue>(Expression<Func<T, TValue>> property, bool descending = false, bool nullsFirst = false)
-        => With(_query with { DefaultOrderBy = [ServerSortItem(property, descending, nullsFirst)] });
+    public AthenaPrestoExecutable<T> OrderByDefault<TValue>(Expression<Func<T, TValue>> property, bool descending = false, bool nullsFirst = false, bool ignoreCase = false)
+        => With(_query with { DefaultOrderBy = [ServerSortItem(property, descending, nullsFirst, ignoreCase)] });
 
     /// <summary>Adds <paramref name="property"/> to the end of the default order, see <see cref="OrderByDefault"/>.</summary>
-    public AthenaPrestoExecutable<T> ThenByDefault<TValue>(Expression<Func<T, TValue>> property, bool descending = false, bool nullsFirst = false)
-        => With(_query with { DefaultOrderBy = [.. _query.DefaultOrderBy, ServerSortItem(property, descending, nullsFirst)] });
+    public AthenaPrestoExecutable<T> ThenByDefault<TValue>(Expression<Func<T, TValue>> property, bool descending = false, bool nullsFirst = false, bool ignoreCase = false)
+        => With(_query with { DefaultOrderBy = [.. _query.DefaultOrderBy, ServerSortItem(property, descending, nullsFirst, ignoreCase)] });
 
-    private AthenaSortItem ServerSortItem<TValue>(Expression<Func<T, TValue>> property, bool descending, bool nullsFirst)
-        => _query.ServerSortItem(AthenaEntityMap.For<T>().GetColumn(property), descending, nullsFirst);
+    private AthenaSortItem ServerSortItem<TValue>(Expression<Func<T, TValue>> property, bool descending, bool nullsFirst, bool ignoreCase)
+        => _query.ServerSortItem(AthenaEntityMap.For<T>().GetColumn(property), descending, nullsFirst, ignoreCase);
 
     /// <summary>
     /// Adds <c>column = value</c> (or <c>IS NULL</c>). The client cannot weaken this predicate.
@@ -1177,7 +1177,8 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         [
             .. _query.SortOrder.Select(ToCursorKey),
             .. keyColumns
-                .Where(column => _query.SortOrder.All(o => o.Column != column))
+                // Text sorted ignoring case is no key: `a` and `A` tie (FLT-20).
+                .Where(column => _query.SortOrder.All(o => o.Column != column || o.IgnoreCase))
                 .Select(column => ToCursorKey(new AthenaSortItem(column, Descending: false)))
         ];
 

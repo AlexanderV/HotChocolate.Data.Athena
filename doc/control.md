@@ -386,6 +386,7 @@
 | [GQL-08](features/GQL-08-backward-cursor-paging.md) пагінація назад | `last`, `before` | `[UsePaging(AllowBackwardPagination = false)]` прибирає аргументи | |
 | [GQL-25](features/GQL-25-request-directive.md) директива операції | `query @athena(timeout:, maxScannedBytes:, maxQueries:, maxAge:)` — лише звужує; `statistics:` просить статистику, рішення за сервером ([OBS-12](features/OBS-12-statistics-on-demand.md)) | `AddAthenaDirective(o => …)` додає директиву й вимикає аргументи; `IAthenaRequestLimitsProvider` задає ті самі межі з іншого джерела | |
 | [GQL-16](features/GQL-16-server-sort-order.md) сортування з боку сервера | `order` діє, коли сервер не задав примусового порядку, і впорядковує рівні за ним рядки; колонку примусового порядку клієнт не змінить | `DefaultOrder` / `ForcedOrder` в `AthenaSettings` (глобально, сутність, поле, конфігурація); `.OrderBy` / `.ThenBy`, `.OrderByDefault` / `.ThenByDefault` у резолвері; сторінки за `skip` без порядку — за ключем | |
+| [FLT-20](features/FLT-20-ignore-case-sorting.md) сортування без урахування регістру | значення `*_IGNORE_CASE` у `order` над текстовими полями | `AddAthenaSorting(ignoreCase: false)` прибирає їх зі схеми; `SortIgnoreCase` у шарах налаштувань забороняє; порядок сервера з `IGNORE CASE` — [GQL-16](features/GQL-16-server-sort-order.md) | `QueryContext<T>` (HC-05) значень не читає; `[UseAthenaAggregation]` не охоплено |
 | [GQL-26](features/GQL-26-full-scan-consent.md) згода на повне сканування | `fullScan: true` на полі, агрегації, зв'язку | прапорець `AthenaArguments.FullScan` чи `FullScan` агрегації дає аргумент; `AllowFullScan` у `AthenaArgumentPolicy` забирає — глобально, сутність, поле | opt-in схеми (HC-16) |
 | [GQL-09](features/GQL-09-entity-key.md) ключ сутності | курсори й рядки зв'язку впорядковані за ключем; клієнт ключа не вибирає | `[AthenaKey]` на властивості (на кількох — складений ключ), інакше `Id`; лямбда в `ToConnectionAsync` має перевагу | запис за ключем (SRC-18), поле «за ключем» (HC-13) |
 | [MIX-05](features/MIX-05-composite-key-paging.md) складений ключ курсорної пагінації | сторінки й курсори йдуть за всіма колонками ключа; клієнт ключа не бачить | кілька `[AthenaKey]` (`Order`) або `new { l.Tenant, l.Number }` у `ToConnectionAsync`; маска колонки ключа відхиляє сторінки | поле «за ключем» і глобальні ID зі складеним ключем, складений ключ у таблиці з каталогу (HC-10 – HC-12) |
@@ -492,7 +493,6 @@
 
 | Пункти | З GraphQL | На сервері |
 | --- | --- | --- |
-| FLT-20 | значення й поля в `order`: без урахування регістру | тип сортування обмежує поля; типовий і примусовий порядок — [GQL-16](features/GQL-16-server-sort-order.md) |
 | FLT-11, FLT-14 – FLT-19, FLT-22 | нові оператори у `where` | конвенція фільтра; вимкнення — [FLT-23](features/FLT-23-disable-filter-operators.md); складність — SEC-05 |
 | SRC-24, SRC-27 | аргументи на полі сутності: ключ `map`, шлях JSON, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |

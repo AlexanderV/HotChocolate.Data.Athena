@@ -45,6 +45,7 @@ builder.Services.AddAthenaGateway(o =>
 - [SEC-16](SEC-16-sql-manifest.md) — Маніфест SQL: `budget` операції (хеш, ліміти, оголошені оцінки) видно до випуску
 - [TEN-04](TEN-04-user-settings.md) — Шар користувача в налаштуваннях
 - [OBS-12](OBS-12-statistics-on-demand.md) — Хеш операції показується за тим самим правилом
+- [FLT-20](FLT-20-ignore-case-sorting.md) — `SortIgnoreCase` діє й на шарі операції
 
 ---
 

@@ -73,5 +73,6 @@ ORDER BY ("target"."city") DESC, "level" ASC, ("origin"."zip_code") DESC, ("orig
 - [SRC-13](SRC-13-sort-by-related-column.md) — сортування за колонкою пов'язаного рядка
 - [MIX-08](MIX-08-nested-sort-cursors.md) — Курсорні сторінки за полем рядка
 - [MIX-11](MIX-11-hierarchy-column-filters.md) — Фільтр і сортування базового типу ієрархії за колонками підтипів
+- [FLT-20](FLT-20-ignore-case-sorting.md) — Текстові поля `row` приймають `*_IGNORE_CASE`
 
 [Усі можливості](README.md) · [Чекліст](../checklist.md)

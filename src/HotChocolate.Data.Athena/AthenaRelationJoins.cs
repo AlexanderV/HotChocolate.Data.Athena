@@ -137,16 +137,13 @@ internal static class AthenaRelationJoins
             }
 
             var enumType = childSort.Fields.First(f => f.Name == item.Name.Value).Type.NamedType() as SortEnumType;
-            var operation = enumType?.ParseSortLiteral(direction).Operation;
+            var choice = enumType?.ParseSortLiteral(direction).Operation is { } operation ? AthenaSortOperations.Decode(operation) ?? default : default;
 
-            yield return new AthenaJoinedSort(
-                relation,
-                declaration,
-                childType,
-                column,
-                operation is DefaultSortOperations.Descending or AthenaSortOperations.DescendingNullsFirst or AthenaSortOperations.DescendingNullsLast)
+            yield return new AthenaJoinedSort(relation, declaration, childType, column, choice.Descending)
             {
-                NullsFirst = operation is AthenaSortOperations.AscendingNullsFirst or AthenaSortOperations.DescendingNullsFirst
+                NullsFirst = choice.NullsFirst,
+                IgnoreCase = choice.IgnoreCase,
+                Name = $"{field.Field.Name}.{item.Name.Value}"
             };
         }
     }
@@ -155,7 +152,7 @@ internal static class AthenaRelationJoins
     /// The sort item of a column of a joined relation: it stands for the name the column has in the join.
     /// </summary>
     /// <exception cref="GraphQLException">The relation is not joined, or the user may not sort by the column.</exception>
-    public static AthenaSortItem SortItem(IResolverContext context, AthenaJoinedSort key, IReadOnlyList<AthenaJoin> joins)
+    public static AthenaSortItem SortItem(IResolverContext context, AthenaJoinedSort key, IReadOnlyList<AthenaJoin> joins, bool allowIgnoreCase = true)
     {
         var column = joins.FirstOrDefault(j => j.Property == key.Relation)?.Columns.FirstOrDefault(c => c.Column == key.Column)
             ?? throw new GraphQLException(ErrorBuilder.New()
@@ -165,6 +162,7 @@ internal static class AthenaRelationJoins
                 .SetCode(AthenaErrorCodes.ArgumentNotAllowed)
                 .Build());
 
+        AthenaSortOperations.Check(key.IgnoreCase, key.Column, key.Name ?? key.Column.Property.Name, allowIgnoreCase);
         AthenaResolverContextExtensions.CreateGuard(context, key.ChildType).Demand(key.Column, AthenaColumnUsage.Sort);
 
         // The select item of the join holds the value as the user sees it, a masked one included.
@@ -172,7 +170,8 @@ internal static class AthenaRelationJoins
         return new AthenaSortItem(key.Column with { Expression = column.Alias, Encoding = null, IsMasked = false, IsNullable = true }, key.Descending)
         {
             IsJoined = true,
-            NullsFirst = key.NullsFirst
+            NullsFirst = key.NullsFirst,
+            IgnoreCase = key.IgnoreCase
         };
     }
 
@@ -324,4 +323,10 @@ internal sealed record AthenaJoinedSort(
 {
     /// <summary>The rows without a value, those without a related row too, come first (GQL-15).</summary>
     public bool NullsFirst { get; init; }
+
+    /// <summary>The text of the column is sorted without regard to case (FLT-20).</summary>
+    public bool IgnoreCase { get; init; }
+
+    /// <summary>The name the client wrote it by, <c>keeper.name</c>, for the messages.</summary>
+    public string? Name { get; init; }
 }

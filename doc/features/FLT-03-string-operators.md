@@ -29,6 +29,7 @@ builder.Services.AddGraphQLServer().AddQueryType<Query>().AddAthenaFiltering().A
 Оператори працюють і всередині масивів (`tags: { some: { matches: "^v" } }`).
 - [FLT-23](FLT-23-disable-filter-operators.md) — Вимкнення окремих операторів фільтра
 - [FLT-13](FLT-13-like-operator.md) — `like`, `nlike`, `ilike`, `nilike`
+- [FLT-20](FLT-20-ignore-case-sorting.md) — Сортування без урахування регістру
 
 ---
 

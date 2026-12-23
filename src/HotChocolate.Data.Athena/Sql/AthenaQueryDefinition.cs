@@ -229,7 +229,8 @@ public sealed partial record AthenaQueryDefinition
 
             foreach (var item in ForcedOrderBy.Concat(rest))
             {
-                if (items.All(o => o.Column.Name != item.Column.Name))
+                // The lower case of a column and the column itself are two keys: the second tells the ties of the first apart (FLT-20).
+                if (items.All(o => o.Column.Name != item.Column.Name || o.IgnoreCase != item.IgnoreCase))
                 {
                     items.Add(item);
                 }
@@ -524,11 +525,23 @@ public sealed partial record AthenaQueryDefinition
     /// A sort item of the server: a masked column is sorted by its mask, like one the client sorts by.
     /// </summary>
     /// <exception cref="InvalidOperationException">The column cannot be sorted.</exception>
-    public AthenaSortItem ServerSortItem(AthenaColumn column, bool descending, bool nullsFirst = false)
-        => column.Kind == AthenaColumnKind.Scalar
-            ? new AthenaSortItem(MaskedColumns.GetValueOrDefault(column.Name) ?? column, descending) { NullsFirst = nullsFirst }
-            : throw new InvalidOperationException(
+    public AthenaSortItem ServerSortItem(AthenaColumn column, bool descending, bool nullsFirst = false, bool ignoreCase = false)
+    {
+        if (column.Kind != AthenaColumnKind.Scalar)
+        {
+            throw new InvalidOperationException(
                 $"`{column.Property.Name}` in the order of the server is an array, an object or a binary value, which cannot be sorted.");
+        }
+
+        // The server sorts by what it names: the policy for the client (SortIgnoreCase) does not bind it, the type of the column does.
+        if (ignoreCase && !AthenaSortOperations.IsText(column))
+        {
+            throw new InvalidOperationException(
+                $"`{column.Property.Name}` in the order of the server is not text: only text can be sorted ignoring case.");
+        }
+
+        return new AthenaSortItem(MaskedColumns.GetValueOrDefault(column.Name) ?? column, descending) { NullsFirst = nullsFirst, IgnoreCase = ignoreCase };
+    }
 
     /// <summary>
     /// The groups of a page follow one another by what the client orders them by and then by their keys, which tell two groups apart: without
@@ -578,17 +591,31 @@ public sealed partial record AthenaQueryDefinition
                 words.RemoveAt(0);
             }
 
-            if (words is not ([] or ["NULLS", "FIRST" or "LAST"]))
+            var nullsFirst = words is ["NULLS", "FIRST", ..];
+
+            if (words is ["NULLS", "FIRST" or "LAST", ..])
+            {
+                words.RemoveRange(0, 2);
+            }
+
+            var ignoreCase = words is ["IGNORE", "CASE"];
+
+            if (ignoreCase)
+            {
+                words.RemoveRange(0, 2);
+            }
+
+            if (words.Count > 0)
             {
                 throw new InvalidOperationException(
-                    $"`{text.Trim()}` in the order of the server is not `Property`, then `ASC` or `DESC`, then `NULLS FIRST` or `NULLS LAST`.");
+                    $"`{text.Trim()}` in the order of the server is not `Property`, then `ASC` or `DESC`, then `NULLS FIRST` or `NULLS LAST`, then `IGNORE CASE`.");
             }
 
             var column = AthenaEntityMap.For(entityType).Columns.FirstOrDefault(c => c.Property.Name.Equals(parts[0], StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidOperationException(
                     $"`{parts[0]}` in the order of the server is not a column of `{entityType.Name}`.");
 
-            return ServerSortItem(column, descending, nullsFirst: words is [_, "FIRST"]);
+            return ServerSortItem(column, descending, nullsFirst, ignoreCase);
         }).ToArray();
     }
 
@@ -684,7 +711,7 @@ public sealed partial record AthenaQueryDefinition
             // Over the distinct rows the columns are known by the names of their select items.
             var order = limit.Order
                 .Where(o => Columns.Contains(o.SelectSql))
-                .Select(o => (o with { KeyAlias = o.Column.Alias }).Sql);
+                .Select(o => (o with { KeyAlias = o.AliasKey }).Sql);
 
             sql.Append($"SELECT *, {RowNumber(limit.Keys.Select(k => k.Alias), order)} FROM (");
             AppendSelect(sql, joins: joins);
@@ -790,15 +817,19 @@ public sealed partial record AthenaQueryDefinition
     {
         var keys = new Dictionary<int, (string Sql, string Alias)>();
 
-        // The sort keys of distinct rows are select items already, and an aggregation is sorted by its own items.
-        if (IsDistinct || IsAggregate)
+        // An aggregation is sorted by its own items.
+        if (IsAggregate)
         {
             return keys;
         }
 
         for (var i = 0; i < order.Count; i++)
         {
-            if (ReadsHidden(order[i].Column) && !Columns.Contains(order[i].SelectSql))
+            // The sort keys of distinct rows are select items already, but the lower case of one is not (FLT-20): DISTINCT wants
+            // whatever the rows are sorted by in the select list, and the value that is read has to stay the plain one.
+            var needed = IsDistinct ? order[i].IgnoreCase : ReadsHidden(order[i].Column) && !Columns.Contains(order[i].SelectSql);
+
+            if (needed)
             {
                 keys.Add(i, (order[i].KeySql, PrestoSqlFormatter.QuoteIdentifier($"athena_s{keys.Count + 1}")));
             }
@@ -1102,6 +1133,12 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
     /// </summary>
     internal bool IsOfSubtype { get; init; }
 
+    /// <summary>
+    /// Sorts text without regard to case, by <c>lower(column)</c> (FLT-20). The value of the column and the one a cursor holds stay as they
+    /// are: the comparison of a cursor lowers both sides.
+    /// </summary>
+    public bool IgnoreCase { get; init; }
+
     /// <summary>Sorts by the select item of the column instead of its expression.</summary>
     internal bool UseAlias { get; init; }
 
@@ -1109,7 +1146,12 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
     internal string? KeyAlias { get; init; }
 
     /// <summary>The expression the rows are sorted by.</summary>
-    public string KeySql => NonFiniteAsNull ? $"IF(is_finite({Column.Sql}), {Column.Sql})" : Column.Sql;
+    public string KeySql => IgnoreCase ? Lower(Column.Sql) : NonFiniteAsNull ? $"IF(is_finite({Column.Sql}), {Column.Sql})" : Column.Sql;
+
+    /// <summary>The expression over the select item of the column, which holds the value as it is read.</summary>
+    internal string AliasKey => IgnoreCase ? Lower(Column.Alias) : Column.Alias;
+
+    internal static string Lower(string expression) => $"lower({expression})";
 
     /// <summary>The select item whose value equals <see cref="KeySql"/>.</summary>
     public string SelectSql => NonFiniteAsNull ? $"{KeySql} AS {Column.Alias}" : Column.SelectSql;
@@ -1190,7 +1232,7 @@ public sealed record AthenaSortItem(AthenaColumn Column, bool Descending)
             }
 
             // Inside of ORDER BY the name of the column means the select item that replaced it.
-            var key = KeyAlias ?? (UseAlias || (IsDistinct && NonFiniteAsNull) ? Column.Alias : KeySql);
+            var key = KeyAlias ?? (UseAlias || (IsDistinct && NonFiniteAsNull) ? AliasKey : KeySql);
 
             return $"{key} {direction}{(NullsFirst && IsNullable ? " NULLS FIRST" : "")}";
         }

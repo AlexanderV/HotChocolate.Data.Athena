@@ -269,6 +269,16 @@ public sealed class AthenaOptions
     public string? ForcedOrder { get; set; }
 
     /// <summary>
+    /// Lets the client sort text without regard to case: the values <c>ASC_IGNORE_CASE</c>, <c>DESC_NULLS_FIRST_IGNORE_CASE</c>…
+    /// of the sort enum of <c>AddAthenaSorting()</c> become <c>ORDER BY lower("column")</c> (FLT-20). <c>false</c> refuses them with
+    /// <c>ATHENA_SORT_IGNORE_CASE_DISABLED</c>; the entity, the field, the operation and the user may switch it off or on again. The order
+    /// of the server (<see cref="DefaultOrder"/>, <see cref="ForcedOrder"/>, <c>OrderBy(…, ignoreCase: true)</c>) is not bound by it.
+    /// A server that no client may use it on is better left without the values in the schema: <c>AddAthenaSorting(ignoreCase: false)</c>.
+    /// <c>true</c> by default.
+    /// </summary>
+    public bool SortIgnoreCase { get; set; } = true;
+
+    /// <summary>
     /// Switches the operators of the filter on and off by their names in the schema (<c>matches</c>, <c>icontains</c>, <c>some</c>,
     /// <c>or</c>…): <c>false</c> refuses a filter that uses the operator with <c>ATHENA_FILTER_OPERATOR_DISABLED</c>. What is not
     /// named is on. The layers (entity, field, operation, user) may switch an operator off or on again. An operator that no

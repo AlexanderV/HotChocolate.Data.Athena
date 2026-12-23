@@ -136,3 +136,4 @@ SELECT "id", "size" FROM "db"."logs" WHERE "id" IN ('a') LIMIT 100
 - [HC-06](HC-06-nested-connections.md) — сторінка на кожного батька
 - [HC-08](HC-08-by-key-batching.md) — готове пакетування запису за ключем
 - [MIX-08](MIX-08-nested-sort-cursors.md) — Курсорні сторінки за полем рядка: DataLoader-сторінки з `SortDefinition` за полем рядка
+- [FLT-20](FLT-20-ignore-case-sorting.md) — Значення `*_IGNORE_CASE` і GQL-15 на полі з `QueryContext<T>` не працюють: `SortDefinition` знає лише напрям

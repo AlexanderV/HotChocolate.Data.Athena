@@ -79,6 +79,7 @@ builder.Services.AddAthenaUserSettings(context =>
 - [SRC-26](SRC-26-client-argument-policy.md) — Політика аргументів клієнта
 - [GQL-25](GQL-25-request-directive.md) — Директива запиту `@athena`
 - [DX-01](DX-01-options-validation.md) — Перевірка налаштувань під час старту
+- [FLT-20](FLT-20-ignore-case-sorting.md) — `SortIgnoreCase` діє й на шарі користувача
 
 ---
 

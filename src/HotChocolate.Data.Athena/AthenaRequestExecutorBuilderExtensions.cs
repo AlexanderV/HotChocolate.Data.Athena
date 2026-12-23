@@ -122,10 +122,16 @@ public static class AthenaRequestExecutorBuilderExtensions
     /// <c>JsonElement</c> (the engine does not order <c>json</c>) and a row none of whose fields the engine orders (a row with such
     /// fields is ordered by them, MIX-01). Without it the client sees them and gets an error when it asks.
     /// </param>
+    /// <param name="ignoreCase">
+    /// Adds the values that sort text without regard to case (FLT-20): <c>ASC_IGNORE_CASE</c>, <c>DESC_IGNORE_CASE</c> and the four
+    /// with <c>NULLS_FIRST</c> / <c>NULLS_LAST</c> in front of <c>IGNORE_CASE</c>. <c>false</c> leaves them out of the schema;
+    /// <see cref="AthenaOptions.SortIgnoreCase"/> and the layers of the settings refuse them where the schema has them.
+    /// </param>
     public static IRequestExecutorBuilder AddAthenaSorting(
         this IRequestExecutorBuilder builder,
         Action<ISortConventionDescriptor>? configure = null,
-        bool removeUntranslatable = true)
+        bool removeUntranslatable = true,
+        bool ignoreCase = true)
     {
         if (removeUntranslatable)
         {
@@ -138,14 +144,16 @@ public static class AthenaRequestExecutorBuilderExtensions
         {
             convention.AddDefaults();
 
-            foreach (var (id, name) in AthenaSortOperations.All)
+            var operations = ignoreCase ? [.. AthenaSortOperations.All, .. AthenaSortOperations.IgnoreCase] : AthenaSortOperations.All;
+
+            foreach (var (id, name) in operations)
             {
                 convention.Operation(id).Name(name);
             }
 
             convention.ConfigureEnum<DefaultSortEnumType>(type =>
             {
-                foreach (var (id, _) in AthenaSortOperations.All)
+                foreach (var (id, _) in operations)
                 {
                     type.Operation(id);
                 }

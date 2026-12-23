@@ -80,6 +80,9 @@ public sealed class AthenaSettings
     /// <inheritdoc cref="AthenaOptions.ForcedOrder"/>
     public string? ForcedOrder { get; set; }
 
+    /// <inheritdoc cref="AthenaOptions.SortIgnoreCase"/>
+    public bool? SortIgnoreCase { get; set; }
+
     /// <inheritdoc cref="AthenaOptions.StoredResultMaxRows"/>
     public int? StoredResultMaxRows { get; set; }
 
@@ -232,6 +235,7 @@ public sealed class AthenaSettings
         options.Arguments.Merge(Arguments);
         options.DefaultOrder = DefaultOrder ?? options.DefaultOrder;
         options.ForcedOrder = ForcedOrder ?? options.ForcedOrder;
+        options.SortIgnoreCase = SortIgnoreCase ?? options.SortIgnoreCase;
         options.StoredResultMaxRows = StoredResultMaxRows ?? options.StoredResultMaxRows;
         options.RequirePartitionFilter = RequirePartitionFilter ?? options.RequirePartitionFilter;
         options.RequireAllPartitionFilters = RequireAllPartitionFilters ?? options.RequireAllPartitionFilters;
@@ -635,6 +639,13 @@ public sealed class AthenaSettingsAttribute : Attribute
     {
         get => Settings.ForcedOrder;
         set => Settings.ForcedOrder = value;
+    }
+
+    /// <inheritdoc cref="AthenaSettings.SortIgnoreCase"/>
+    public bool SortIgnoreCase
+    {
+        get => Settings.SortIgnoreCase ?? default;
+        set => Settings.SortIgnoreCase = value;
     }
 
     /// <inheritdoc cref="AthenaSettings.StoredResultMaxRows"/>

@@ -93,6 +93,7 @@ SELECT "customer" FROM "orders" ORDER BY "id" ASC OFFSET 20 LIMIT 11
 - [GQL-15](GQL-15-null-placement.md) — Порядок `NULL`, зокрема в порядку сервера
 - [SRC-29](SRC-29-relation-settings.md) — Налаштування зв'язку на сервері: предикат і вікно пакетування
 - [DX-03](DX-03-roslyn-analyzers.md) — `ATHENA003`: сторінки над сутністю без ключа й без порядку
+- [FLT-20](FLT-20-ignore-case-sorting.md) — У порядку сервера після напрямку й `NULLS` можна писати `IGNORE CASE`; колонка з `IGNORE CASE` і без нього — два різні ключі
 
 ---
 
