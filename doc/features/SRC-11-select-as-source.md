@@ -75,6 +75,7 @@ WHERE "orders" >= 2 ORDER BY "total" DESC LIMIT 100
 - [SRC-20](SRC-20-union-of-tables.md) — Одне поле над кількома таблицями одного типу (`UNION ALL`)
 - [DX-03](DX-03-roslyn-analyzers.md) — `ATHENA002`: SQL-текст, зібраний з рядків
 - [API-27](API-27-named-queries.md) — текст збереженого named query як джерело: затверджений хешем, таблиці з оголошення
+- [SRC-23](SRC-23-unnest-ordinality.md) — `SELECT` розробника з `UNNEST ... WITH ORDINALITY` проходить захист і читається колонками сутності
 
 ---
 

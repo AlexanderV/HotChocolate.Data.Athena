@@ -21,7 +21,8 @@ namespace HotChocolate.Data.Athena;
 /// <remarks>
 /// The property filters and sorts like any other, a condition on it is a condition on the element. A row whose array is
 /// empty or <c>NULL</c> has no element, so the row is left out; with <see cref="KeepEmpty"/> it stays, with the element
-/// <c>NULL</c>. The server decides who may see the element with the permissions and masks of the property.
+/// <c>NULL</c>. The server decides who may see the element with the permissions and masks of the property. The position of
+/// the element in its array is a property of its own, <see cref="AthenaOrdinalityAttribute"/> (SRC-23).
 /// </remarks>
 /// <param name="column">The name of the array column in the table.</param>
 [AttributeUsage(AttributeTargets.Property)]

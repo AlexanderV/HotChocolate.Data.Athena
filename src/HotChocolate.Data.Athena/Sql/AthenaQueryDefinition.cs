@@ -160,6 +160,9 @@ public sealed partial record AthenaQueryDefinition
     /// <summary>The name the elements of <see cref="Unnest"/> are known by.</summary>
     public const string ElementAlias = "\"athena_e\"";
 
+    /// <summary>The name the positions of the elements of <see cref="Unnest"/> are known by, see <see cref="AthenaUnnest.Ordinality"/> (SRC-23).</summary>
+    public const string OrdinalityAlias = "\"athena_o\"";
+
     /// <summary>The name of the number of a row among the rows of its key, see <see cref="Latest"/>.</summary>
     public const string LatestRank = "\"athena_latest\"";
 
@@ -922,9 +925,14 @@ public sealed partial record AthenaQueryDefinition
         if (Unnest is { } unnest)
         {
             // The predicates read the columns of the row, the element only joins it.
+            // With the position the engine numbers the elements from 1 in the order of the array (SRC-23).
+            var (ordinality, names) = unnest.Ordinality
+                ? (" WITH ORDINALITY", $"{ElementAlias}, {OrdinalityAlias}")
+                : (string.Empty, ElementAlias);
+
             from += unnest.KeepEmpty
-                ? $" LEFT JOIN UNNEST({unnest.Array}) AS \"athena_u\"({ElementAlias}) ON TRUE"
-                : $" CROSS JOIN UNNEST({unnest.Array}) AS \"athena_u\"({ElementAlias})";
+                ? $" LEFT JOIN UNNEST({unnest.Array}){ordinality} AS \"athena_u\"({names}) ON TRUE"
+                : $" CROSS JOIN UNNEST({unnest.Array}){ordinality} AS \"athena_u\"({names})";
         }
 
         sql.Append(derived.Length > 0
@@ -962,7 +970,8 @@ public sealed partial record AthenaQueryDefinition
 /// <summary>An array read as rows, see <see cref="AthenaQueryDefinition.Unnest"/>.</summary>
 /// <param name="Array">The expression of the array.</param>
 /// <param name="KeepEmpty">A row whose array is empty or <c>NULL</c> is read once, with a <c>NULL</c> element.</param>
-public sealed record AthenaUnnest(string Array, bool KeepEmpty);
+/// <param name="Ordinality">The elements are numbered from 1 (<c>WITH ORDINALITY</c>), the number is known by <see cref="AthenaQueryDefinition.OrdinalityAlias"/> (SRC-23).</param>
+public sealed record AthenaUnnest(string Array, bool KeepEmpty, bool Ordinality = false);
 
 /// <summary>
 /// The rows that are read: the newest one of every key, see <see cref="AthenaQueryDefinition.Latest"/>.

@@ -59,8 +59,9 @@ public sealed class AthenaEntityMap
                 Expression = x.encoding?.ValueExpression
                     ?? TryCast(type, x.p, x.a, x.partition is not null, x.converter?.StoredType ?? x.p.PropertyType)
                     ?? Unfilled(x.p, x.p.GetCustomAttribute<AthenaExpressionAttribute>()?.Sql)
-                    // The element of an unnested array is known by the name the statement gives it.
-                    ?? (x.p.IsDefined(typeof(AthenaUnnestAttribute)) ? AthenaQueryDefinition.ElementAlias : null),
+                    // The element of an unnested array and its position are known by the names the statement gives them.
+                    ?? (x.p.IsDefined(typeof(AthenaUnnestAttribute)) ? AthenaQueryDefinition.ElementAlias : null)
+                    ?? (x.p.IsDefined(typeof(AthenaOrdinalityAttribute)) ? AthenaQueryDefinition.OrdinalityAlias : null),
                 IsNullable = Nullable.GetUnderlyingType(x.p.PropertyType) is not null
                     || (!x.p.PropertyType.IsValueType && nullability.Create(x.p).WriteState != NullabilityState.NotNull)
             })
@@ -68,7 +69,7 @@ public sealed class AthenaEntityMap
 
         // What a computed column reads decides who may use it and what they see of it.
         var stored = columns
-            .Where(c => c.Encoding is not null || !(c.Property.IsDefined(typeof(AthenaExpressionAttribute)) || c.Property.IsDefined(typeof(AthenaUnnestAttribute))))
+            .Where(c => c.Encoding is not null || !(c.Property.IsDefined(typeof(AthenaExpressionAttribute)) || IsUnnested(c.Property)))
             .ToDictionary(c => c.Name, StringComparer.OrdinalIgnoreCase);
 
         _stored = stored;
@@ -236,7 +237,7 @@ public sealed class AthenaEntityMap
             throw new InvalidOperationException($"{name} is a partition column: TryCast would keep the engine from pruning by it.");
         }
 
-        if (property.IsDefined(typeof(AthenaExpressionAttribute)) || property.IsDefined(typeof(AthenaUnnestAttribute)))
+        if (property.IsDefined(typeof(AthenaExpressionAttribute)) || IsUnnested(property))
         {
             throw new InvalidOperationException($"{name} has TryCast and is computed: the expression is what decides its type.");
         }
@@ -278,9 +279,10 @@ public sealed class AthenaEntityMap
                     : throw new InvalidOperationException($"{name} is a uuid, and the property is {property.PropertyType.Name}: it has to be a Guid.");
         }
 
-        if (property.IsDefined(typeof(AthenaUnnestAttribute)))
+        if (IsUnnested(property))
         {
-            throw new InvalidOperationException($"{name} is the element of an unnested array and has a converter, which is not supported.");
+            throw new InvalidOperationException(
+                $"{name} is the {(property.IsDefined(typeof(AthenaOrdinalityAttribute)) ? "position" : "element")} of an unnested array and has a converter, which is not supported.");
         }
 
         return attribute!.Create(property);
@@ -358,13 +360,24 @@ public sealed class AthenaEntityMap
     /// <summary>The property that holds the element of <see cref="Unnest"/>.</summary>
     internal AthenaColumn? ElementColumn => Unnest is null ? null : Columns.First(c => c.Property.IsDefined(typeof(AthenaUnnestAttribute)));
 
+    /// <summary>The property that holds the position of the element in its array (SRC-23), <c>null</c> when the entity does not ask for it.</summary>
+    internal AthenaColumn? OrdinalityColumn => Unnest is { Ordinality: true } ? Columns.First(c => c.Property.IsDefined(typeof(AthenaOrdinalityAttribute))) : null;
+
+    // The element of an unnested array and its position are not columns of the table: the statement makes them.
+    private static bool IsUnnested(PropertyInfo property)
+        => property.IsDefined(typeof(AthenaUnnestAttribute)) || property.IsDefined(typeof(AthenaOrdinalityAttribute));
+
     private AthenaUnnest? FindUnnest(Type type, IReadOnlyList<AthenaColumn> columns)
     {
         var marked = columns.Where(c => c.Property.IsDefined(typeof(AthenaUnnestAttribute))).ToArray();
+        var positions = columns.Where(c => c.Property.IsDefined(typeof(AthenaOrdinalityAttribute))).ToArray();
 
         if (marked.Length == 0)
         {
-            return null;
+            return positions.Length == 0
+                ? null
+                : throw new InvalidOperationException(
+                    $"`{type.Name}.{positions[0].Property.Name}` has [AthenaOrdinality], and the entity unnests no array: the position is the position of an element, so mark the element with [AthenaUnnest].");
         }
 
         if (marked.Length > 1)
@@ -395,8 +408,44 @@ public sealed class AthenaEntityMap
 
         var array = PrestoSqlFormatter.QuoteIdentifier(attribute.Column);
 
+        CheckPosition(type, element, positions);
+
         // The engine spreads the fields of a row over columns; wrapped in a row of its own, the element stays one value.
-        return new AthenaUnnest(element.Kind == AthenaColumnKind.Json ? $"transform({array}, x -> ROW(x))" : array, attribute.KeepEmpty);
+        return new AthenaUnnest(element.Kind == AthenaColumnKind.Json ? $"transform({array}, x -> ROW(x))" : array, attribute.KeepEmpty, positions.Length == 1);
+    }
+
+    // The position is one number that the statement makes: nothing else may be said of the property (SRC-23).
+    private static void CheckPosition(Type type, AthenaColumn element, AthenaColumn[] positions)
+    {
+        if (positions.Length > 1)
+        {
+            throw new InvalidOperationException(
+                $"`{type.Name}` has {positions.Length} properties with [AthenaOrdinality] ({string.Join(", ", positions.Select(c => c.Property.Name))}): "
+                + "an entity unnests one array and has one position.");
+        }
+
+        if (positions is not [{ } position])
+        {
+            return;
+        }
+
+        var name = $"`{type.Name}.{position.Property.Name}`";
+
+        if (position.Property == element.Property)
+        {
+            throw new InvalidOperationException($"{name} has [AthenaUnnest] and [AthenaOrdinality]: it is the element or its position, not both.");
+        }
+
+        if ((Nullable.GetUnderlyingType(position.Property.PropertyType) ?? position.Property.PropertyType) != typeof(long))
+        {
+            throw new InvalidOperationException(
+                $"{name} is the position of an element, and its type `{position.Property.PropertyType.Name}` is not `long` or `long?`: the engine counts in bigint.");
+        }
+
+        if (position.Property.IsDefined(typeof(AthenaExpressionAttribute)) || position.IsPartition)
+        {
+            throw new InvalidOperationException($"{name} has [AthenaOrdinality] and an expression or a partition: it is the position of the element, nothing else.");
+        }
     }
 
     /// <summary>The type stands for a <c>row</c> whose fields have no names.</summary>

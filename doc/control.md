@@ -345,7 +345,8 @@
 | [SRC-07](features/SRC-07-computed-and-pseudo-columns.md) обчислювані колонки | вибір, фільтр і сортування за колонкою | вираз задає `[AthenaExpression]` | фільтр і сортування за колонкою з аргументами ([SRC-14](features/SRC-14-expression-arguments.md)) |
 | [SRC-08](features/SRC-08-filter-by-related-rows.md) фільтр батьків за пов'язаною таблицею | `where: { logs: { some / none / all / any } }`, `keeper: { … }` | `[AthenaRelation(Filterable = false)]`; `MaxRelationFilters` (глобально, для сутності й поля, `0` вимикає); `WhereRelated` і `WhereRelatedOne` у C# | умова за агрегатом дочірніх рядків (FLT-22), порядок за пов'язаною таблицею (SRC-13) |
 | [SRC-09](features/SRC-09-join-for-to-one-relations.md) `JOIN` для зв'язків «до одного» | немає: відповідь від вибору не залежить | `[AthenaRelation(Join = true)]`, `UniqueKey`; `JoinRelations` глобально, для сутності й поля | з'єднання вкладених і «до багатьох» зв'язків |
-| [SRC-10](features/SRC-10-unnest-as-rows.md) `UNNEST` як окреме поле | `where`, `order`, `skip`, `take` над елементом | `[AthenaUnnest("колонка", KeepEmpty = …)]` на властивості-елементі; права й маски властивості | позиція елемента (SRC-23), курсорні сторінки |
+| [SRC-10](features/SRC-10-unnest-as-rows.md) `UNNEST` як окреме поле | `where`, `order`, `skip`, `take` над елементом | `[AthenaUnnest("колонка", KeepEmpty = …)]` на властивості-елементі; права й маски властивості | кілька масивів у запиті (курсорні сторінки — лише з позицією, [SRC-23](features/SRC-23-unnest-ordinality.md)) |
+| [SRC-23](features/SRC-23-unnest-ordinality.md) позиція елемента розгорнутого масиву | поле `position`, `where`, `order`, `groupBy`, `skip` / `take`, `first` / `after` | `[AthenaOrdinality]` на `long` / `long?` поруч з `[AthenaUnnest]`; права й маски властивості | кілька масивів у запиті |
 | [SRC-11](features/SRC-11-select-as-source.md) `SELECT` розробника як джерело | вибір полів, `where`, `order`, сторінки поверх запиту | `AthenaSql<T>` і `IAthenaQueryFactory.Sql<T>`: текст і значення в ньому; таблиці запиту дозволені перевіркою джерел | `AsOf`, `Sample` і умова за пов'язаною таблицею (нема таблиці батька) |
 | [SRC-20](features/SRC-20-union-of-tables.md) кілька таблиць однієї сутності (`UNION ALL`) | `where`, `order`, `skip`, `take`, сторінки над усіма рядками; звуження списку таблиць аргументом, який сервер сам перетворює на таблиці | список таблиць у `AthenaUnion<T>` і `Union<T>`: клієнт імені таблиці не передає | агрегація над об'єднанням; реєстрація без коду з кількома таблицями |
 | [SRC-12](features/SRC-12-composite-relation-keys.md) складені ключі зв'язків | немає: клієнт вибирає поле зв'язку, як завжди | імена колонок ключа через кому в `[AthenaRelation]` | |
@@ -498,7 +499,7 @@
 | SRC-24, SRC-27 | аргументи на полі сутності: ключ `map`, шлях JSON, глибина ієрархії | сервер оголошує поле й межі аргументів |
 | FLT-21 | аргумент `withTies` | прапорець `[UseAthenaArguments]` |
 | AGG-14 – AGG-16, AGG-19, AGG-20 | функції, ключі й аргументи поля агрегації | ті самі функції в C#-описі агрегата; дозволене клієнтові — AGG-21 |
-| AGG-17, SRC-23 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно, розгортання масиву |
+| AGG-17 | клієнт вибирає поле | поле оголошує сервер: вираз, вікно |
 | SRC-25, GQL-19 | тег чи гілка в `asOf`, `@oneOf` для time travel | прапорці й межі — SRC-26 |
 | HC-16 | opt-in для дорогих полів | сервер вмикає на полі |
 | OBS-12 (зроблено) | клієнт просить статистику й вартість | сервер вирішує для кожного запиту (роль, середовище) |

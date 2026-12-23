@@ -952,13 +952,25 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             : null;
 
     private static IReadOnlyList<AthenaColumn> EntityKeys()
-        => AthenaEntityMap.For<T>() is { Unnest: not null }
-            ? throw new InvalidOperationException(
-                $"`{typeof(T).Name}` unnests an array: its rows share a key, so cursor pages cannot follow one another. Use offset pages ([UseOffsetPaging]).")
-            : AthenaEntityMap.For<T>().Keys is { Count: > 0 } keys
-                ? keys
-                : throw new InvalidOperationException(
-                    $"`{typeof(T).Name}` has no key for the pages: mark a property with [AthenaKey] or name it `Id`.");
+    {
+        var map = AthenaEntityMap.For<T>();
+
+        // The rows of an unnested entity share the key of their table row: the position of the element in the array tells them apart (SRC-23).
+        if (map.Unnest is not null && map.OrdinalityColumn is null)
+        {
+            throw new InvalidOperationException(
+                $"`{typeof(T).Name}` unnests an array: its rows share a key, so cursor pages cannot follow one another. "
+                + "Use offset pages ([UseOffsetPaging]), or mark a property with [AthenaOrdinality] to number the elements.");
+        }
+
+        if (map.Keys is not { Count: > 0 } keys)
+        {
+            throw new InvalidOperationException(
+                $"`{typeof(T).Name}` has no key for the pages: mark a property with [AthenaKey] or name it `Id`.");
+        }
+
+        return map.OrdinalityColumn is { } position ? [.. keys, position] : keys;
+    }
 
     private Task<Connection<T>> ReadConnectionAsync(IResolverContext context, Func<IReadOnlyList<AthenaColumn>> key, CancellationToken cancellationToken)
     {
@@ -1758,8 +1770,8 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             ? map.RowColumns
                 .Where(c => c.Kind == AthenaColumnKind.Scalar)
                 .Where(c => query.Columns.Contains((query.MaskedColumns.GetValueOrDefault(c.Name) ?? c).SelectSql))
-            // The rows of an unnested entity share a key: the element tells them apart.
-            : map.Keys.Append(map.ElementColumn).OfType<AthenaColumn>().Distinct();
+            // The rows of an unnested entity share a key: the position of the element in the array, or the element, tells them apart.
+            : map.Keys.Append(map.OrdinalityColumn ?? map.ElementColumn).OfType<AthenaColumn>().Distinct();
 
         return query with { DefaultOrderBy = [.. keys.Select(column => query.ServerSortItem(column, descending: false))] };
     }
