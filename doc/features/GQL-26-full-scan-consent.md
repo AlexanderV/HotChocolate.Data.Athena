@@ -67,6 +67,7 @@ public IExecutable<Event> GetForbidden(IResolverContext context) => ...
 - [GQL-07](GQL-07-query-options-as-arguments.md) — Параметри запиту як аргументи поля
 - HC-16 — відкритий пункт [чекліста](../checklist.md): opt-in для дорогих полів
 - [MIX-12](MIX-12-full-scan-defaults.md) — Згода на повне сканування прибирає типові умови на партиції
+- [DX-03](DX-03-roslyn-analyzers.md) — `ATHENA004`: `AllowFullScan()` без пояснення
 
 ---
 

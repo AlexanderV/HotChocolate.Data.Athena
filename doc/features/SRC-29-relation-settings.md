@@ -58,6 +58,7 @@ SELECT "id", "zone" FROM "logs" WHERE ("deleted" = false) AND "zone" IN ('A', 'B
 - [BUG-21](BUG-21-relation-batch-window.md) — Вікно пакетування зв'язків
 - [API-20](API-20-settings-layers.md) — Шари налаштувань
 - [GQL-16](GQL-16-server-sort-order.md) — Порядок сортування від сервера
+- [DX-03](DX-03-roslyn-analyzers.md) — `ATHENA002` для `Predicate` і `ATHENA004` для `AllowFullScan = true` зв'язку
 
 ---
 

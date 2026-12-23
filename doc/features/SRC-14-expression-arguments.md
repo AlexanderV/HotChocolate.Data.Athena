@@ -65,6 +65,7 @@ SELECT "id", round("price" * 1.1, 2) AS "pricein", concat("name", '?') AS "label
 - [SEC-04](SEC-04-column-authorization.md) — Авторизація колонок у фільтрах, сортуванні й групуванні
 - [SEC-10](SEC-10-column-masking.md) — Маскування колонок
 - [SRC-09](SRC-09-join-for-to-one-relations.md) — `JOIN` для зв'язків «до одного»
+- [DX-03](DX-03-roslyn-analyzers.md) — `ATHENA002`: SQL-текст, зібраний з рядків
 
 ---
 

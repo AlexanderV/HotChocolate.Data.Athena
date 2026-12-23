@@ -4,11 +4,13 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/HotChocolate.Data.Athena/HotChocolate.Data.Athena.csproj" />
+    <Project Path="src/HotChocolate.Data.Athena.Analyzers/HotChocolate.Data.Athena.Analyzers.csproj" />
     <Project Path="src/HotChocolate.Data.Athena.Resilience/HotChocolate.Data.Athena.Resilience.csproj" />
     <Project Path="src/HotChocolate.Data.Athena.Tool/HotChocolate.Data.Athena.Tool.csproj" />
     <Project Path="src/HotChocolate.Data.Athena.Testing/HotChocolate.Data.Athena.Testing.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/HotChocolate.Data.Athena.Analyzers.Tests/HotChocolate.Data.Athena.Analyzers.Tests.csproj" />
     <Project Path="tests/HotChocolate.Data.Athena.IntegrationTests/HotChocolate.Data.Athena.IntegrationTests.csproj" />
     <Project Path="tests/HotChocolate.Data.Athena.Tests/HotChocolate.Data.Athena.Tests.csproj" />
     <Project Path="tests/HotChocolate.Data.Athena.Testing.Tests/HotChocolate.Data.Athena.Testing.Tests.csproj" />

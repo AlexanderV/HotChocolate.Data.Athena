@@ -448,6 +448,7 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [DX-01](features/DX-01-options-validation.md) перевірка налаштувань | нічого: клієнта не стосується | перевіряє бібліотека: `AthenaOptions` і шари `Entities` / `Fields` під час старту хоста; ключі `Fields` проти схеми — з `AddAthenaSettingsCheck()` | значення атрибутів `[AthenaSettings]` перевіряє лише запит |
+| [DX-03](features/DX-03-roslyn-analyzers.md) аналізатори Roslyn | нічого: перевірка коду під час збирання, клієнта не стосується | попередження `ATHENA001`–`ATHENA004` у пакеті; `.editorconfig`: `dotnet_diagnostic.ATHENA00N.severity`, `athena_partition_column_names` | швидкі виправлення; налаштування поза кодом (`AthenaOptions`, `appsettings.json`) правила не бачать |
 | [DX-04](features/DX-04-testing-package.md) пакет для тестів | не потрібно: клієнтської ручки немає | `AddFakeAthena(fake)` у тестах застосунку; правила `When(...).Returns/Throws`, `Strict`, `FakeAthenaPlacement` | підставний `IAmazonAthena`, історія й партиції |
 
 ### Виправлені дефекти

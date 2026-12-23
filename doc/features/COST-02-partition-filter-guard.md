@@ -55,6 +55,7 @@ public class Event
 - [GQL-26](GQL-26-full-scan-consent.md) — Згода клієнта на повне сканування
 - [MIX-11](MIX-11-hierarchy-column-filters.md) — Партиція підтипу — поле `where` базового типу
 - [MIX-12](MIX-12-full-scan-defaults.md) — Згода на повне сканування прибирає типові умови на партиції
+- [DX-03](DX-03-roslyn-analyzers.md) — Аналізатори Roslyn: `ATHENA001` (сутність без `[AthenaPartition]`) і `ATHENA004` (`AllowFullScan()` без пояснення)
 
 ---
 

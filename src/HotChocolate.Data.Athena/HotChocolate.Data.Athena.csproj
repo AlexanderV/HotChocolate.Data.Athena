@@ -44,4 +44,19 @@
     <InternalsVisibleTo Include="HotChocolate.Data.Athena.Tests" />
   </ItemGroup>
 
+  <!-- The analyzers (DX-03) travel inside this package, in analyzers/dotnet/cs, where the compiler of a project that references the
+       package looks for them. The project reference builds them first; nothing of them is referenced by code. -->
+  <ItemGroup>
+    <ProjectReference Include="..\HotChocolate.Data.Athena.Analyzers\HotChocolate.Data.Athena.Analyzers.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Target Name="PackAthenaAnalyzers" BeforeTargets="_GetPackageFiles">
+    <MSBuild Projects="..\HotChocolate.Data.Athena.Analyzers\HotChocolate.Data.Athena.Analyzers.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_AthenaAnalyzerAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <None Include="@(_AthenaAnalyzerAssembly)" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    </ItemGroup>
+  </Target>
+
 </Project>

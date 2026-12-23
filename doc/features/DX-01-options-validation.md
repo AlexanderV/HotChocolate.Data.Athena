@@ -86,6 +86,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 - [PERF-12](PERF-12-stale-while-revalidate.md) — `StaleWhileRevalidate` і `RevalidationRetryAfter` перевіряються під час старту
 - [PERF-13](PERF-13-cache-warmup.md) — Параметри прогрівача перевіряються під час старту
 - [PERF-14](PERF-14-priority-classes.md) — Класи пріоритету й призначені класи перевіряються під час старту
+- [DX-03](DX-03-roslyn-analyzers.md) — Аналізатори Roslyn: перевірка коду під час збирання
 
 ---
 

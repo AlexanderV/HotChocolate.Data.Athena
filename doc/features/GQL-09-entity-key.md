@@ -55,6 +55,7 @@ SELECT "customer", "orderno" FROM "orders" ORDER BY "orderno" ASC LIMIT 3
 - [GQL-16](GQL-16-server-sort-order.md) — Сортування з боку сервера
 - [MIX-05](MIX-05-composite-key-paging.md) — Складений ключ: кілька колонок у курсорі
 - SRC-18, HC-13 — відкриті пункти [чекліста](../checklist.md)
+- [DX-03](DX-03-roslyn-analyzers.md) — `ATHENA003`: сторінки над сутністю без ключа й без порядку
 
 ---
 
