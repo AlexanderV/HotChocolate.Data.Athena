@@ -36,6 +36,7 @@ builder.Services.AddAthenaGateway(o => o.MaxScannedBytesPerRequest = 50L * 1024 
 - [API-02](API-02-idempotent-start-and-result-reuse.md) — Ідемпотентний старт і повторне використання результатів
 - [PERF-02](PERF-02-single-flight-and-cache.md) — Об'єднання однакових запитів і кеш шлюзу
 - [SEC-16](SEC-16-sql-manifest.md) — Відмову цієї перевірки видно в маніфесті до випуску
+- [SRC-28](SRC-28-sample-method-argument.md) — Оцінка сканування не зменшується від `sample` і `sampleMethod: SYSTEM`
 
 ---
 

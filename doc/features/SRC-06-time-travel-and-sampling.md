@@ -29,7 +29,7 @@ context.AthenaQuery<Event>("events").Sample(10, AthenaSampleMethod.System);
 ## Особливості й обмеження
 
 - Time travel працює лише для таблиць Iceberg; для інших Athena поверне помилку запиту.
-- `BERNOULLI` відбирає рядки, але читає всю таблицю; `SYSTEM` відбирає цілі фрагменти даних і справді зменшує просканований обсяг, зате вибірка грубіша.
+- `BERNOULLI` відбирає рядки, але читає всю таблицю; `SYSTEM` відбирає цілі фрагменти даних, зате вибірка грубіша: на малій таблиці Trino повертає всі рядки або жодного (документація Athena називає `SYSTEM` залежним від конектора; чи зменшує він просканований обсяг, не перевірено). Метод клієнт обирає аргументом `sampleMethod` ([SRC-28](SRC-28-sample-method-argument.md)).
 - Time travel і вибірку можна поєднати; `asOf` разом з `asOfVersion` — ні: [BUG-22](BUG-22-time-travel-with-sampling.md).
 - Клієнт задає їх аргументами `asOf`, `asOfVersion`, `sample`, якщо сервер їх увімкнув ([GQL-07](GQL-07-query-options-as-arguments.md)).
 - Перевірено на Trino 435 з каталогом Iceberg.
@@ -43,6 +43,7 @@ context.AthenaQuery<Event>("events").Sample(10, AthenaSampleMethod.System);
 - [SRC-17](SRC-17-consistent-read.md) — Єдиний момент часу для запитів одного GraphQL-запиту
 - [MIX-06](MIX-06-snapshot-cursors.md) — Знімок Iceberg у курсорі: `FOR VERSION AS OF` для всіх сторінок обходу
 - [MIX-07](MIX-07-snapshot-cache.md) — Кеш, прив'язаний до знімка Iceberg: `asOfVersion` зберігається без строку
+- [SRC-28](SRC-28-sample-method-argument.md) — Метод вибірки з GraphQL: аргумент `sampleMethod`
 
 ---
 

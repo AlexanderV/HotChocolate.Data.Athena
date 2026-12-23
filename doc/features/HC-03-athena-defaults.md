@@ -46,7 +46,7 @@ public class QueryType : ObjectType
 | Властивість | Що задає | Типово |
 | --- | --- | --- |
 | `Kind` | `List`, `Page` (зсув) або `Connection` (курсор); для поля з вашим резолвером має збігатися з тим, що він повертає | `List` |
-| `Arguments` | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample`, `fullScan`; сторінка й курсорна пагінація мають свої `skip` / `take` або `first` / `after` | `Paging \| Distinct` |
+| `Arguments` | `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample`, `sampleMethod`, `fullScan`; сторінка й курсорна пагінація мають свої `skip` / `take` або `first` / `after` | `Paging \| Distinct` |
 | `Filtering`, `Sorting` | аргументи `where` і `order` | так |
 | `RequiredFiltering` | `where` обов'язковий і має обмежити партиційні колонки ([GQL-12](GQL-12-partition-contract-in-the-schema.md)) | ні |
 | `TotalCount`, `BackwardPaging` | `totalCount` на сторінці й курсорній пагінації; `last` і `before` | так |
@@ -149,3 +149,4 @@ SELECT "id", "size" FROM "zoo_db"."analytics_logs" WHERE "size" > 0 ORDER BY "si
 - Відкриті пункти [чекліста](../checklist.md): HC-13 (`node(id:)`)
 - [HC-04](HC-04-cost-weights.md) — ваги для аналізу вартості на поля, які створює `UseAthena`, `AddAthenaDefaults()` і `@athenaTable`
 - [HC-05](HC-05-greendonut-data.md) — `QueryContext<T>`, `PagingArguments` і `Page<T>`: ті самі поля з завантажувачем
+- [SRC-28](SRC-28-sample-method-argument.md) — аргумент `sampleMethod` і прапорці `SampleMethod` / `Sampling`

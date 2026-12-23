@@ -44,7 +44,18 @@ public enum AthenaArguments
     /// <c>maxAge: Int</c> (PERF-09): the age in seconds of a result the client accepts. It only shortens the cache of the gateway and
     /// the reuse of results in Athena; <c>0</c> asks for fresh data. <see cref="AthenaArgumentPolicy.AllowMaxAge"/> takes it away.
     /// </summary>
-    MaxAge = 128
+    MaxAge = 128,
+
+    /// <summary>
+    /// <c>sampleMethod: AthenaSampleMethod</c> (<c>BERNOULLI</c> or <c>SYSTEM</c>, SRC-28): the method that <c>sample</c> reads the table
+    /// with. The argument chooses how <see cref="Sample"/> samples, so a field that has it has <see cref="Sample"/> too.
+    /// Having the argument on a field is the permission of the server to choose; <see cref="AthenaArgumentPolicy.AllowSampleMethod"/>
+    /// takes it away and <see cref="AthenaArgumentPolicy.AllowedSampleMethods"/> narrows the choice.
+    /// </summary>
+    SampleMethod = 256,
+
+    /// <summary><c>sample: Float</c> and <c>sampleMethod: AthenaSampleMethod</c>.</summary>
+    Sampling = Sample | SampleMethod
 }
 
 /// <summary>
@@ -99,6 +110,21 @@ internal static class AthenaArgumentFields
             descriptor.Argument("sample", a => a.Type<FloatType>().Description("Reads about this percentage of the rows."));
         }
 
+        if (arguments.HasFlag(AthenaArguments.SampleMethod))
+        {
+            if (!arguments.HasFlag(AthenaArguments.Sample))
+            {
+                // The method has nothing to act on without a percentage: a client that sent it would get no sample at all.
+                throw new SchemaException(SchemaErrorBuilder.New()
+                    .SetMessage(
+                        "The argument `sampleMethod` chooses how `sample` reads the table: a field that has AthenaArguments.SampleMethod "
+                        + "needs AthenaArguments.Sample too (AthenaArguments.Sampling is both).")
+                    .Build());
+            }
+
+            descriptor.Argument(SampleMethod, a => a.Type<AthenaSampleMethodType>().Description(SampleMethodDescription));
+        }
+
         if (arguments.HasFlag(AthenaArguments.FullScan))
         {
             descriptor.Argument(FullScan, a => a.Type<BooleanType>().Description(FullScanDescription));
@@ -109,6 +135,11 @@ internal static class AthenaArgumentFields
             descriptor.Argument(MaxAge, a => a.Type<IntType>().Description(MaxAgeDescription));
         }
     }
+
+    public const string SampleMethod = "sampleMethod";
+
+    public const string SampleMethodDescription =
+        "How `sample` picks the rows. Without it the server's default method is used.";
 
     public const string MaxAge = "maxAge";
 

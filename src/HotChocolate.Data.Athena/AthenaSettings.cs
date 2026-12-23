@@ -529,6 +529,27 @@ public sealed class AthenaSettingsAttribute : Attribute
         set => Settings.Arguments.AllowSample = value;
     }
 
+    /// <inheritdoc cref="AthenaArgumentPolicy.AllowSampleMethod"/>
+    public bool AllowSampleMethod
+    {
+        get => Settings.Arguments.AllowSampleMethod ?? default;
+        set => Settings.Arguments.AllowSampleMethod = value;
+    }
+
+    /// <inheritdoc cref="AthenaArgumentPolicy.AllowedSampleMethods"/>
+    public AthenaSampleMethods AllowedSampleMethods
+    {
+        get => Settings.Arguments.AllowedSampleMethods ?? default;
+        set => Settings.Arguments.AllowedSampleMethods = value;
+    }
+
+    /// <inheritdoc cref="AthenaArgumentPolicy.DefaultSampleMethod"/>
+    public AthenaSampleMethod DefaultSampleMethod
+    {
+        get => Settings.Arguments.DefaultSampleMethod ?? default;
+        set => Settings.Arguments.DefaultSampleMethod = value;
+    }
+
     /// <inheritdoc cref="AthenaArgumentPolicy.AllowFullScan"/>
     public bool AllowFullScan
     {

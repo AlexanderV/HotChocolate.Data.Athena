@@ -41,6 +41,25 @@ public sealed class AthenaArgumentPolicy
     public bool? AllowSample { get; set; }
 
     /// <summary>
+    /// Whether the client may send <c>sampleMethod</c> (SRC-28), the method that <c>sample</c> reads the table with. The argument exists on the
+    /// field when the field has <see cref="AthenaArguments.SampleMethod"/>; it chooses between the methods of <see cref="AllowedSampleMethods"/>.
+    /// </summary>
+    public bool? AllowSampleMethod { get; set; }
+
+    /// <summary>
+    /// The methods the client may choose with <c>sampleMethod</c>; another one is refused. <see cref="AthenaSampleMethods.None"/> allows
+    /// none, <see cref="AthenaSampleMethods.All"/> (the default, and what a narrower layer sets to lift the bound) both.
+    /// </summary>
+    public AthenaSampleMethods? AllowedSampleMethods { get; set; }
+
+    /// <summary>
+    /// The method of sampling when the client does not choose one: <see cref="AthenaSampleMethod.Bernoulli"/> unless the server sets it.
+    /// It applies to <c>sample</c> and to <see cref="DefaultSample"/> of every field that has <c>sample</c>, also where the field has no
+    /// <c>sampleMethod</c>, and it is not checked against <see cref="AllowedSampleMethods"/>, which binds the client.
+    /// </summary>
+    public AthenaSampleMethod? DefaultSampleMethod { get; set; }
+
+    /// <summary>
     /// Whether the client may send <c>fullScan: true</c> (GQL-26). It concerns the client only: <c>.AllowFullScan()</c> of the
     /// server does not ask the policy.
     /// </summary>
@@ -87,7 +106,8 @@ public sealed class AthenaArgumentPolicy
 
     internal bool IsSet
         => AllowSkip is not null || AllowTake is not null || AllowDistinct is not null || AllowAsOf is not null
-            || AllowAsOfVersion is not null || AllowSample is not null || AllowFullScan is not null || DefaultDistinct is not null
+            || AllowAsOfVersion is not null || AllowSample is not null || AllowSampleMethod is not null || AllowedSampleMethods is not null
+            || DefaultSampleMethod is not null || AllowFullScan is not null || DefaultDistinct is not null
             || DefaultSample is not null || MinAsOf is not null || MaxAsOfAge is not null || MinSample is not null
             || MaxSample is not null || AllowMaxAge is not null || MinMaxAge is not null || DefaultMaxAge is not null;
 
@@ -110,6 +130,9 @@ public sealed class AthenaArgumentPolicy
         AllowAsOf = layer.AllowAsOf ?? AllowAsOf;
         AllowAsOfVersion = layer.AllowAsOfVersion ?? AllowAsOfVersion;
         AllowSample = layer.AllowSample ?? AllowSample;
+        AllowSampleMethod = layer.AllowSampleMethod ?? AllowSampleMethod;
+        AllowedSampleMethods = layer.AllowedSampleMethods ?? AllowedSampleMethods;
+        DefaultSampleMethod = layer.DefaultSampleMethod ?? DefaultSampleMethod;
         AllowFullScan = layer.AllowFullScan ?? AllowFullScan;
         AllowMaxAge = layer.AllowMaxAge ?? AllowMaxAge;
         MinMaxAge = layer.MinMaxAge ?? MinMaxAge;
@@ -135,6 +158,16 @@ public sealed class AthenaArgumentPolicy
         if (LowestSample is { } low && HighestSample is { } high && low > high)
         {
             throw Invalid($"{nameof(MinSample)} ({low}) is bigger than {nameof(MaxSample)} ({high}).");
+        }
+
+        if (AllowedSampleMethods is { } methods && (methods & ~AthenaSampleMethods.All) != 0)
+        {
+            throw Invalid($"{nameof(AllowedSampleMethods)} names methods that do not exist: {(int)methods}.");
+        }
+
+        if (DefaultSampleMethod is { } method && !Enum.IsDefined(method))
+        {
+            throw Invalid($"{nameof(DefaultSampleMethod)} is not a method of sampling: {(int)method}.");
         }
 
         if (MaxAsOfAge is { } age && age != Timeout.InfiniteTimeSpan && age <= TimeSpan.Zero)

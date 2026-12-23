@@ -60,7 +60,7 @@ SELECT "id", "region" FROM "sales"."orders" WHERE "id" = 'o-1' LIMIT 1
 | --- | --- | --- |
 | `Fields` | які поля генерувати (`List`, `Page`, `Connection`, `Aggregate`, `ByKey`, `AggregateConnection`) | усі, що сутність може мати, крім `AggregateConnection`: групи сторінками з курсорами просять за назвою ([MIX-04](MIX-04-aggregate-cursor-paging.md)) |
 | `SingularName` | ім'я поля за ключем; без нього такого поля немає | немає |
-| `Arguments` | аргументи списку: `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample`; сторінка й курсорна пагінація мають ті самі, крім `skip` / `take` | `Paging \| Distinct` |
+| `Arguments` | аргументи списку: `skip`, `take`, `distinct`, `asOf`, `asOfVersion`, `sample`, `sampleMethod`; сторінка й курсорна пагінація мають ті самі, крім `skip` / `take` | `Paging \| Distinct` |
 | `Filtering`, `Sorting` | аргументи `where` і `order` | так |
 | `TotalCount` | `totalCount` на сторінці й у курсорній пагінації | так |
 | `BackwardPaging` | `last` і `before` у курсорній пагінації | так |
@@ -111,3 +111,4 @@ SELECT "id", "region" FROM "sales"."orders" WHERE "id" = 'o-1' LIMIT 1
 - [HC-11](HC-11-dynamic-schema.md) — ті самі поля для таблиць каталогу без класів: `AddAthenaDynamicSchema`
 - [HC-12](HC-12-entity-generation.md) — клас сутності з каталогу для `AddAthenaEntity<T>`: команда `athena-entities`
 - [HC-04](HC-04-cost-weights.md) — ваги для аналізу вартості на поля, які створює `AddAthenaEntity<T>`
+- [SRC-28](SRC-28-sample-method-argument.md) — аргумент `sampleMethod` і прапорці `SampleMethod` / `Sampling`

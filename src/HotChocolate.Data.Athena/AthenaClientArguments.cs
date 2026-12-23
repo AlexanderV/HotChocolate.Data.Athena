@@ -103,8 +103,21 @@ internal static class AthenaClientArguments
             }
         }
 
+        // The method of sampling (SRC-28): the client's own, else the default of the server, else BERNOULLI as before.
+        var chosen = has(AthenaArgumentFields.SampleMethod) ? context.ArgumentValue<AthenaSampleMethod?>(AthenaArgumentFields.SampleMethod) : null;
+
+        if (chosen is { } method)
+        {
+            Demand(policy.AllowSampleMethod, AthenaArgumentFields.SampleMethod);
+            CheckMethod(policy, method);
+        }
+
+        var sampled = false;
+
         if (has("sample"))
         {
+            var how = chosen ?? policy.DefaultSampleMethod ?? AthenaSampleMethod.Bernoulli;
+
             if (context.ArgumentValue<double?>("sample") is { } sample)
             {
                 Demand(policy.AllowSample, "sample");
@@ -115,12 +128,21 @@ internal static class AthenaClientArguments
                 }
 
                 CheckSample(policy, sample);
-                query = query.Sample(sample);
+                query = query.Sample(sample, how);
+                sampled = true;
             }
             else if (policy.DefaultSample is { } percent and > 0)
             {
-                query = query.Sample(percent);
+                query = query.Sample(percent, how);
+                sampled = true;
             }
+        }
+
+        if (chosen is not null && !sampled)
+        {
+            // A mistake of the query, not a rule of the server, so there is no ATHENA_* code. Ignoring the method would read the
+            // whole table for a client that asked for a sample.
+            throw new GraphQLException("`sampleMethod` chooses how `sample` reads the table: there is no sample without `sample`.");
         }
 
         return query;
@@ -188,6 +210,22 @@ internal static class AthenaClientArguments
                 AthenaErrorCodes.ArgumentOutOfRange,
                 $"`maxAge` has to be at least {Math.Ceiling(floor.TotalSeconds).ToString(CultureInfo.InvariantCulture)} seconds.");
         }
+    }
+
+    private static void CheckMethod(AthenaArgumentPolicy policy, AthenaSampleMethod method)
+    {
+        if (policy.AllowedSampleMethods is not { } allowed || AthenaSampling.Contains(allowed, method))
+        {
+            return;
+        }
+
+        var names = string.Join(", ", AthenaSampling.Members(allowed).Select(AthenaSampling.Keyword));
+
+        throw Refused(
+            AthenaErrorCodes.ArgumentNotAllowed,
+            names.Length == 0
+                ? "The argument `sampleMethod` is not allowed here."
+                : $"`sampleMethod: {AthenaSampling.Keyword(method)}` is not allowed here. Allowed: {names}.");
     }
 
     private static void CheckSample(AthenaArgumentPolicy policy, double sample)
