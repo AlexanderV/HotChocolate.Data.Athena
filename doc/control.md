@@ -439,7 +439,8 @@
 | [OBS-02](features/OBS-02-audit.md) аудит запитів | нічого: запис про доступ не залежить від того, хто звертається | `AddAthenaAudit`, `AddAthenaAuditLog`; `AuditDetail` глобально, на сутність, на поле й на запит; `AuditFailureMode`, `AuditTimeout` — глобально | `AuditDetail` на користувача — [TEN-04](features/TEN-04-user-settings.md); решта глобальна |
 | [OBS-03](features/OBS-03-response-statistics-and-opentelemetry.md) статистика у відповіді | нічого | `IncludeStatisticsInExtensions` — усім або нікому | на вимогу клієнта і за роллю (OBS-12) |
 | [OBS-04](features/OBS-04-health-check.md) health check | не потрібно | `AddAthena()` у health checks | |
-| [OBS-06](features/OBS-06-more-metrics.md) додаткові метрики | нічого: метрики лише для оператора | `AddMeter(AthenaDiagnostics.Name)` у OpenTelemetry; метрики публікуються завжди | виміри за workgroup, таблицею, полем, операцією й орендарем (OBS-05) |
+| [OBS-05](features/OBS-05-metric-dimensions.md) виміри метрик | нічого: виміри лише для оператора, клієнт не обирає | `MetricDimensions` (workgroup, таблиця, поле, операція, орендар, клас пріоритету) і `MetricDimensionLimit` (типово 100 значень на вимір, решта `(other)`) | виміри для метрик викликів API; множини, що забувають давні значення |
+| [OBS-06](features/OBS-06-more-metrics.md) додаткові метрики | нічого: метрики лише для оператора | `AddMeter(AthenaDiagnostics.Name)` у OpenTelemetry; метрики публікуються завжди; виміри — [OBS-05](features/OBS-05-metric-dimensions.md) | |
 | [OBS-13](features/OBS-13-audit-of-refusals.md) аудит відмов до запиту | нічого: клієнт отримує ту саму помилку, що й без аудиту | приймачі й `AuditDetail` з OBS-02 (глобально, на сутність, на поле; на запит — для відмов виконавця) | `AuditDetail` на користувача — [TEN-04](features/TEN-04-user-settings.md) |
 
 ### Конфігурація, сумісність, DX
@@ -506,7 +507,7 @@
 | Безпека, орендарі | SEC-16 |
 | Джерела й типи | SRC-21, FLT-12, AGG-18, TYPE-10 – TYPE-18 |
 | GraphQL і Hot Chocolate | GQL-21 – GQL-24, HC-14 |
-| Стійкість, спостережуваність, DX | PERF-10, PERF-16, OBS-05 – OBS-11, DX-02 – DX-08 |
+| Стійкість, спостережуваність, DX | PERF-10, PERF-16, OBS-07 – OBS-11, DX-02 – DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
 
 ## Свідомо лише сервер

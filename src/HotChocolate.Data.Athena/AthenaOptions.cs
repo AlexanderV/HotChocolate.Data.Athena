@@ -660,6 +660,23 @@ public sealed class AthenaOptions
     public double Jitter { get; set; } = 0.25;
 
     /// <summary>
+    /// What the metrics of the gateway are told apart by besides their own tags (OBS-05): the workgroup, the table, the GraphQL field,
+    /// the name of the operation and the tenant. <see cref="AthenaMetricDimensions.None"/>, the default, leaves the metrics as they are. Every
+    /// dimension is a new tag on <c>athena.queries</c>, <c>athena.data_scanned</c>, <c>athena.query.duration</c>, <c>athena.query.failures</c>,
+    /// <c>athena.queue.duration</c>, <c>athena.query.retries</c>, <c>athena.polls</c>, <c>athena.result.rows</c>, <c>athena.result.bytes</c> and the
+    /// cache metrics, and multiplies the number of series by the number of its values: <see cref="MetricDimensionLimit"/> keeps it in
+    /// check. Warning: the operation name is chosen by the client, so switch it on only where operations are persisted or the clients are
+    /// trusted; the first names that arrive take the places, the rest become <c>(other)</c>.
+    /// </summary>
+    public AthenaMetricDimensions MetricDimensions { get; set; } = AthenaMetricDimensions.None;
+
+    /// <summary>
+    /// How many different values one dimension of <see cref="MetricDimensions"/> may have (OBS-05). The first values that come get their
+    /// own tag value, the next ones are counted as <c>(other)</c> until the process restarts. 100 by default.
+    /// </summary>
+    public int MetricDimensionLimit { get; set; } = 100;
+
+    /// <summary>
     /// Stops sending queries to Athena after it failed several times in a row (PERF-05): new queries are then refused at once
     /// with <see cref="AthenaErrorCodes.CircuitOpen"/>, without waiting for a failure of their own, until a query that is let
     /// through after the break finds Athena answering again. <c>null</c>, the default, has no circuit breaker.

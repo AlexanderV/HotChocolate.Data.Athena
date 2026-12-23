@@ -79,6 +79,16 @@ internal sealed class AthenaOptionsValidator : IValidateOptions<AthenaOptions>
             check.Fail($"{nameof(options.Jitter)} ({options.Jitter}) has to be a number from 0 to 1.");
         }
 
+        if (options.MetricDimensionLimit < 1)
+        {
+            check.Fail($"{nameof(options.MetricDimensionLimit)} ({options.MetricDimensionLimit}) has to be at least 1.");
+        }
+
+        if ((options.MetricDimensions & ~AthenaMetricDimensions.All) != 0)
+        {
+            check.Fail($"{nameof(options.MetricDimensions)} ({options.MetricDimensions}) names a dimension that does not exist.");
+        }
+
         check.NotNegative(nameof(options.RelationBatchWindow), options.RelationBatchWindow);
 
         if (options.DistributedCache is not { } shared)

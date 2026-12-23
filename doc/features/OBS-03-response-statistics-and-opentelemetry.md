@@ -59,6 +59,7 @@ builder.Services.AddOpenTelemetry()
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
 - [GQL-11](GQL-11-defer.md) — Статистика у відповіді частинами стоїть в останній
 - [HC-09](HC-09-diagnostic-event-listener.md) — Власні події: що саме сталося з окремим запитом
+- [OBS-05](OBS-05-metric-dimensions.md) — Виміри метрик: workgroup, таблиця, поле, операція, орендар, клас пріоритету
 - [OBS-06](OBS-06-more-metrics.md) — Додаткові метрики: кеш, черга, повтори, тротлінг, розмір результату, опитування, `outcome = cancelled`
 
 ---

@@ -49,12 +49,14 @@ builder.Services.AddOpenTelemetry()
 - **Що метриками не рахується:** відмова `ATHENA_BUSY` (черга повна чи очікування довше за `QueueTimeout`) у `athena.queries` не потрапляє, але її очікування видно в `athena.queue.duration` із `entered = false`.
 - Запит, який приєднався до чужого запуску, у `athena.queries`, `athena.query.duration` і `athena.data_scanned` не рахується: ці метрики веде той, хто справді виконувався.
 - Змінено за замовчуванням: нічого, нові метрики лише додаються; єдина зміна значень — `outcome = cancelled` там, де запит раніше не рахувався.
-- Не зроблено: виміри за workgroup, таблицею, полем GraphQL, іменем операції й орендарем — [OBS-05](../checklist.md); перевірка метрик на справжньому експортері (перевірено слухачем `MeterListener`).
+- Виміри за workgroup, таблицею, полем GraphQL, іменем операції, орендарем і класом пріоритету сервер вмикає окремо ([OBS-05](OBS-05-metric-dimensions.md)): їх теги отримують метрики, що рахуються для одного запиту.
+- Не зроблено: перевірка метрик на справжньому експортері (перевірено слухачем `MeterListener`).
 
 ## Пов'язані пункти
 
 - [OBS-03](OBS-03-response-statistics-and-opentelemetry.md) — Перші метрики й трасування шлюзу
 - [OBS-04](OBS-04-health-check.md) — Health check
+- [OBS-05](OBS-05-metric-dimensions.md) — Виміри цих метрик
 - [API-24](API-24-failure-metrics.md) — Лічильник збоїв із категорією й типом помилки Athena
 - [API-25](API-25-api-rate-limit.md) — Власний обмежувач частоти викликів
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори

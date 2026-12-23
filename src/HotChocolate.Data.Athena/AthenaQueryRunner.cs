@@ -28,6 +28,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     private readonly AthenaApiRateLimiter?[] _limiters;
     private readonly AthenaCircuitBreaker? _breaker;
     private readonly IAthenaCallPolicy? _policy;
+    private readonly AthenaMetricTags _metricTags;
     private readonly ConcurrentDictionary<string, IAmazonAthena> _running = new();
     private readonly Lazy<ClientPool<IAmazonS3>?> _files;
     private readonly bool _hasFileClientFactory;
@@ -44,6 +45,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     /// <param name="listeners">The listeners of the diagnostic events (HC-09).</param>
     /// <param name="timeProvider">The clock of the circuit breaker (PERF-05).</param>
     /// <param name="callPolicy">Runs the calls to the Athena API the way the application says; without it the gateway retries the throttled calls itself (PERF-15).</param>
+    /// <param name="metricTags">The tags of the dimensions of the metrics; shared with the cache of the gateway so that both keep to one limit of values (OBS-05).</param>
     public AthenaQueryRunner(
         IAmazonAthena athenaClient,
         IOptions<AthenaOptions> options,
@@ -53,10 +55,12 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         IAthenaS3ClientFactory? s3ClientFactory = null,
         IEnumerable<IAthenaDiagnosticEventListener>? listeners = null,
         TimeProvider? timeProvider = null,
-        IAthenaCallPolicy? callPolicy = null)
+        IAthenaCallPolicy? callPolicy = null,
+        AthenaMetricTags? metricTags = null)
     {
         _options = options.Value;
         _policy = callPolicy;
+        _metricTags = metricTags ?? new AthenaMetricTags(_options);
         _clients = new AthenaClientPool(athenaClient, clientFactory, _options);
         _logger = logger ?? NullLogger<AthenaQueryRunner>.Instance;
         _events = new AthenaDiagnosticEvents(listeners, _logger);
@@ -171,11 +175,14 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         public int Attempts { get; set; }
 
         public string? QueryExecutionId { get; set; }
+
+        // The dimensions of the metrics of this statement (OBS-05).
+        public TagList Tags { get; init; }
     }
 
     private async Task<AthenaResultSet> ExecuteAsync(AthenaStatement statement, bool readRows, CancellationToken cancellationToken)
     {
-        var run = new Run();
+        var run = new Run { Tags = _metricTags.For(statement) };
         var begun = Stopwatch.GetTimestamp();
 
         try
@@ -241,7 +248,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         catch (GraphQLException)
         {
             activity?.SetStatus(ActivityStatusCode.Error, "circuit open");
-            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "rejected"));
+            CountQuery(run.Tags, "rejected");
             throw;
         }
 
@@ -290,26 +297,26 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         {
             // Waits for a free place, but neither in an unbounded queue nor forever; the principals take turns.
             place = await _scheduler.EnterAsync(statement.Principal, statement.Priority, cancellationToken);
-            RecordQueueTime(queued, entered: true);
+            RecordQueueTime(run.Tags, queued, entered: true);
         }
         catch (OperationCanceledException) when (IsDeadline(deadline, caller))
         {
-            RecordQueueTime(queued, entered: false);
+            RecordQueueTime(run.Tags, queued, entered: false);
             activity?.SetStatus(ActivityStatusCode.Error, "timeout");
-            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "failed"));
+            CountQuery(run.Tags, "failed");
             throw TotalTimeout(totalTimeout!.Value);
         }
         catch (OperationCanceledException)
         {
             // The caller gave up while waiting for a place.
-            RecordQueueTime(queued, entered: false);
-            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "cancelled"));
+            RecordQueueTime(run.Tags, queued, entered: false);
+            CountQuery(run.Tags, "cancelled");
             throw;
         }
         catch (Exception)
         {
             // The queue refused the query: it is full, or the wait is over.
-            RecordQueueTime(queued, entered: false);
+            RecordQueueTime(run.Tags, queued, entered: false);
             throw;
         }
 
@@ -324,34 +331,34 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                 activity?.SetTag("athena.query_execution_id", statistics.QueryExecutionId);
                 activity?.SetTag("athena.data_scanned_bytes", statistics.DataScannedInBytes);
                 activity?.SetTag("athena.reused_previous_result", statistics.ReusedPreviousResult);
-                AthenaDiagnostics.DataScanned.Add(statistics.DataScannedInBytes);
+                AthenaDiagnostics.DataScanned.Add(statistics.DataScannedInBytes, run.Tags);
             }
 
             if (readRows)
             {
-                RecordResultSize(result);
+                RecordResultSize(run.Tags, result);
             }
 
-            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "succeeded"));
+            CountQuery(run.Tags, "succeeded");
             return result;
         }
         catch (OperationCanceledException) when (IsDeadline(deadline, caller))
         {
             // The running query was stopped where the cancellation was observed.
             activity?.SetStatus(ActivityStatusCode.Error, "timeout");
-            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "failed"));
+            CountQuery(run.Tags, "failed");
             throw TotalTimeout(totalTimeout!.Value);
         }
         catch (OperationCanceledException)
         {
             // The caller gave up; the running query was stopped where the cancellation was observed.
-            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "cancelled"));
+            CountQuery(run.Tags, "cancelled");
             throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
-            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "failed"));
+            CountQuery(run.Tags, "failed");
 
             if (AthenaCircuitBreaker.IsServiceFailure(ex))
             {
@@ -371,20 +378,27 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         }
         finally
         {
-            AthenaDiagnostics.Duration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            AthenaDiagnostics.Duration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, run.Tags);
             place.Leave();
         }
     }
 
-    private static void RecordQueueTime(long started, bool entered)
-        => AthenaDiagnostics.QueueDuration.Record(
-            Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-            new KeyValuePair<string, object?>("entered", entered));
-
-    private static void RecordResultSize(AthenaResultSet result)
+    private static void CountQuery(TagList tags, string outcome)
     {
-        AthenaDiagnostics.ResultRows.Record(result.Rows.Count);
-        AthenaDiagnostics.ResultBytes.Record(AthenaResultSize.Of(result));
+        tags.Add("outcome", outcome);
+        AthenaDiagnostics.Queries.Add(1, tags);
+    }
+
+    private static void RecordQueueTime(TagList tags, long started, bool entered)
+    {
+        tags.Add("entered", entered);
+        AthenaDiagnostics.QueueDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, tags);
+    }
+
+    private static void RecordResultSize(TagList tags, AthenaResultSet result)
+    {
+        AthenaDiagnostics.ResultRows.Record(result.Rows.Count, tags);
+        AthenaDiagnostics.ResultBytes.Record(AthenaResultSize.Of(result), tags);
     }
 
     private static void CountThrottled(AthenaApiCall kind)
@@ -437,7 +451,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                 cancellationToken);
 
             _logger.LogInformation("Athena query {QueryExecutionId} was started in the background", response.QueryExecutionId);
-            AthenaDiagnostics.Queries.Add(1, new KeyValuePair<string, object?>("outcome", "started"));
+            CountQuery(_metricTags.For(statement), "started");
 
             return response.QueryExecutionId;
         }
@@ -602,7 +616,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                 var delay = Jittered(GetRetryDelay(attempt));
                 var failed = attempt;
 
-                AthenaDiagnostics.QueryRetries.Add(1);
+                AthenaDiagnostics.QueryRetries.Add(1, run.Tags);
 
                 _events.Raise(
                     () => new AthenaQueryRetriedEvent(ex.QueryExecutionId, failed, delay, ex.Message),
@@ -660,6 +674,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                 queryExecutionId,
                 statement.QueryTimeout ?? _options.QueryTimeout,
                 statement.MaxScannedBytes ?? _options.MaxScannedBytesPerQuery,
+                run.Tags,
                 cancellationToken);
         }
         catch (OperationCanceledException)
@@ -812,6 +827,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         string queryExecutionId,
         TimeSpan queryTimeout,
         long? maxScannedBytes,
+        TagList tags,
         CancellationToken cancellationToken)
     {
         var request = new GetQueryExecutionRequest { QueryExecutionId = queryExecutionId };
@@ -820,7 +836,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
 
         while (true)
         {
-            AthenaDiagnostics.Polls.Add(1);
+            AthenaDiagnostics.Polls.Add(1, tags);
 
             // No word from the batch call this time: the query counts as still running.
             var execution = _poller is null
@@ -836,7 +852,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
 
             if (status.State == QueryExecutionState.FAILED || status.State == QueryExecutionState.CANCELLED)
             {
-                CountFailure(status);
+                CountFailure(tags, status);
 
                 if (status.AthenaError?.Retryable == true)
                 {
@@ -857,7 +873,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                     scanned,
                     budget);
 
-                AthenaDiagnostics.DataScanned.Add(scanned);
+                AthenaDiagnostics.DataScanned.Add(scanned, tags);
 
                 throw new GraphQLException(ErrorBuilder.New()
                     .SetMessage($"The Athena query was stopped: it has scanned {scanned} bytes, its budget is {budget} bytes.")
@@ -1288,16 +1304,15 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     }
 
     // The category tells whose fault it is: 1 Athena or AWS, 2 the query or its data, 3 anything else.
-    private static void CountFailure(QueryExecutionStatus status)
+    private static void CountFailure(TagList tags, QueryExecutionStatus status)
     {
         var error = status.AthenaError;
 
-        AthenaDiagnostics.QueryFailures.Add(
-            1,
-            new KeyValuePair<string, object?>("outcome", status.State == QueryExecutionState.CANCELLED ? "cancelled" : "failed"),
-            new KeyValuePair<string, object?>("error.category", error?.ErrorCategory switch { 1 => "system", 2 => "user", 3 => "other", _ => "unknown" }),
-            new KeyValuePair<string, object?>("error.type", error?.ErrorType?.ToString() ?? "unknown"),
-            new KeyValuePair<string, object?>("retryable", error?.Retryable == true));
+        tags.Add("outcome", status.State == QueryExecutionState.CANCELLED ? "cancelled" : "failed");
+        tags.Add("error.category", error?.ErrorCategory switch { 1 => "system", 2 => "user", 3 => "other", _ => "unknown" });
+        tags.Add("error.type", error?.ErrorType?.ToString() ?? "unknown");
+        tags.Add("retryable", error?.Retryable == true);
+        AthenaDiagnostics.QueryFailures.Add(1, tags);
     }
 
     private static TimeSpan? Millis(long? milliseconds)

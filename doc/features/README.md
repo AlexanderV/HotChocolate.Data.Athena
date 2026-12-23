@@ -281,6 +281,7 @@
 | [OBS-02](OBS-02-audit.md) | Аудит запитів | сервер |
 | [OBS-03](OBS-03-response-statistics-and-opentelemetry.md) | Статистика у відповіді та OpenTelemetry | сервер |
 | [OBS-04](OBS-04-health-check.md) | Health check | сервер |
+| [OBS-05](OBS-05-metric-dimensions.md) | Виміри метрик: workgroup, таблиця, поле, операція, орендар, клас пріоритету, з межею кількості значень | сервер |
 | [OBS-06](OBS-06-more-metrics.md) | Додаткові метрики: кеш, приєднання, повтори, тротлінг, черга, розмір результату, опитування, скасовані запити | сервер |
 | [OBS-13](OBS-13-audit-of-refusals.md) | Аудит відмов до запиту | сервер |
 

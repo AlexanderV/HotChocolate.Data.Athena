@@ -396,8 +396,9 @@ public static class AthenaResolverContextExtensions
             AthenaConsistentReads.Pin(context, options, query),
             scope,
             // The context is reused once the request is over: what the audit needs is copied now.
-            // The audit and the idempotency key (the path of the field) need to know where the query came from.
+            // The audit, the idempotency key (the path of the field) and the field and the operation of the metrics need to know where the query came from.
             scope is { IsAudited: true } or { IdempotencyKey: not null } or { ExplainAsked: true } || options.Attribution != AthenaAttribution.None || options.IncludeStatisticsInExtensions
+                || (options.MetricDimensions & (AthenaMetricDimensions.Field | AthenaMetricDimensions.Operation)) != 0
                 ? AthenaAuditOrigin.From(context)
                 : null,
             guard);

@@ -128,6 +128,19 @@ public sealed record AthenaStatement(string Sql, IReadOnlyList<string> Parameter
     /// </summary>
     public string? Principal { get; init; }
 
+    /// <summary>
+    /// The main table of the statement, without quotes and in lower case (<c>sales.orders</c>), for the dimension
+    /// <see cref="AthenaMetricDimensions.Table"/> of the metrics (OBS-05); <c>null</c> when the statement has none. It is not part of what
+    /// makes statements the same for the cache, the merging of equal queries and the idempotency token.
+    /// </summary>
+    public string? Table { get; init; }
+
+    /// <summary>The coordinates of the GraphQL field the statement was made for (<c>Query.orders</c>); a dimension of the metrics, like <see cref="Table"/>.</summary>
+    public string? Field { get; init; }
+
+    /// <summary>The name of the GraphQL operation the statement was made for; a dimension of the metrics, like <see cref="Table"/>.</summary>
+    public string? Operation { get; init; }
+
     public static implicit operator AthenaStatement(string sql) => new(sql, []);
 }
 

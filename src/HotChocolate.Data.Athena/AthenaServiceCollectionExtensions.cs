@@ -84,7 +84,10 @@ public static class AthenaServiceCollectionExtensions
             sp.GetService<IAthenaS3ClientFactory>(),
             sp.GetServices<IAthenaDiagnosticEventListener>(),
             sp.GetService<TimeProvider>(),
-            sp.GetService<IAthenaCallPolicy>()));
+            sp.GetService<IAthenaCallPolicy>(),
+            sp.GetRequiredService<AthenaMetricTags>()));
+        // One set of values per dimension for every runner: they keep to one limit together (OBS-05).
+        services.TryAddSingleton(sp => new AthenaMetricTags(sp.GetRequiredService<IOptions<AthenaOptions>>().Value));
         services.TryAddSingleton<IAthenaQueryRunner>(sp => new CachingAthenaQueryRunner(
             sp.GetRequiredService<AthenaQueryRunner>(),
             sp.GetRequiredService<IOptions<AthenaOptions>>(),
@@ -93,7 +96,8 @@ public static class AthenaServiceCollectionExtensions
             sp.GetService<ILogger<CachingAthenaQueryRunner>>(),
             sp.GetService<IAthenaResultStore>(),
             sp.GetService<IAthenaExecutionIndex>(),
-            sp.GetService<IAthenaInvalidationMarks>()));
+            sp.GetService<IAthenaInvalidationMarks>(),
+            sp.GetRequiredService<AthenaMetricTags>()));
         services.TryAddSingleton<IAthenaCacheInvalidator>(sp => sp.GetRequiredService<IAthenaQueryRunner>() as IAthenaCacheInvalidator
             ?? throw new InvalidOperationException(
                 $"The registered {nameof(IAthenaQueryRunner)} ({sp.GetRequiredService<IAthenaQueryRunner>().GetType().Name}) is not the cache of the gateway: it cannot be invalidated."));

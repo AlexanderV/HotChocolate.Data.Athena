@@ -92,7 +92,7 @@ query @athena(priority: REPORT) {
 
 - Старіння запитів і гарантованих місць для менш термінового класу: лише межа місць більш термінового.
 - Узгодження черги між екземплярами шлюзу.
-- Метрик і міток за класами: це [OBS-05](../checklist.md).
+- Метрики за класами: вимір `Priority` і вимір `WorkGroup` (workgroup класу) вмикає сервер у [OBS-05](OBS-05-metric-dimensions.md); окремих метрик класів нема.
 - Перевірки на справжній Athena (workgroup `interactive` і `reports` там мають існувати; їх перевіряє лише API-06 і лише під час старту).
 
 ## Пов'язані пункти
@@ -107,6 +107,7 @@ query @athena(priority: REPORT) {
 - [API-06](API-06-workgroup-check-at-startup.md) — Workgroup класів перевіряються під час старту
 - [DX-01](DX-01-options-validation.md) — Перевірка класів
 - [OBS-02](OBS-02-audit.md) — `Priority` у записі аудиту
+- [OBS-05](OBS-05-metric-dimensions.md) — Клас пріоритету як вимір метрик
 
 ---
 

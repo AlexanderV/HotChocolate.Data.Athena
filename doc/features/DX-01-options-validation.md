@@ -41,6 +41,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 | `QueueTimeout`, `AuditTimeout` | не від'ємні або `Timeout.InfiniteTimeSpan` (нуль в `AuditTimeout` — чекати, скільки треба) |
 | `RetryDelay`, `RelationBatchWindow`, `CacheDuration` | не від'ємні |
 | `Jitter` | число від 0 до 1 ([PERF-04](PERF-04-jitter.md)) |
+| `MetricDimensions`, `MetricDimensionLimit` | `MetricDimensions` називає лише наявні виміри; `MetricDimensionLimit` не менший за 1 ([OBS-05](OBS-05-metric-dimensions.md)) |
 | `CircuitBreaker` | `FailureThreshold` не менше 1, `BreakDuration` додатний ([PERF-05](PERF-05-circuit-breaker.md)) |
 | `DistributedCache` | не `null`; `MaxBytes`, `ImmutableLifetime` додатні; `Timeout` додатний або `Timeout.InfiniteTimeSpan`; `KeyPrefix` не порожній ([PERF-07](PERF-07-distributed-cache.md)) |
 | `ExecutionIndex` | не `null`; `ImmutableLifetime` додатний; `Timeout` додатний або `Timeout.InfiniteTimeSpan`; `KeyPrefix` не порожній ([PERF-08](PERF-08-execution-index.md)) |
@@ -77,6 +78,7 @@ AthenaOptions.MaxConcurrentQueries (0) has to be positive.; AthenaOptions.Output
 - [COST-23](COST-23-default-cost-limits.md) — Типові межі вартості
 - [SRC-26](SRC-26-client-argument-policy.md) — Політика аргументів клієнта
 - [PERF-04](PERF-04-jitter.md) — `Jitter` має бути числом від 0 до 1
+- [OBS-05](OBS-05-metric-dimensions.md) — `MetricDimensionLimit` не менший за 1, виміру, якого немає, відмовляють
 - [PERF-05](PERF-05-circuit-breaker.md) — `CircuitBreaker.FailureThreshold` і `BreakDuration` перевіряються під час старту
 - [PERF-07](PERF-07-distributed-cache.md) — `DistributedCache` перевіряється під час старту
 - [PERF-08](PERF-08-execution-index.md) — `ExecutionIndex` перевіряється під час старту

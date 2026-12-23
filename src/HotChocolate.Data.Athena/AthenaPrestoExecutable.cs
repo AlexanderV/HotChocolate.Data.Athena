@@ -1614,7 +1614,10 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             Attribution = Attribution(),
             // The path tells the fields of one request apart; a repeat of the request has the same ones.
             IdempotencyKey = _scope?.IdempotencyKey is { } idempotencyKey ? $"{idempotencyKey}\n{_origin?.Path}" : null,
-            Principal = principal
+            Principal = principal,
+            Table = AthenaTableNames.Normalize(_query.Table),
+            Field = _origin?.Field,
+            Operation = _origin?.Operation
         };
     }
 
