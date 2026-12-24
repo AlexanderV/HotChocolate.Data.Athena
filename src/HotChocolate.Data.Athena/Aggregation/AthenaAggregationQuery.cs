@@ -246,17 +246,17 @@ public sealed class AthenaAggregationQuery<T> where T : class
         {
             if (mode != AthenaGroupingMode.Default)
             {
-                throw new GraphQLException("`groupingSets` and `grouping` both set subtotals: use one of them.");
+                throw AthenaException.Create("`groupingSets` and `grouping` both set subtotals: use one of them.");
             }
 
             if (element is not null)
             {
-                throw new GraphQLException("`groupingSets` cannot be combined with `groupByElement`.");
+                throw AthenaException.Create("`groupingSets` cannot be combined with `groupByElement`.");
             }
 
             if (model.MaxGroupingSets > 0 && sets.Count > model.MaxGroupingSets)
             {
-                throw new GraphQLException($"`groupingSets` has {sets.Count} sets, `{context.Selection.Field.Name}` allows {model.MaxGroupingSets}.");
+                throw AthenaException.Create($"`groupingSets` has {sets.Count} sets, `{context.Selection.Field.Name}` allows {model.MaxGroupingSets}.");
             }
         }
 
@@ -281,7 +281,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
         if (model.MaxGroupKeys > 0 && keys.Length > model.MaxGroupKeys)
         {
-            throw new GraphQLException(
+            throw AthenaException.Create(
                 $"The rows are grouped by {keys.Length} keys, `{context.Selection.Field.Name}` allows {model.MaxGroupKeys}.");
         }
 
@@ -306,7 +306,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
             if (!model.HasFieldFilters)
             {
-                throw new GraphQLException($"`{selection.Field.Name}` takes no `where`: the conditions on the fields are not allowed here.");
+                throw AthenaException.Create($"`{selection.Field.Name}` takes no `where`: the conditions on the fields are not allowed here.");
             }
 
             if (model.MaxFieldFilters > 0 && ++filtered > model.MaxFieldFilters)
@@ -346,7 +346,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
                         {
                             if (byProperty.TryGetValue(name, out var parentKey) && parentKey.IsMasked)
                             {
-                                throw new GraphQLException(ErrorBuilder.New()
+                                throw AthenaException.Create(ErrorBuilder.New()
                                     .SetMessage($"The field `{field.Field.Name}` cannot be read: `{name}`, which it is loaded by, is masked.")
                                     .SetCode(AthenaErrorCodes.ColumnForbidden)
                                     .Build());
@@ -381,13 +381,13 @@ public sealed class AthenaAggregationQuery<T> where T : class
                     if (AthenaAggregateSchema.IsPair(function))
                     {
                         var x = GetColumn(context, field.Selection, AthenaAggregateSchema.PairArgument, byEnum)
-                            ?? throw new GraphQLException($"`{field.Field.Name}` needs `{AthenaAggregateSchema.PairArgument}`: the second column of `{selected.Field.Name}`.");
+                            ?? throw AthenaException.Create($"`{field.Field.Name}` needs `{AthenaAggregateSchema.PairArgument}`: the second column of `{selected.Field.Name}`.");
                         guard.Demand(x, AthenaColumnUsage.Aggregate);
                         items.Add($"{AthenaFieldFilters.With(AthenaAggregateSchema.PairSql(function, column, x), condition)} AS {Quote(AthenaAggregateSchema.ByAlias(function, column, x) + suffix)}");
                     }
                     else if (AthenaAggregateSchema.NeedsBy(function))
                     {
-                        var by = GetBy(context, field.Selection, byEnum) ?? throw new GraphQLException($"`{field.Field.Name}` needs `by`: the field that picks the row.");
+                        var by = GetBy(context, field.Selection, byEnum) ?? throw AthenaException.Create($"`{field.Field.Name}` needs `by`: the field that picks the row.");
                         guard.Demand(by, AthenaColumnUsage.Aggregate);
                         items.Add($"{AthenaFieldFilters.With(AthenaAggregateSchema.BySql(function, column, by), condition)} AS {Quote(AthenaAggregateSchema.ByAlias(function, column, by) + suffix)}");
                     }
@@ -475,7 +475,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
                 ? query.Unnest
                 : query.Unnest is null
                     ? new AthenaUnnest(elementColumn.Sql, false)
-                    : throw new GraphQLException("`groupByElement` cannot be used: the entity unnests an array already."),
+                    : throw AthenaException.Create("`groupByElement` cannot be used: the entity unnests an array already."),
             IsAggregate = true,
             Skip = Argument<int?>(context, "skip"),
             Take = Argument<int?>(context, "take")
@@ -501,7 +501,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
         foreach (var key in keys.Where(k => result.All(set => !set.Contains(k.Sql))))
         {
-            throw new GraphQLException(
+            throw AthenaException.Create(
                 $"`{AthenaAggregateSchema.EnumName(key.Column)}` is a key of the groups but is in none of the `groupingSets`.");
         }
 
@@ -528,12 +528,12 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
             if (plain.Contains(column))
             {
-                throw new GraphQLException($"`{name}` is both in `groupBy` and in `timeBuckets`.");
+                throw AthenaException.Create($"`{name}` is both in `groupBy` and in `timeBuckets`.");
             }
 
             if (!seen.Add(column))
             {
-                throw new GraphQLException($"`timeBuckets` has `{name}` more than once.");
+                throw AthenaException.Create($"`timeBuckets` has `{name}` more than once.");
             }
 
             var value = column.ValueSql;
@@ -542,13 +542,13 @@ public sealed class AthenaAggregationQuery<T> where T : class
             {
                 if (bucket.Unit is AthenaTimeUnit.Minute or AthenaTimeUnit.Hour)
                 {
-                    throw new GraphQLException(
+                    throw AthenaException.Create(
                         $"`timeBuckets`: a date cannot be grouped by `{bucket.Unit.ToString().ToUpperInvariant()}`, `{name}` is a date.");
                 }
 
                 if (bucket.TimeZone is not null)
                 {
-                    throw new GraphQLException($"`timeBuckets`: a date has no time zone, `{name}` is a date.");
+                    throw AthenaException.Create($"`timeBuckets`: a date has no time zone, `{name}` is a date.");
                 }
             }
             else if ((bucket.TimeZone ?? model.DefaultTimeZone) is { } zone)
@@ -557,13 +557,13 @@ public sealed class AthenaAggregationQuery<T> where T : class
                 {
                     if (!allowed.Contains(zone))
                     {
-                        throw new GraphQLException(
+                        throw AthenaException.Create(
                             $"`timeBuckets`: the time zone is not allowed here. Use one of: {string.Join(", ", allowed)}.");
                     }
                 }
                 else if (!AthenaTimeZone.IsKnown(zone))
                 {
-                    throw new GraphQLException(
+                    throw AthenaException.Create(
                         "`timeBuckets`: the time zone is not known. Use a name like `Europe/Kyiv`, an offset like `+02:00` or `UTC`.");
                 }
 
@@ -593,23 +593,23 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
             if (plain.Contains(column))
             {
-                throw new GraphQLException($"`{name}` is both in `groupBy` and in `valueBuckets`.");
+                throw AthenaException.Create($"`{name}` is both in `groupBy` and in `valueBuckets`.");
             }
 
             if (!seen.Add(column))
             {
-                throw new GraphQLException($"`valueBuckets` has `{name}` more than once.");
+                throw AthenaException.Create($"`valueBuckets` has `{name}` more than once.");
             }
 
             // The Float of GraphQL has no NaN and no infinity, so the bounds are finite numbers here.
             if (bucket.Low >= bucket.High)
             {
-                throw new GraphQLException($"`valueBuckets`: `low` has to be smaller than `high` (`{name}`).");
+                throw AthenaException.Create($"`valueBuckets`: `low` has to be smaller than `high` (`{name}`).");
             }
 
             if (bucket.Count < 1 || bucket.Count > model.MaxBuckets)
             {
-                throw new GraphQLException($"`valueBuckets`: `count` of `{name}` has to be within [1, {model.MaxBuckets}].");
+                throw AthenaException.Create($"`valueBuckets`: `count` of `{name}` has to be within [1, {model.MaxBuckets}].");
             }
 
             yield return new Key(
@@ -657,7 +657,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
     {
         var key = GetArgument(context, selection, "key") is EnumValueNode name && byEnum.TryGetValue(name.Value, out var keyColumn)
             ? keyColumn
-            : throw new GraphQLException($"`{selection.Field.Name}` needs `key`: the field whose values are the keys.");
+            : throw AthenaException.Create($"`{selection.Field.Name}` needs `key`: the field whose values are the keys.");
 
         guard.Demand(key, AthenaColumnUsage.Aggregate);
 
@@ -665,7 +665,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
         if (limit < 1 || limit > model.MaxCollected)
         {
-            throw new GraphQLException($"`limit` of `{selection.Field.Name}` has to be within [1, {model.MaxCollected}].");
+            throw AthenaException.Create($"`limit` of `{selection.Field.Name}` has to be within [1, {model.MaxCollected}].");
         }
 
         return $"{AthenaAggregateSchema.MapSql(column, key, limit, condition)} AS {Quote(AthenaAggregateSchema.MapAlias(column, key, limit) + suffix)}";
@@ -684,7 +684,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
         if (limit < 1 || limit > model.MaxCollected)
         {
-            throw new GraphQLException($"`limit` of `{selection.Field.Name}` has to be within [1, {model.MaxCollected}].");
+            throw AthenaException.Create($"`limit` of `{selection.Field.Name}` has to be within [1, {model.MaxCollected}].");
         }
 
         return $"{AthenaAggregateSchema.HistogramSql(column, limit, condition)} AS {Quote(AthenaAggregateSchema.HistogramAlias(column, limit) + suffix)}";
@@ -703,11 +703,11 @@ public sealed class AthenaAggregationQuery<T> where T : class
     {
         var buckets = GetArgument(context, selection, "buckets") is IntValueNode number
             ? number.ToInt32()
-            : throw new GraphQLException($"`{selection.Field.Name}` needs `buckets`: the number of the buckets.");
+            : throw AthenaException.Create($"`{selection.Field.Name}` needs `buckets`: the number of the buckets.");
 
         if (buckets < 2 || buckets > model.MaxBuckets)
         {
-            throw new GraphQLException($"`buckets` of `{selection.Field.Name}` has to be within [2, {model.MaxBuckets}].");
+            throw AthenaException.Create($"`buckets` of `{selection.Field.Name}` has to be within [2, {model.MaxBuckets}].");
         }
 
         var weight = GetColumn(context, selection, "weight", byEnum);
@@ -747,7 +747,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
             if (limit < 1 || limit > model.MaxCollected)
             {
-                throw new GraphQLException($"`limit` of `{selection.Field.Name}` has to be within [1, {model.MaxCollected}].");
+                throw AthenaException.Create($"`limit` of `{selection.Field.Name}` has to be within [1, {model.MaxCollected}].");
             }
 
             return $"{AthenaAggregateSchema.ArraySql(column, by, descending, limit, condition)} AS {Quote(AthenaAggregateSchema.ArrayAlias(column, by, descending, limit) + suffix)}";
@@ -757,7 +757,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
         if (separator.Length > AthenaAggregateSchema.MaxSeparator)
         {
-            throw new GraphQLException($"`separator` of `{selection.Field.Name}` is longer than {AthenaAggregateSchema.MaxSeparator} characters.");
+            throw AthenaException.Create($"`separator` of `{selection.Field.Name}` is longer than {AthenaAggregateSchema.MaxSeparator} characters.");
         }
 
         return $"{AthenaFieldFilters.With(AthenaAggregateSchema.ListSql(column, by, descending, separator), condition)} AS {Quote(AthenaAggregateSchema.ListAlias(column, by, descending, separator) + suffix)}";
@@ -791,7 +791,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
     private static double CheckPercentile(double percentile, string argument)
         => AthenaAggregateSchema.IsPercentile(percentile)
             ? percentile
-            : throw new GraphQLException($"`{argument}`: the percentile has to be within [0, 1].");
+            : throw AthenaException.Create($"`{argument}`: the percentile has to be within [0, 1].");
 
     private static IEnumerable<string> GetConditions(
         AthenaAggregateCondition condition,
@@ -830,7 +830,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
             var array = keys.FirstOrDefault(k => AthenaAggregateSchema.ElementType(k.Column) is not null && k.Column.Property.Name == order.Element);
 
             expression = array?.Sql
-                ?? throw new GraphQLException($"`order` uses the element `{order.Element}`, which is not the `groupByElement`.");
+                ?? throw AthenaException.Create($"`order` uses the element `{order.Element}`, which is not the `groupByElement`.");
             type = AthenaAggregateSchema.ElementKeyType(array.Column);
             nullable = true;
         }
@@ -840,7 +840,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
             if (keys.FirstOrDefault(k => k.Column == column) is not { } key)
             {
-                throw new GraphQLException(
+                throw AthenaException.Create(
                     $"`order` uses the key `{AthenaAggregateSchema.EnumName(column)}`, which is not part of `groupBy`, `timeBuckets` or `valueBuckets`.");
             }
 
@@ -858,7 +858,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
         }
         else
         {
-            throw new GraphQLException("An item of `order` needs `key` or `function`.");
+            throw AthenaException.Create("An item of `order` needs `key` or `function`.");
         }
 
         var nulls = order.Nulls switch
@@ -952,7 +952,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
     {
         if (percentile is not null && function != AthenaAggregateFunction.ApproxPercentile)
         {
-            throw new GraphQLException($"`{argument}`: `percentile` is only for `APPROX_PERCENTILE`.");
+            throw AthenaException.Create($"`{argument}`: `percentile` is only for `APPROX_PERCENTILE`.");
         }
 
         if (function == AthenaAggregateFunction.Count)
@@ -962,12 +962,12 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
         if (argument == "having" && AthenaAggregateSchema.IsBooleanResult(function))
         {
-            throw new GraphQLException($"`having`: the function `{function}` gives true or false, which has no number to compare with.");
+            throw AthenaException.Create($"`having`: the function `{function}` gives true or false, which has no number to compare with.");
         }
 
         if (field is null)
         {
-            throw new GraphQLException($"`{argument}` with the function `{function}` requires `field`.");
+            throw AthenaException.Create($"`{argument}` with the function `{function}` requires `field`.");
         }
 
         var column = byProperty[field];
@@ -975,7 +975,7 @@ public sealed class AthenaAggregationQuery<T> where T : class
 
         if (!AthenaAggregateSchema.Supports(function, column))
         {
-            throw new GraphQLException(
+            throw AthenaException.Create(
                 $"`{argument}`: the function `{function}` needs a numeric field, `{AthenaAggregateSchema.EnumName(column)}` is not.");
         }
 

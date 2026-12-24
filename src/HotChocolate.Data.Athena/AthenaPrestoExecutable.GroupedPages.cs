@@ -83,7 +83,7 @@ public sealed partial class AthenaPrestoExecutable<T>
 
         if (backward && (request.First is not null || request.After is not null))
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("Use either `first` / `after` or `last` / `before`.")
                 .SetCode(AthenaErrorCodes.InvalidCursor)
                 .Build());

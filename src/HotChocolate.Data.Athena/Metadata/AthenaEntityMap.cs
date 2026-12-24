@@ -583,7 +583,7 @@ public sealed record AthenaColumn(PropertyInfo Property, string Name, bool IsPar
 
         return converter.ModelType.IsInstanceOfType(model)
             ? converter.ToStored(model)
-            : throw new GraphQLException($"`{Property.Name}` is compared with {model.GetType().Name}, and the property is {converter.ModelType.Name}.");
+            : throw AthenaException.Create($"`{Property.Name}` is compared with {model.GetType().Name}, and the property is {converter.ModelType.Name}.");
     }
 
     /// <summary>The column may contain <c>NULL</c>. Reference types without annotations count as nullable.</summary>

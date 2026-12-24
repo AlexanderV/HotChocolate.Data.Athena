@@ -108,7 +108,7 @@ internal sealed class AthenaJobs(IAthenaQueryRunner runner, IOptions<AthenaOptio
 
             if (state.Status != AthenaJobStatus.Succeeded)
             {
-                throw new GraphQLException(ErrorBuilder.New()
+                throw AthenaException.Create(ErrorBuilder.New()
                     .SetMessage($"The query has not succeeded, it is {state.Status}.")
                     .SetCode(AthenaErrorCodes.JobNotFinished)
                     .SetExtension("status", state.Status.ToString())
@@ -154,7 +154,7 @@ internal static class AthenaJobHandle
         }
         catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException or IndexOutOfRangeException)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The handle is not valid.")
                 .SetCode(AthenaErrorCodes.InvalidJob)
                 .Build());

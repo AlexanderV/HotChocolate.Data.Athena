@@ -220,7 +220,7 @@ public class PrincipalClientTests
             Options.Create(_options),
             clientFactory: new Factory(_ => throw new InvalidOperationException("arn:aws:iam::123456789012:role/tenant-acme cannot be assumed")));
 
-        var error = (await Assert.ThrowsAsync<GraphQLException>(
+        var error = (await Assert.ThrowsAnyAsync<GraphQLException>(
             () => runner.ExecuteAsync(new AthenaStatement("SELECT 1", []) { Principal = "acme" }))).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.RequestFailed, error.Code);
@@ -237,7 +237,7 @@ public class PrincipalClientTests
             Options.Create(_options),
             clientFactory: new Factory(_ => throw new GraphQLException(ErrorBuilder.New().SetMessage("Unknown tenant.").SetCode("TENANT_UNKNOWN").Build())));
 
-        var error = (await Assert.ThrowsAsync<GraphQLException>(
+        var error = (await Assert.ThrowsAnyAsync<GraphQLException>(
             () => runner.ExecuteAsync(new AthenaStatement("SELECT 1", []) { Principal = "nobody" }))).Errors[0];
 
         Assert.Equal("TENANT_UNKNOWN", error.Code);
@@ -252,7 +252,7 @@ public class PrincipalClientTests
             Options.Create(_options),
             clientFactory: new Factory(principal => ++attempts == 1 ? throw new InvalidOperationException("STS is down") : Athena($"q-{principal}")));
 
-        await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync(new AthenaStatement("SELECT 1", []) { Principal = "acme" }));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync(new AthenaStatement("SELECT 1", []) { Principal = "acme" }));
 
         var result = await runner.ExecuteAsync(new AthenaStatement("SELECT 1", []) { Principal = "acme" });
 

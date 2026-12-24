@@ -362,7 +362,7 @@ public class IntervalTrinoTests(TrinoFixture trino)
             ColumnInfo = [new AthenaColumnInfo("id", "varchar", 0, 0, true), new AthenaColumnInfo("gap", "interval day to second", 0, 0, true)]
         };
 
-        Assert.Equal(AthenaErrorCodes.ValueOutOfRange, Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Stint>(tooLongTyped)).Errors[0].Code);
+        Assert.Equal(AthenaErrorCodes.ValueOutOfRange, Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Stint>(tooLongTyped)).Errors[0].Code);
 
         var months = await trino.Runner.ExecuteAsync(new AthenaStatement("SELECT 'x' AS id, INTERVAL '1-2' YEAR TO MONTH AS gap", []));
         var monthsTyped = months with
@@ -371,13 +371,13 @@ public class IntervalTrinoTests(TrinoFixture trino)
         };
 
         Assert.Equal("1-2", months.Rows[0][1]);
-        Assert.Equal(AthenaErrorCodes.InvalidValue, Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Stint>(monthsTyped)).Errors[0].Code);
+        Assert.Equal(AthenaErrorCodes.InvalidValue, Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Stint>(monthsTyped)).Errors[0].Code);
     }
 
     [Fact]
     public async Task A_cast_of_an_interval_to_json_does_not_exist_so_the_nested_values_go_through_text()
     {
-        var error = await Assert.ThrowsAsync<GraphQLException>(
+        var error = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => trino.Runner.ExecuteAsync(new AthenaStatement("SELECT CAST(INTERVAL '1' DAY AS JSON)", [])));
 
         Assert.Contains("Cannot cast interval day to second to json", error.Message);

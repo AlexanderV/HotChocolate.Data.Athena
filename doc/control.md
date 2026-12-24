@@ -464,6 +464,7 @@
 | Пункт | З GraphQL | На сервері | Бракує |
 | --- | --- | --- | --- |
 | [DX-01](features/DX-01-options-validation.md) перевірка налаштувань | нічого: клієнта не стосується | перевіряє бібліотека: `AthenaOptions` і шари `Entities` / `Fields` під час старту хоста; ключі `Fields` проти схеми — з `AddAthenaSettingsCheck()` | значення атрибутів `[AthenaSettings]` перевіряє лише запит |
+| [DX-02](features/DX-02-exception-types.md) типи винятків | не потрібно: клієнт бачить ту саму помилку GraphQL, що й раніше | `catch (AthenaFailureException ex) when (ex.IsTransient)` у коді, що викликає `IAthenaQueryRunner` та інші служби поза резолвером; `Code`, `Group`, `QueryExecutionId`, `RetryAfter`, `ResetsAt`, `Details` | окремі типи для груп «помилка сервера», «дані» й «аудит»; виняток без залежності від Hot Chocolate ([ARCH-09](checklist.md)) |
 | [DX-03](features/DX-03-roslyn-analyzers.md) аналізатори Roslyn | нічого: перевірка коду під час збирання, клієнта не стосується | попередження `ATHENA001`–`ATHENA004` у пакеті; `.editorconfig`: `dotnet_diagnostic.ATHENA00N.severity`, `athena_partition_column_names` | швидкі виправлення; налаштування поза кодом (`AthenaOptions`, `appsettings.json`) правила не бачать |
 | [DX-04](features/DX-04-testing-package.md) пакет для тестів | не потрібно: клієнтської ручки немає | `AddFakeAthena(fake)` у тестах застосунку; правила `When(...).Returns/Throws`, `Strict`, `FakeAthenaPlacement` | підставний `IAmazonAthena`, історія й партиції |
 | [DX-06](features/DX-06-configuration-binding.md) прив'язка до конфігурації | не потрібно: клієнта не стосується | `AddAthenaGateway(section, configure, checkMode)`: `appsettings.json`, змінні середовища, секрети; `Fail` / `Warn` / `Ignore` для перевірки секції | межу, яка типово є, з конфігурації не зняти; функції й сервіси лишаються кодом |
@@ -524,7 +525,7 @@
 | Вартість | COST-21 |
 | Джерела й типи | SRC-21, FLT-12, AGG-18, TYPE-11, TYPE-14 – TYPE-18 |
 | GraphQL і Hot Chocolate | GQL-22 – GQL-24, HC-14 |
-| Стійкість, спостережуваність, DX | PERF-10, PERF-16, OBS-07, OBS-10, DX-02, DX-05, DX-07, DX-08 |
+| Стійкість, спостережуваність, DX | PERF-10, PERF-16, OBS-07, OBS-10, DX-05, DX-07, DX-08 |
 | Інженерна робота | PKG-01 – PKG-05, DOC-01 – DOC-06, TEST-02 – TEST-09 |
 
 ## Свідомо лише сервер

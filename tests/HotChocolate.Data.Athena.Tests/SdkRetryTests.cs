@@ -182,7 +182,7 @@ public class SdkRetryTests
         var events = new ThrottleRecorder();
         using var client = Aws(http, sdk => sdk.MaxErrorRetry = 0);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => Runner(client, events, maxRetries: 2).ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner(client, events, maxRetries: 2).ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.Throttled, exception.Errors[0].Code);
         Assert.Equal(3, http.Requests);
@@ -196,7 +196,7 @@ public class SdkRetryTests
         var events = new ThrottleRecorder();
         using var client = Aws(http, sdk => sdk.MaxErrorRetry = 1);
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner(client, events, maxRetries: 1).ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner(client, events, maxRetries: 1).ExecuteAsync("SELECT 1"));
 
         // Two attempts of the gateway, each of them two requests of the SDK.
         Assert.Equal(4, http.Requests);
@@ -210,7 +210,7 @@ public class SdkRetryTests
         var events = new ThrottleRecorder();
         using var client = Aws(http, _ => { });
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner(client, events, maxRetries: 0).ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner(client, events, maxRetries: 0).ExecuteAsync("SELECT 1"));
 
         Assert.Equal(client.Config.MaxErrorRetry + 1, http.Requests);
         Assert.Single(events.Throttled);
@@ -223,7 +223,7 @@ public class SdkRetryTests
         var events = new ThrottleRecorder();
         using var client = Aws(http, sdk => sdk.MaxErrorRetry = 0);
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner(client, events, policy: Policy(2)).ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner(client, events, policy: Policy(2)).ExecuteAsync("SELECT 1"));
 
         Assert.Equal(3, http.Requests);
         Assert.Equal(3, events.Throttled.Count(e => !e.GaveUp));
@@ -236,7 +236,7 @@ public class SdkRetryTests
         var events = new ThrottleRecorder();
         using var client = Aws(http, sdk => sdk.MaxErrorRetry = 1);
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner(client, events, policy: Policy(1)).ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner(client, events, policy: Policy(1)).ExecuteAsync("SELECT 1"));
 
         // Two attempts of the policy, two requests each.
         Assert.Equal(4, http.Requests);
@@ -249,7 +249,7 @@ public class SdkRetryTests
         var http = new FakeAthena { Status = HttpStatusCode.ServiceUnavailable, ErrorType = "InternalServerException" };
         using var client = Aws(http, sdk => sdk.MaxErrorRetry = 0);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => Runner(client, new ThrottleRecorder(), policy: Policy(2)).ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner(client, new ThrottleRecorder(), policy: Policy(2)).ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.RequestFailed, exception.Errors[0].Code);
         Assert.Equal(3, http.Requests);
@@ -261,7 +261,7 @@ public class SdkRetryTests
         var http = new FakeAthena { Status = HttpStatusCode.ServiceUnavailable, ErrorType = "InternalServerException" };
         using var client = Aws(http, sdk => sdk.MaxErrorRetry = 0);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => Runner(client, new ThrottleRecorder(), maxRetries: 3).ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner(client, new ThrottleRecorder(), maxRetries: 3).ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.RequestFailed, exception.Errors[0].Code);
         Assert.Equal(1, http.Requests);

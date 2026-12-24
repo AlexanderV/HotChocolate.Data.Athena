@@ -33,7 +33,7 @@ public class QueryScanBudgetTests
         _options.MaxScannedBytesPerQuery = 1000;
         Polls((QueryExecutionState.RUNNING, 0), (QueryExecutionState.RUNNING, 600), (QueryExecutionState.RUNNING, 1001), (QueryExecutionState.SUCCEEDED, 5000));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
         var error = exception.Errors[0];
 
         Assert.Equal(AthenaErrorCodes.ScanBudgetExceeded, error.Code);
@@ -92,7 +92,7 @@ public class QueryScanBudgetTests
 
         Polls((QueryExecutionState.RUNNING, 200), (QueryExecutionState.SUCCEEDED, 200));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => Runner().ExecuteAsync(new AthenaStatement("SELECT 1", []) { MaxScannedBytes = 100 }));
 
         Assert.Equal(AthenaErrorCodes.ScanBudgetExceeded, exception.Errors[0].Code);

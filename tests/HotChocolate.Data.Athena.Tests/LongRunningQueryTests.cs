@@ -61,7 +61,7 @@ public class LongRunningQueryTests
         var athena = Substitute.For<IAmazonAthena>();
         var runner = new AthenaQueryRunner(athena, Options.Create(new AthenaOptions { MaxQueryLength = 20 }), NullLogger<AthenaQueryRunner>.Instance);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => runner.BeginAsync("SELECT 1 FROM a_table_with_a_long_name"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.BeginAsync("SELECT 1 FROM a_table_with_a_long_name"));
 
         Assert.Equal(AthenaErrorCodes.QueryTooLarge, exception.Errors[0].Code);
         await athena.DidNotReceive().StartQueryExecutionAsync(Arg.Any<StartQueryExecutionRequest>(), Arg.Any<CancellationToken>());
@@ -142,7 +142,7 @@ public class LongRunningQueryTests
         athena.GetQueryExecutionAsync(Arg.Any<GetQueryExecutionRequest>(), Arg.Any<CancellationToken>())
             .Returns<GetQueryExecutionResponse>(_ => throw new InvalidRequestException("QueryExecution was not found"));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => runner.GetStateAsync("q-1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.GetStateAsync("q-1"));
 
         Assert.Equal(AthenaErrorCodes.RequestFailed, exception.Errors[0].Code);
     }

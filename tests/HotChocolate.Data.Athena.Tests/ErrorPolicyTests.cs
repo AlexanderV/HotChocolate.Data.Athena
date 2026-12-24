@@ -40,7 +40,7 @@ public class ErrorPolicyTests
     {
         Fails(QueryExecutionState.FAILED, new AthenaError { ErrorCategory = 2, ErrorType = 1100, Retryable = false, ErrorMessage = Reason });
 
-        var error = (await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
+        var error = (await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
 
         Assert.Equal("The Athena query failed.", error.Message);
         Assert.Equal(AthenaErrorCodes.QueryFailed, error.Code);
@@ -55,7 +55,7 @@ public class ErrorPolicyTests
     {
         Fails(QueryExecutionState.FAILED, new AthenaError { ErrorCategory = 2, ErrorType = 1100 });
 
-        var error = (await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
+        var error = (await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
 
         Assert.Contains(_logger.Messages, message => message.Contains("s3://acme-prod-datalake"));
 
@@ -75,7 +75,7 @@ public class ErrorPolicyTests
     {
         Fails(QueryExecutionState.FAILED, new AthenaError { ErrorCategory = category });
 
-        var error = (await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
+        var error = (await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
 
         Assert.Equal(code, error.Code);
         Assert.Equal(name, error.Extensions!["errorCategory"]);
@@ -87,7 +87,7 @@ public class ErrorPolicyTests
     {
         Fails(QueryExecutionState.FAILED, null);
 
-        var error = (await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
+        var error = (await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.QueryFailed, error.Code);
         Assert.Equal("The Athena query failed.", error.Message);
@@ -99,7 +99,7 @@ public class ErrorPolicyTests
     {
         Fails(QueryExecutionState.CANCELLED, null);
 
-        var error = (await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
+        var error = (await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.QueryCancelled, error.Code);
         Assert.Equal("The Athena query was cancelled.", error.Message);
@@ -112,7 +112,7 @@ public class ErrorPolicyTests
         _options.IncludeErrorDetails = true;
         Fails(QueryExecutionState.FAILED, new AthenaError { ErrorCategory = 2 });
 
-        var error = (await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
+        var error = (await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
 
         Assert.Equal($"The Athena query failed: {Reason}", error.Message);
         Assert.Equal(AthenaErrorCodes.QueryFailed, error.Code);
@@ -123,7 +123,7 @@ public class ErrorPolicyTests
     {
         Fails(QueryExecutionState.FAILED, new AthenaError { ErrorCategory = 1, Retryable = true });
 
-        var error = (await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
+        var error = (await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.ServiceError, error.Code);
         Assert.Equal(true, error.Extensions!["retryable"]);
@@ -140,7 +140,7 @@ public class ErrorPolicyTests
         _athena.StartQueryExecutionAsync(Arg.Any<StartQueryExecutionRequest>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new AmazonAthenaException(denied) { ErrorCode = "AccessDeniedException" });
 
-        var error = (await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
+        var error = (await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
 
         Assert.Equal("Athena rejected the request.", error.Message);
         Assert.Equal(AthenaErrorCodes.RequestFailed, error.Code);
@@ -156,7 +156,7 @@ public class ErrorPolicyTests
         _athena.StartQueryExecutionAsync(Arg.Any<StartQueryExecutionRequest>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidRequestException("line 1:8: mismatched input"));
 
-        var error = (await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
+        var error = (await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"))).Errors[0];
 
         Assert.Equal("Athena rejected the request: line 1:8: mismatched input", error.Message);
     }

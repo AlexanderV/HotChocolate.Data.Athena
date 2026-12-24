@@ -240,7 +240,7 @@ public class FailureTests
         Assert.False(run.IsCompleted);
 
         time.Advance(TimeSpan.FromSeconds(1));
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => run);
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => run);
         Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
     }
 

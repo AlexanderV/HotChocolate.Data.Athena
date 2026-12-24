@@ -142,7 +142,7 @@ public class QueryHistoryTests
         _athena.ListQueryExecutionsAsync(Arg.Any<ListQueryExecutionsRequest>(), Arg.Any<CancellationToken>())
             .Returns<ListQueryExecutionsResponse>(_ => throw new AmazonAthenaException("not authorized to perform athena:ListQueryExecutions"));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => Runner().ListAsync(new AthenaHistoryQuery(), principal: null));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ListAsync(new AthenaHistoryQuery(), principal: null));
 
         Assert.Equal(AthenaErrorCodes.RequestFailed, exception.Errors[0].Code);
         Assert.DoesNotContain("ListQueryExecutions", exception.Errors[0].Message);
@@ -232,7 +232,7 @@ public class QueryHistoryTests
         _athena.GetQueryRuntimeStatisticsAsync(Arg.Any<GetQueryRuntimeStatisticsRequest>(), Arg.Any<CancellationToken>())
             .Returns<GetQueryRuntimeStatisticsResponse>(_ => throw new InvalidRequestException("Query has not finished"));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => Runner().GetRuntimeStatisticsAsync("q-1", principal: null));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().GetRuntimeStatisticsAsync("q-1", principal: null));
 
         Assert.Equal(AthenaErrorCodes.RuntimeStatisticsUnavailable, exception.Errors[0].Code);
         Assert.Equal("q-1", exception.Errors[0].Extensions!["queryExecutionId"]);

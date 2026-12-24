@@ -32,7 +32,7 @@ public class PrestoSqlAntlrProcessorTests
     [InlineData("")]
     public void Rejects_everything_but_a_single_query(string sql)
     {
-        var exception = Assert.Throws<GraphQLException>(() => PrestoSqlAntlrProcessor.ValidateAndOptimize(sql));
+        var exception = Assert.ThrowsAny<GraphQLException>(() => PrestoSqlAntlrProcessor.ValidateAndOptimize(sql));
 
         Assert.Equal(AthenaErrorCodes.InvalidSql, exception.Errors[0].Code);
     }

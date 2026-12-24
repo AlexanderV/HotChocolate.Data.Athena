@@ -105,7 +105,7 @@ internal sealed class AthenaPartitions(IAthenaQueryRunner runner, IOptions<Athen
 
         if (metadata.IsIceberg)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The partitions of an Iceberg table are not listed: they are hidden, and the table has no partition columns to read.")
                 .SetCode(AthenaErrorCodes.PartitionsUnsupported)
                 .Build());

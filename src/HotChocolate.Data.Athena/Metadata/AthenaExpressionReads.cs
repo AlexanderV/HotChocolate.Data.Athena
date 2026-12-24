@@ -59,7 +59,7 @@ internal static class AthenaExpressionReads
         {
             var token = tokens.LT(1);
 
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"Unexpected `{token.Text}` at {token.Line}:{token.Column}.")
                 .SetCode(AthenaErrorCodes.InvalidSql)
                 .Build());

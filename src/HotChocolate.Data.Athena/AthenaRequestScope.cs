@@ -220,7 +220,7 @@ public sealed class AthenaRequestScope(
     {
         if (ExplainAsked && ExplainAccess == AthenaExplainAccess.None)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The statements of this request are not available: `explain` and `dryRun` of `@athena` are not allowed for it.")
                 .SetCode(AthenaErrorCodes.ArgumentNotAllowed)
                 .Build());
@@ -279,7 +279,7 @@ public sealed class AthenaRequestScope(
 
         if (left <= TimeSpan.Zero)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The Athena queries of the request have used the {_limits.Timeout!.Value.TotalSeconds:0.###} s it was given.")
                 .SetCode(AthenaErrorCodes.QueryTimeout)
                 .Build());
@@ -401,7 +401,7 @@ public sealed class AthenaRequestScope(
 
         if (failed && mayFail && _options.AuditFailureMode == AthenaAuditFailureMode.Fail)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The query could not be recorded in the audit log, so its result is withheld.")
                 .SetCode(AthenaErrorCodes.AuditFailed)
                 .Build());
@@ -605,7 +605,7 @@ public sealed class AthenaRequestScope(
 
                 if (_reserved == 0)
                 {
-                    throw new GraphQLException(ErrorBuilder.New()
+                    throw AthenaException.Create(ErrorBuilder.New()
                         .SetMessage(
                             $"The query is expected to scan {bytes} bytes, the request has {Math.Max(0, left)} bytes "
                             + $"of its budget of {budget} bytes left.")
@@ -639,7 +639,7 @@ public sealed class AthenaRequestScope(
         }
         catch (TimeoutException)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage(
                     $"The Athena queries of the request have used the {_limits.Timeout!.Value.TotalSeconds:0.###} s it was given: "
                     + "the query waited for running ones to give back the scan budget they hold.")
@@ -676,7 +676,7 @@ public sealed class AthenaRequestScope(
     {
         if (MaxQueries is { } maxQueries && Interlocked.Increment(ref _started) > maxQueries)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The request may not run more than {maxQueries} Athena queries.")
                 .SetCode(AthenaErrorCodes.QueryLimitExceeded)
                 .Build());
@@ -684,7 +684,7 @@ public sealed class AthenaRequestScope(
 
         if (ScanBudget is { } budget && DataScannedInBytes >= budget)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The request has scanned {DataScannedInBytes} bytes, its budget is {budget} bytes.")
                 .SetCode(AthenaErrorCodes.ScanBudgetExceeded)
                 .Build());

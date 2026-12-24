@@ -237,7 +237,7 @@ public class AuditRefusalTests
 
         await using (var scope = services.CreateAsyncScope())
         {
-            var error = Assert.Throws<GraphQLException>(() => scope.ServiceProvider.GetRequiredService<IAthenaQueryFactory>().Query<Event>("events"));
+            var error = Assert.ThrowsAny<GraphQLException>(() => scope.ServiceProvider.GetRequiredService<IAthenaQueryFactory>().Query<Event>("events"));
 
             Assert.Equal(AthenaErrorCodes.ColumnForbidden, error.Errors[0].Code);
         }

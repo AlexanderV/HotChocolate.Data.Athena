@@ -138,7 +138,7 @@ public static class AthenaResolverContextExtensions
             columns =
             [
                 map.Columns.FirstOrDefault(c => guard.IsAllowed(c, AthenaColumnUsage.Select))
-                    ?? throw new GraphQLException(ErrorBuilder.New()
+                    ?? throw AthenaException.Create(ErrorBuilder.New()
                         .SetMessage($"None of the fields of `{typeof(T).Name}` may be read.")
                         .SetCode(AthenaErrorCodes.ColumnForbidden)
                         .Build())
@@ -488,7 +488,7 @@ public static class AthenaResolverContextExtensions
     private static AthenaColumn Unmasked(AthenaColumn key, AthenaColumnGuard? guard, string field)
         => guard is null || !guard.Mask(key).IsMasked
             ? key
-            : throw new GraphQLException(ErrorBuilder.New()
+            : throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The field `{field}` cannot be read: `{key.Property.Name}`, which it is loaded by, is masked.")
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
                 .Build());
@@ -632,11 +632,11 @@ public static class AthenaResolverContextExtensions
             }
 
             var column = map.FindByMember(field.Field.Member)
-                ?? throw new GraphQLException($"The field `{field.Field.Name}` is not mapped to an Athena column.");
+                ?? throw AthenaException.Create($"The field `{field.Field.Name}` is not mapped to an Athena column.");
 
             if (field.Value is null)
             {
-                throw new GraphQLException($"Sorting by the nested object `{field.Field.Name}` is not supported for Athena.");
+                throw AthenaException.Create($"Sorting by the nested object `{field.Field.Name}` is not supported for Athena.");
             }
 
             // The fields of a row (MIX-01) belong to the column that holds it, which is the column the rights and the masks apply to.

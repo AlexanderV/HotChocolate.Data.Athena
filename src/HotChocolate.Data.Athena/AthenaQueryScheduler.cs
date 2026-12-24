@@ -236,8 +236,8 @@ internal sealed class AthenaQueryScheduler(AthenaOptions options)
         return null;
     }
 
-    internal static GraphQLException Busy(string reason)
-        => new(ErrorBuilder.New()
+    internal static AthenaException Busy(string reason)
+        => AthenaException.Create(ErrorBuilder.New()
             .SetMessage($"The gateway is busy, try again later. {reason}")
             .SetCode(AthenaErrorCodes.Busy)
             .Build());

@@ -442,7 +442,7 @@ public class IpAddressTrinoTests(TrinoFixture trino)
     [Fact]
     public async Task The_engine_compares_an_address_with_an_address_and_not_with_text()
     {
-        var error = await Assert.ThrowsAsync<GraphQLException>(
+        var error = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => trino.Runner.ExecuteAsync(new AthenaStatement("SELECT IPADDRESS '10.0.0.1' = '10.0.0.1'", [])));
 
         Assert.Contains("Cannot apply operator: ipaddress = varchar", error.Message);
@@ -451,7 +451,7 @@ public class IpAddressTrinoTests(TrinoFixture trino)
     [Fact]
     public async Task The_engine_does_not_cast_an_address_to_json_so_the_nested_values_go_through_text()
     {
-        var error = await Assert.ThrowsAsync<GraphQLException>(
+        var error = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => trino.Runner.ExecuteAsync(new AthenaStatement("SELECT CAST(ARRAY[IPADDRESS '10.0.0.1'] AS JSON)", [])));
 
         Assert.Contains("Cannot cast array(ipaddress) to json", error.Message);
@@ -482,7 +482,7 @@ public class IpAddressTrinoTests(TrinoFixture trino)
     {
         Assert.False(AthenaIpAddressForTests.TryParse(text));
 
-        var error = await Assert.ThrowsAsync<GraphQLException>(
+        var error = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => trino.Runner.ExecuteAsync(new AthenaStatement($"SELECT CAST('{text}' AS ipaddress)", [])));
 
         Assert.Contains("Cannot cast value to IPADDRESS", error.Message);

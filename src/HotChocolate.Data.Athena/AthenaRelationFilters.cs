@@ -67,7 +67,7 @@ internal sealed class AthenaRelationFilters(
         {
             if (guard.Mask(column).IsMasked)
             {
-                throw new GraphQLException(ErrorBuilder.New()
+                throw AthenaException.Create(ErrorBuilder.New()
                     .SetMessage($"The filter by `{request.Field}` is not available: `{column.Property.Name}`, which it is joined by, is masked.")
                     .SetCode(AthenaErrorCodes.ColumnForbidden)
                     .Build());
@@ -140,7 +140,7 @@ internal sealed class AthenaRelationFilters(
         }
         catch (GraphQLException ex) when (ex.Errors.Count == 1 && ex.Errors[0].Code == AthenaErrorCodes.PartitionFilterRequired)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage(
                     $"The filter by `{request.Field}` reads a partitioned table. {ex.Errors[0].Message} "
                     + "Put it into the condition of the filter, or declare the relation with AllowFullScan.")

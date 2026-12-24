@@ -89,6 +89,7 @@ builder.Services.AddGraphQLServer().AddErrorFilter(error =>
 - [PERF-01](PERF-01-throttling-and-retries.md) — Тротлінг і повтори
 - [DOC-04](../errors.md) — Довідник кодів помилок: що бачить клієнт, чи повторює шлюз, як рахує circuit breaker
 - [OBS-11](OBS-11-deep-readiness-check.md) — Опис перевірки готовності не містить назв workgroup і тексту AWS
+- [DX-02](DX-02-exception-types.md) — `AthenaException.Details` дає коду поза резолвером короткий шлях до `AthenaQueryException`
 
 ---
 

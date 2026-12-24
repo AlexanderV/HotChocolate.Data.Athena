@@ -34,7 +34,7 @@ public class ValueHandlingTests
             _ => Row(kind: null)
         };
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Animal>(Rows(Row(), row))).Errors[0];
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Animal>(Rows(Row(), row))).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.NullValue, error.Code);
         Assert.Equal(
@@ -71,7 +71,7 @@ public class ValueHandlingTests
     {
         var result = new AthenaResultSet(["id", "tags", "strict"], [["a", null, "x"], ["b", null, null]]);
 
-        var error = Assert.Throws<GraphQLException>(
+        var error = Assert.ThrowsAny<GraphQLException>(
             () => AthenaRowMapper.Map<Tagged>(result, new AthenaOptions { NullHandling = AthenaNullHandling.UseDefault }));
 
         Assert.Contains("`strict` is NULL in row 2", error.Errors[0].Message);
@@ -87,7 +87,7 @@ public class ValueHandlingTests
     [InlineData("lines", """[{"qty":1},{"qty":"many"}]""", "The value of `lines` in row 2 at `$[1].qty` cannot be read as List`1.")]
     public void A_value_that_cannot_be_converted_is_an_error_without_the_value(string column, string value, string message)
     {
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Animal>(Rows(Row(), With(column, value)))).Errors[0];
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Animal>(Rows(Row(), With(column, value)))).Errors[0];
 
         Assert.Equal(message, error.Message);
         Assert.Equal(
@@ -124,7 +124,7 @@ public class ValueHandlingTests
         Assert.True(Interlocked.Read(ref replaced) >= 3);
 
         // A property that does not accept null is still protected by the null handling.
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Animal>(Rows(Row(kind: "Dragon")), options));
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Animal>(Rows(Row(kind: "Dragon")), options));
 
         Assert.Equal(AthenaErrorCodes.NullValue, error.Errors[0].Code);
     }
@@ -134,7 +134,7 @@ public class ValueHandlingTests
     {
         var result = new AthenaResultSet(["id", "loose", "level"], [["a", "x", "1"], ["b", "2", "y"]]);
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Loose>(result));
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Loose>(result));
 
         Assert.Contains("`level` in row 2", error.Errors[0].Message);
         Assert.Null(AthenaRowMapper.Map<Loose>(new AthenaResultSet(["id", "loose"], [["a", "x"]])).Single().LooseValue);

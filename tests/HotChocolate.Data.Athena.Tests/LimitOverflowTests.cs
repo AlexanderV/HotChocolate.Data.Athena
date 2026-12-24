@@ -111,7 +111,7 @@ public class LimitOverflowTests
             new AthenaOptions { CursorSigningKey = s_key, TakeOverLimit = AthenaLimitHandling.Refuse },
             Sql.AthenaQueryDefinition.Create("events", Metadata.AthenaEntityMap.For<Event>()));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => query.ToStoredResultConnectionAsync(5000, null));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => query.ToStoredResultConnectionAsync(5000, null));
 
         Assert.Equal(AthenaErrorCodes.LimitTooLarge, exception.Errors[0].Code);
         Assert.Empty(runner.Started);

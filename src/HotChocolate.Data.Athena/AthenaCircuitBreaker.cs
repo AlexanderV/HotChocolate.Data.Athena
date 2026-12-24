@@ -156,7 +156,7 @@ internal sealed class AthenaCircuitBreaker
         => exception is Amazon.Athena.AmazonAthenaException
             || exception is GraphQLException graphQl && graphQl.Errors[0].Code is not AthenaErrorCodes.QueryTimeout;
 
-    private GraphQLException Refused(TimeSpan? retryAfter)
+    private AthenaException Refused(TimeSpan? retryAfter)
     {
         var builder = ErrorBuilder.New()
             .SetMessage("Athena is not answering, the gateway does not send queries to it for a while. Try again later.")
@@ -167,7 +167,7 @@ internal sealed class AthenaCircuitBreaker
             builder.SetExtension("retryAfterSeconds", (int)Math.Ceiling(wait.TotalSeconds));
         }
 
-        return new GraphQLException(builder.Build());
+        return AthenaException.Create(builder.Build());
     }
 
     private void Succeeded(bool probe)

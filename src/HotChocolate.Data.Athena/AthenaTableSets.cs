@@ -199,7 +199,7 @@ internal sealed class AthenaTables : IAthenaTables
             || !tableSet.Entries.TryGetValue(key, out var entry)
             || entry.Allow is { } allow && !allow(new AthenaTableAccess(principal, _services)))
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The data set is not available.")
                 .SetCode(AthenaErrorCodes.DatasetNotAvailable)
                 .Build());

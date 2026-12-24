@@ -67,7 +67,7 @@ public class StreamingTests
     {
         var ids = new List<string>();
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(async () =>
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(async () =>
         {
             await foreach (var item in Query().Take(5).RequireComplete().StreamAsync())
             {
@@ -91,7 +91,7 @@ public class StreamingTests
     [Fact]
     public async Task The_checks_of_a_read_apply_before_the_query_starts()
     {
-        var exception = await Assert.ThrowsAsync<GraphQLException>(
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => ReadAsync(Factory().Query<DatedEvent>("dated_events")));
 
         Assert.Equal(AthenaErrorCodes.PartitionFilterRequired, exception.Errors[0].Code);
@@ -105,7 +105,7 @@ public class StreamingTests
 
         // The first query scanned 4096 bytes.
         await ReadAsync(factory.Query<Event>("events"));
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => ReadAsync(factory.Query<Event>("events")));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => ReadAsync(factory.Query<Event>("events")));
 
         Assert.Equal(AthenaErrorCodes.ScanBudgetExceeded, exception.Errors[0].Code);
         Assert.Single(_runner.Started);
@@ -136,7 +136,7 @@ public class StreamingTests
         _runner.FailOnToken = "o:3";
         var ids = new List<string>();
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(async () =>
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(async () =>
         {
             await foreach (var item in Query().StreamAsync())
             {
@@ -202,7 +202,7 @@ public class StreamingTests
     {
         _runner.FailOnToken = "o:3";
 
-        await Assert.ThrowsAsync<GraphQLException>(() => ReadAsync(Query(audited: true)));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => ReadAsync(Query(audited: true)));
 
         var read = _audit.Single(e => e.Kind == AthenaAuditKind.ResultPage);
         Assert.Equal(AthenaAuditOutcome.Failed, read.Outcome);

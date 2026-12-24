@@ -259,7 +259,7 @@ public class NestedSortTests
         var sorting = new SortDefinition<Parcel>().AddAscending(p => p.Origin!.City);
         var query = Executable().Distinct().With(new QueryContext<Parcel>(p => new Parcel { Id = p.Id, Origin = p.Origin }, null, sorting));
 
-        var error = await Assert.ThrowsAsync<GraphQLException>(async () => await query.ToListAsync());
+        var error = await Assert.ThrowsAnyAsync<GraphQLException>(async () => await query.ToListAsync());
 
         Assert.Equal(AthenaErrorCodes.InvalidDistinct, error.Errors[0].Code);
         Assert.Contains("origin.city", error.Message);
@@ -314,7 +314,7 @@ public class NestedSortTests
     {
         var query = Executable(services => services.AddSingleton<IAthenaColumnAuthorizer>(new Forbid(AthenaColumnUsage.Sort, nameof(Parcel.Origin))));
 
-        var error = Assert.Throws<GraphQLException>(
+        var error = Assert.ThrowsAny<GraphQLException>(
             () => query.With(new QueryContext<Parcel>(null, null, new SortDefinition<Parcel>().AddAscending(p => p.Origin!.City))));
 
         Assert.Equal(AthenaErrorCodes.ColumnForbidden, error.Errors[0].Code);
@@ -325,7 +325,7 @@ public class NestedSortTests
     {
         var query = Executable();
 
-        var error = Assert.Throws<GraphQLException>(
+        var error = Assert.ThrowsAny<GraphQLException>(
             () => query.With(new QueryContext<Parcel>(null, null, new SortDefinition<Parcel>().AddAscending(p => p.Origin!.City!.Length))));
 
         Assert.Contains("not a row", error.Message);

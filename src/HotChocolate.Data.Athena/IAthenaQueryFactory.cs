@@ -94,7 +94,7 @@ internal sealed class AthenaQueryFactory(
 
         if (columns.Length == 0)
         {
-            var refused = new GraphQLException(ErrorBuilder.New()
+            var refused = AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"None of the fields of `{typeof(T).Name}` may be read.")
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
                 .Build());

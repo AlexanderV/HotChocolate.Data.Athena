@@ -42,4 +42,25 @@ public static class AthenaErrorCodes
     public const string SortIgnoreCaseDisabled = "ATHENA_SORT_IGNORE_CASE_DISABLED";
     public const string Throttled = "ATHENA_THROTTLED";
     public const string ValueOutOfRange = "ATHENA_VALUE_OUT_OF_RANGE";
+
+    /// <summary>
+    /// The group of a code, as the error reference puts it: <see cref="AthenaErrorGroup.None"/> for <c>null</c>, an empty text
+    /// and a code this library does not give.
+    /// </summary>
+    public static AthenaErrorGroup GroupOf(string? code) => code switch
+    {
+        ArgumentNotAllowed or ArgumentOutOfRange or ColumnForbidden or DatasetNotAvailable or FilterOperatorDisabled
+            or FilterTooComplex or Forbidden or LimitTooLarge or OffsetTooLarge or PartitionFilterRequired or QueryRefused
+            or SortIgnoreCaseDisabled => AthenaErrorGroup.Policy,
+        InvalidCursor or InvalidDistinct or InvalidJob or InvalidSort or JobNotFinished or PartitionsUnsupported
+            or RuntimeStatisticsUnavailable => AthenaErrorGroup.Request,
+        InvalidSql or NamedQueryChanged or NamedQueryNotFound => AthenaErrorGroup.Server,
+        QueryLimitExceeded or QueryTimeout or QueryTooLarge or QuotaExceeded or ResultTooLarge or ResultTruncated
+            or ScanBudgetExceeded => AthenaErrorGroup.Limit,
+        CircuitOpen or QueryCancelled or QueryFailed or RequestFailed or ServiceError or Throttled => AthenaErrorGroup.AthenaFailure,
+        InvalidValue or NullValue or ValueOutOfRange => AthenaErrorGroup.Data,
+        Busy => AthenaErrorGroup.Gateway,
+        AuditFailed => AthenaErrorGroup.Audit,
+        _ => AthenaErrorGroup.None
+    };
 }

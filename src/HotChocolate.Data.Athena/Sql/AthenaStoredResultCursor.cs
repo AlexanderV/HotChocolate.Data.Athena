@@ -40,7 +40,7 @@ internal sealed record AthenaStoredResultCursor(string QueryExecutionId, string?
         }
         catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException or IndexOutOfRangeException)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The cursor is not valid for this query.")
                 .SetCode(AthenaErrorCodes.InvalidCursor)
                 .Build());

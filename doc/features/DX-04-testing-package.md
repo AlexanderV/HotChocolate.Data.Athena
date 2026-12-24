@@ -52,7 +52,7 @@ Assert.True(fake.Statements[0].Failed);
 | `FakeAthenaRule` | правило, яке повертає `When(...)`: сценарій із кроків «повернути результат» і «кинути виняток», кожен — раз, `n` разів або завжди, з очікуванням |
 | `RecordedAthenaStatements`, `RecordedAthenaStatement` | запис запитів у порядку надходження — те, над чим тест робить `Assert` |
 | `AthenaResults` | будує результат: зі значень (`Of`), із сутностей (`From`), лічильник (`Count`), додає статистику (`WithScannedBytes`) |
-| `AthenaFailures` | помилки GraphQL, які дає справжній runner: тротлінг, збій запиту, тайм-аут, відкрите коло, зайнятий шлюз та інші |
+| `AthenaFailures` | помилки, які дає справжній runner (`AthenaException` і його підтипи, [DX-02](DX-02-exception-types.md)): тротлінг, збій запиту, тайм-аут, відкрите коло, зайнятий шлюз та інші |
 | `AddFakeAthena` | ставить підставу на місце справжнього runner: для `IServiceCollection` і для `IRequestExecutorBuilder` |
 
 ### Запис запитів
@@ -120,7 +120,7 @@ fake.WhenAny()
 ## Особливості й обмеження
 
 - **Нічого не змінюється без пакета:** ядро про пакет не знає; пакет не міняє ядро. Змінено за замовчуванням: нічого.
-- **Збої порівняно зі справжнім runner.** Тести пакета ганяють справжній `AthenaQueryRunner` над підставним клієнтом AWS і порівнюють його помилки з `AthenaFailures`: код, текст, `extensions` і `AthenaQueryException` збігаються для `Throttled`, `QueryFailed` (категорії 2, 3 і без категорії), збою сервісу (категорія 1), `QueryCancelled`, `RequestFailed` (з кодом AWS і без), `QueryTimeout`, `TotalTimeout`, `ScanBudgetExceeded`, `ResultTooLarge`, `QueryTooLarge`, `CircuitOpen`. `Busy` перевірено за кодом і початком тексту: причину в справжньому тексті пише черга.
+- **Збої порівняно зі справжнім runner.** Тести пакета ганяють справжній `AthenaQueryRunner` над підставним клієнтом AWS і порівнюють його помилки з `AthenaFailures`: тип винятку, код, текст, `extensions` і `AthenaQueryException` збігаються для `Throttled`, `QueryFailed` (категорії 2, 3 і без категорії), збою сервісу (категорія 1), `QueryCancelled`, `RequestFailed` (з кодом AWS і без), `QueryTimeout`, `TotalTimeout`, `ScanBudgetExceeded`, `ResultTooLarge`, `QueryTooLarge`, `CircuitOpen`. `Busy` перевірено за кодом і початком тексту: причину в справжньому тексті пише черга.
 - **Підстава не розбирає SQL і не перевіряє його:** що надійшло, те й записано й віддано правилам. Справжній runner відхиляє запит довший за `MaxQueryLength`, підстава — ні; щоб перевірити, як застосунок поводиться з такою відмовою, є `AthenaFailures.QueryTooLarge`.
 - **Правила пишуть від загального до окремого:** найновіше правило, що підходить і має крок, перемагає старіші, тож тест може звузити спільне налаштування. `Default` питають останнім, хоч би коли його задали.
 - **Фрагмент тексту не розрізняє регістр і пробіли,** отже `When("zoo_db")` підійде й до `ZOO_DB`. Для точного збігу — `When(s => s.Sql == "...")` або регулярний вираз.
@@ -137,6 +137,7 @@ fake.WhenAny()
 - [API-10](API-10-long-running-queries.md) — Запити у фоні, які підстава теж відтворює
 - [API-11](API-11-streaming-results.md) — Потік рядків зі збереженого результату
 - [OBS-03](OBS-03-response-statistics-and-opentelemetry.md) — Статистика результату підстави потрапляє у відповідь
+- [DX-02](DX-02-exception-types.md) — `AthenaFailures` кидають ті самі `AthenaException` і підтипи, що справжній runner
 
 ---
 

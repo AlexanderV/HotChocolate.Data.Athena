@@ -417,7 +417,7 @@ public class SlowQueryLogTests
         _options.SlowQueries.SlowThreshold = TimeSpan.FromSeconds(30);
         Answer(QueryExecutionState.FAILED, scanned: 777, takes: TimeSpan.FromSeconds(40), error: new AthenaError { ErrorCategory = 2, ErrorType = 1006, Retryable = false });
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
 
         var slow = Assert.Single(_events.Slow);
         Assert.Equal(AthenaQueryOutcome.Failed, slow.Outcome);
@@ -439,7 +439,7 @@ public class SlowQueryLogTests
         _options.SlowQueries.ExpensiveThresholdPrice = 0;
         Answer(QueryExecutionState.FAILED, scanned: 777, error: new AthenaError { ErrorCategory = 2, Retryable = false });
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
 
         Assert.Empty(_events.Slow);
     }
@@ -451,7 +451,7 @@ public class SlowQueryLogTests
         _options.SlowQueries.ExpensiveThresholdBytes = 2000;
         Answer(QueryExecutionState.RUNNING, scanned: 5000);
 
-        var error = await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
+        var error = await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.ScanBudgetExceeded, error.Errors[0].Code);
 
@@ -491,7 +491,7 @@ public class SlowQueryLogTests
         _options.SlowQueries.SlowThreshold = TimeSpan.FromSeconds(30);
         Answer(QueryExecutionState.RUNNING, takes: TimeSpan.FromSeconds(40));
 
-        var error = await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
+        var error = await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.QueryTimeout, error.Errors[0].Code);
 
@@ -536,7 +536,7 @@ public class SlowQueryLogTests
         _options.SlowQueries.ExpensiveThresholdBytes = 0;
         using var probe = MetricsProbe.Start();
 
-        var error = await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT a, b, c FROM a_table_with_a_long_name"));
+        var error = await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT a, b, c FROM a_table_with_a_long_name"));
 
         Assert.Equal(AthenaErrorCodes.QueryTooLarge, error.Errors[0].Code);
         Assert.Empty(_events.Slow);

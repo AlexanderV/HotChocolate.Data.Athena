@@ -72,7 +72,7 @@ public class ConstructedEntityTests
     {
         var result = new AthenaResultSet(["id", "count"], [["z-1", null]]);
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<ZoneRecord>(result));
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<ZoneRecord>(result));
 
         Assert.Contains("`count` is NULL in row 1", error.Message);
     }

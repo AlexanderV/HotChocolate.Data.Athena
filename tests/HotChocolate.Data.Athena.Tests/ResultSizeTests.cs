@@ -116,7 +116,7 @@ public class ResultSizeTests
         var athena = Athena(scanned: 5000);
         var runner = new AthenaQueryRunner(athena, Microsoft.Extensions.Options.Options.Create(new AthenaOptions { MaxResultBytes = 3000 }));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => runner.ReadAsync("q-real", null, 10));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ReadAsync("q-real", null, 10));
 
         Assert.Equal(AthenaErrorCodes.ResultTooLarge, exception.Errors[0].Code);
         Assert.Equal(0L, exception.Errors[0].Extensions!["dataScannedInBytes"]);

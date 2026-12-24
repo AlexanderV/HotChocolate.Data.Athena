@@ -28,8 +28,8 @@ public sealed class AthenaFilterLimits
     /// </summary>
     public int? MaxRelationFilters { get; set; } = 4;
 
-    internal static GraphQLException TooComplex(string message)
-        => new(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.FilterTooComplex).Build());
+    internal static AthenaException TooComplex(string message)
+        => AthenaException.Create(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.FilterTooComplex).Build());
 
     // The limits of the field that is being resolved: its attribute replaces what it sets.
     internal static AthenaFilterLimits For(IResolverContext context, AthenaOptions options)

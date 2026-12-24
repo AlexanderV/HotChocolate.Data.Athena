@@ -50,7 +50,7 @@ internal static class AthenaExpressionArguments
 
         if (chosen.Skip(1).Any(other => !other.SequenceEqual(chosen[0])))
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage(
                     $"The field `{column.Property.Name}` is selected with different arguments: its value is one per row, "
                     + "so every selection of it needs the same arguments.")
@@ -108,8 +108,8 @@ internal static class AthenaExpressionArguments
 
     private static string Format(double limit) => double.IsNaN(limit) ? "…" : limit.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
 
-    private static GraphQLException Refused(AthenaColumn column, AthenaArgumentAttribute argument, string reason)
-        => new(ErrorBuilder.New()
+    private static AthenaException Refused(AthenaColumn column, AthenaArgumentAttribute argument, string reason)
+        => AthenaException.Create(ErrorBuilder.New()
             .SetMessage($"The argument `{argument.Name}` of `{column.Property.Name}` {reason}.")
             .SetCode(AthenaErrorCodes.ArgumentOutOfRange)
             .Build());

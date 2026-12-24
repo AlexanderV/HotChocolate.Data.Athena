@@ -74,7 +74,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
     {
         if (count is < 0)
         {
-            throw new GraphQLException("`skip` must not be negative.");
+            throw AthenaException.Create("`skip` must not be negative.");
         }
 
         return count is null ? this : With(_query with { Skip = count });
@@ -87,7 +87,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
     {
         if (count is < 0)
         {
-            throw new GraphQLException("`take` must not be negative.");
+            throw AthenaException.Create("`take` must not be negative.");
         }
 
         return count is null ? this : With(_query with { Take = count });
@@ -427,8 +427,8 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         }
     }
 
-    private static GraphQLException PartitionFilterRequired(string message)
-        => new(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.PartitionFilterRequired).Build());
+    private static AthenaException PartitionFilterRequired(string message)
+        => AthenaException.Create(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.PartitionFilterRequired).Build());
 
     // A request with @athena(strict: true) wants an error rather than fewer or other rows.
     private bool Refuses(AthenaLimitHandling handling) => handling == AthenaLimitHandling.Refuse || _scope?.Strict == true;
@@ -446,7 +446,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             return query with { Skip = max };
         }
 
-        throw new GraphQLException(ErrorBuilder.New()
+        throw AthenaException.Create(ErrorBuilder.New()
             .SetMessage(
                 $"`skip` must not exceed {max}: the rows that are skipped are still read and paid for. "
                 + "Use cursor paging or a narrower filter to reach rows this deep.")
@@ -462,7 +462,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             return Math.Min(requested, _options.MaxLimit);
         }
 
-        throw new GraphQLException(ErrorBuilder.New()
+        throw AthenaException.Create(ErrorBuilder.New()
             .SetMessage(
                 $"`{argument}` must not exceed {_options.MaxLimit}: the server returns at most {_options.MaxLimit} rows "
                 + "per query. Read the rest page by page.")
@@ -508,8 +508,8 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         }
     }
 
-    private static GraphQLException InvalidDistinct(string message)
-        => new(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.InvalidDistinct).Build());
+    private static AthenaException InvalidDistinct(string message)
+        => AthenaException.Create(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.InvalidDistinct).Build());
 
     public override async ValueTask<List<T>> ToListAsync(CancellationToken cancellationToken = default)
         => await RecordingRefusals(() => ListAsync(cancellationToken));
@@ -529,7 +529,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
 
         if (items.Count > limit)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The query returns more than {limit} rows, the result would be incomplete.")
                 .SetCode(AthenaErrorCodes.ResultTruncated)
                 .Build());
@@ -661,8 +661,8 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         return (statement, result.Statistics!.QueryExecutionId, limit, reader);
     }
 
-    private static GraphQLException Truncated(int limit)
-        => new(ErrorBuilder.New()
+    private static AthenaException Truncated(int limit)
+        => AthenaException.Create(ErrorBuilder.New()
             .SetMessage($"The query returns more than {limit} rows, the result would be incomplete.")
             .SetCode(AthenaErrorCodes.ResultTruncated)
             .Build());
@@ -977,7 +977,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         // A cursor holds the values of the sorted columns of a row, and the row does not have the columns of its relation.
         if (_query.SortOrder.Any(item => item.IsJoined))
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("Cursor pages cannot follow an order by a column of a related row: use offset pages (`skip`, `take`).")
                 .SetCode(AthenaErrorCodes.ArgumentNotAllowed)
                 .Build());
@@ -1076,7 +1076,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
 
         if (backward && (first is not null || after is not null))
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("Use either `first` / `after` or `last` / `before`.")
                 .SetCode(AthenaErrorCodes.InvalidCursor)
                 .Build());
@@ -1179,7 +1179,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         if (keyColumns.FirstOrDefault(column => !column.IsMasked && _query.MaskedColumns.ContainsKey(column.Name)) is { } maskedKey)
         {
             // The pages continue after the key of the last row, and the client must not get the real one.
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The pages cannot be read: `{maskedKey.Property.Name}`, the key they are ordered by, is masked.")
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
                 .Build());
@@ -1219,7 +1219,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         if ((arguments.ContainsField("last") && context.ArgumentValue<int?>("last") is not null)
             || (arguments.ContainsField("before") && context.ArgumentValue<string?>("before") is not null))
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The pages of this field are read forward only: use `first` / `after`.")
                 .SetCode(AthenaErrorCodes.InvalidCursor)
                 .Build());
@@ -1266,7 +1266,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
 
         if (first is < 0)
         {
-            throw new GraphQLException("`first` must not be negative.");
+            throw AthenaException.Create("`first` must not be negative.");
         }
 
         var size = PageSize(first, "first");
@@ -1300,7 +1300,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
             && _options.StoredResultLifetime is { } lifetime
             && DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(position.Created) > lifetime)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The cursor has expired. Request the first page again.")
                 .SetCode(AthenaErrorCodes.InvalidCursor)
                 .Build());
@@ -1437,7 +1437,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         if (!item.Column.IsNullable
             && (item.Column.NullHandling ?? _options.NullHandling) == AthenaNullHandling.UseDefault)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage(
                     $"Pages cannot be ordered by `{item.Column.Property.Name}`: NaN and infinity in it are replaced "
                     + "with the default value of the property, which the order of the rows does not follow. "
@@ -1505,7 +1505,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         if (count > int.MaxValue)
         {
             // Hot Chocolate declares counts and totalCount as Int.
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage(
                     $"The query has more rows than `totalCount` can hold ({int.MaxValue}). "
                     + "Narrow the filter or read the count through an aggregation, which returns a Long.")
@@ -1566,7 +1566,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         catch (GraphQLException ex) when (!_options.IncludeErrorDetails && ex.Errors is [{ Code: AthenaErrorCodes.InvalidSql } refused])
         {
             // Why the statement was refused quotes parts of it: names of tables, columns and functions.
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The generated SQL was refused before it reached Athena.")
                 .SetCode(AthenaErrorCodes.InvalidSql)
                 .SetException(new AthenaQueryException(refused.Message))
@@ -1659,8 +1659,8 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
                 _origin?.User?.Identity?.Name,
                 Activity.Current is { IdFormat: ActivityIdFormat.W3C } activity ? activity.TraceId.ToString() : null);
 
-    private GraphQLException TooLarge(AthenaStatement statement)
-        => new(ErrorBuilder.New()
+    private AthenaException TooLarge(AthenaStatement statement)
+        => AthenaException.Create(ErrorBuilder.New()
             .SetMessage(
                 $"The query is {Encoding.UTF8.GetByteCount(statement.Sql)} bytes long, Athena accepts {_options.MaxQueryLength}. "
                 + "Narrow the filter or pass fewer values.")
@@ -1984,7 +1984,7 @@ public sealed partial class AthenaPrestoExecutable<T> : Executable<T> where T : 
         {
             _scope.EnsureExplainAllowed();
 
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("A dry run is not available for results that are read later: streams, jobs and pages of stored results.")
                 .SetCode(AthenaErrorCodes.ArgumentNotAllowed)
                 .Build());

@@ -88,7 +88,7 @@ public sealed partial class AthenaQueryRunner : IAthenaHistoryRunner
             // The query has not finished, has no stages, or is too old.
             _logger.LogInformation("Athena has no runtime statistics for query {QueryExecutionId}: {Reason}", queryExecutionId, ex.Message);
 
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("Athena has no runtime statistics for this query: it has not finished, has no stages or is too old.")
                 .SetCode(AthenaErrorCodes.RuntimeStatisticsUnavailable)
                 .SetExtension("queryExecutionId", queryExecutionId)

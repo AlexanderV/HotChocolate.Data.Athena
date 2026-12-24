@@ -127,7 +127,7 @@ public class SqlSourceCheckTests
             new AthenaOptions(),
             Sql.AthenaQueryDefinition.Create("zoo_db.items", Metadata.AthenaEntityMap.For<Item>()));
 
-        var exception = Assert.Throws<GraphQLException>(query.Print);
+        var exception = Assert.ThrowsAny<GraphQLException>(query.Print);
 
         Assert.Equal(AthenaErrorCodes.InvalidSql, exception.Errors[0].Code);
     }

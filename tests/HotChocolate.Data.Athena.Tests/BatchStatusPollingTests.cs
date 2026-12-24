@@ -71,7 +71,7 @@ public class BatchStatusPollingTests
         await Task.WhenAll(tasks.Select(t => t.ContinueWith(_ => { })));
 
         var failed = tasks.Where(t => t.IsFaulted).ToArray();
-        var exception = Assert.IsType<GraphQLException>(Assert.Single(failed).Exception!.InnerException);
+        var exception = Assert.IsAssignableFrom<GraphQLException>(Assert.Single(failed).Exception!.InnerException);
         Assert.Equal(AthenaErrorCodes.QueryFailed, exception.Errors[0].Code);
         Assert.Equal(2, tasks.Count(t => t.IsCompletedSuccessfully));
     }
@@ -129,7 +129,7 @@ public class BatchStatusPollingTests
                     .ToList()
             });
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.RequestFailed, exception.Errors[0].Code);
     }
@@ -184,7 +184,7 @@ public class BatchStatusPollingTests
         _options.QueryTimeout = TimeSpan.FromMilliseconds(80);
         SetBatch(ids => ids.Select(id => Execution(id, QueryExecutionState.RUNNING)).ToList());
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
     }
@@ -195,7 +195,7 @@ public class BatchStatusPollingTests
         _options.MaxScannedBytesPerQuery = 100;
         SetBatch(ids => ids.Select(id => Execution(id, QueryExecutionState.RUNNING, scanned: 1_000)).ToList());
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.ScanBudgetExceeded, exception.Errors[0].Code);
     }

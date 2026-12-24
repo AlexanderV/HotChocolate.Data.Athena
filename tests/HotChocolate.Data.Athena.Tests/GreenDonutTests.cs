@@ -121,7 +121,7 @@ public class GreenDonutTests
     {
         var query = Query(s => s.AddSingleton<IAthenaColumnAuthorizer>(new Forbid(AthenaColumnUsage.Filter, nameof(Log.Email))));
 
-        var error = Assert.Throws<GraphQLException>(() => query.With(Context(where: l => l.Email == "a@x")));
+        var error = Assert.ThrowsAny<GraphQLException>(() => query.With(Context(where: l => l.Email == "a@x")));
 
         Assert.Equal(AthenaErrorCodes.ColumnForbidden, error.Errors[0].Code);
         Assert.Empty(_runner.Statements);
@@ -147,7 +147,7 @@ public class GreenDonutTests
     public async Task The_predicate_counts_for_the_partition_check_like_any_condition()
     {
         // The condition restricts nothing the partition check asks for.
-        var refused = await Assert.ThrowsAsync<GraphQLException>(async () => await Query<Parted>("db.parted", options: o => o.RequirePartitionFilter = true)
+        var refused = await Assert.ThrowsAnyAsync<GraphQLException>(async () => await Query<Parted>("db.parted", options: o => o.RequirePartitionFilter = true)
             .With(new QueryContext<Parted>(null, p => p.Id != "x", null))
             .ToListAsync());
 
@@ -182,7 +182,7 @@ public class GreenDonutTests
 
         Assert.Equal(
             AthenaErrorCodes.FilterTooComplex,
-            Assert.Throws<GraphQLException>(() => query.With(Context(where: l => l.Size > 1 && l.Size < 9 && l.Name == "x"))).Errors[0].Code);
+            Assert.ThrowsAny<GraphQLException>(() => query.With(Context(where: l => l.Size > 1 && l.Size < 9 && l.Name == "x"))).Errors[0].Code);
 
         // Two do.
         query.With(Context(where: l => l.Size > 1 && l.Size < 9));
@@ -196,7 +196,7 @@ public class GreenDonutTests
         // Fields side by side are no level, as in a `where` of the client, an `or` in them is the first, and an `and` in it the second.
         Assert.Equal(
             AthenaErrorCodes.FilterTooComplex,
-            Assert.Throws<GraphQLException>(() => query.With(Context(where: l => l.Size > 1 && (l.Name == "x" || (l.Name == "y" && l.Size < 9))))).Errors[0].Code);
+            Assert.ThrowsAny<GraphQLException>(() => query.With(Context(where: l => l.Size > 1 && (l.Name == "x" || (l.Name == "y" && l.Size < 9))))).Errors[0].Code);
 
         query.With(Context(where: l => l.Size > 1 && (l.Name == "x" || l.Name == "y")));
         query.With(Context(where: l => l.Size > 1 && l.Size < 9 && l.Name != "z"));
@@ -217,10 +217,10 @@ public class GreenDonutTests
 
         Assert.Equal(
             AthenaErrorCodes.FilterTooComplex,
-            Assert.Throws<GraphQLException>(() => query.With(Context(where: l => names.Contains(l.Name!)))).Errors[0].Code);
+            Assert.ThrowsAny<GraphQLException>(() => query.With(Context(where: l => names.Contains(l.Name!)))).Errors[0].Code);
         Assert.Equal(
             AthenaErrorCodes.FilterTooComplex,
-            Assert.Throws<GraphQLException>(() => query.With(Context(where: l => l.Name!.Contains(pattern)))).Errors[0].Code);
+            Assert.ThrowsAny<GraphQLException>(() => query.With(Context(where: l => l.Name!.Contains(pattern)))).Errors[0].Code);
 
         string[] two = ["a", "b"];
         var short_ = "abc";
@@ -282,7 +282,7 @@ public class GreenDonutTests
     {
         var query = Query(s => s.AddSingleton<IAthenaColumnAuthorizer>(new Forbid(AthenaColumnUsage.Sort, nameof(Log.Email))));
 
-        var error = Assert.Throws<GraphQLException>(() => query.With(Context(sort: new SortDefinition<Log>().AddAscending(l => l.Email))));
+        var error = Assert.ThrowsAny<GraphQLException>(() => query.With(Context(sort: new SortDefinition<Log>().AddAscending(l => l.Email))));
 
         Assert.Equal(AthenaErrorCodes.ColumnForbidden, error.Errors[0].Code);
     }

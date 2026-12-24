@@ -81,7 +81,7 @@ public class FactoryColumnAuthorizationTests
     [Fact]
     public void An_entity_without_a_readable_column_is_refused()
     {
-        var exception = Assert.Throws<GraphQLException>(() => Factory<Nothing>().Query<Event>("events"));
+        var exception = Assert.ThrowsAny<GraphQLException>(() => Factory<Nothing>().Query<Event>("events"));
 
         Assert.Equal(AthenaErrorCodes.ColumnForbidden, exception.Errors[0].Code);
         Assert.Empty(_runner.Statements);

@@ -44,7 +44,7 @@ public class AthenaQueryRunnerResilienceTests
         _options.MaxRetries = 2;
         SetStarts(Throttled);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.Throttled, exception.Errors[0].Code);
         Assert.Equal(3, _starts.Count);
@@ -85,7 +85,7 @@ public class AthenaQueryRunnerResilienceTests
         SetStarts(Started("q-1"));
         SetStates(Status(QueryExecutionState.FAILED, retryable: false));
 
-        await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         Assert.Single(_starts);
         Assert.Contains(_logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("q-1"));
@@ -184,7 +184,7 @@ public class AthenaQueryRunnerResilienceTests
         SetStates(Status(QueryExecutionState.FAILED, retryable: true));
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
         Assert.Contains("waiting and retries included", exception.Errors[0].Message);
@@ -200,7 +200,7 @@ public class AthenaQueryRunnerResilienceTests
         SetStarts(Started("q-1"));
         SetStates(Status(QueryExecutionState.RUNNING));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
         await _athena.Received(1).StopQueryExecutionAsync(
@@ -219,7 +219,7 @@ public class AthenaQueryRunnerResilienceTests
         using var first = new CancellationTokenSource();
         var running = runner.ExecuteAsync("SELECT 1", first.Token);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => runner.ExecuteAsync(new AthenaStatement("SELECT 2", []) { Timeout = TimeSpan.FromMilliseconds(60) }));
 
         Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
@@ -237,7 +237,7 @@ public class AthenaQueryRunnerResilienceTests
         SetStates(Status(QueryExecutionState.RUNNING));
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var exception = await Assert.ThrowsAsync<GraphQLException>(
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => CreateRunner().ExecuteAsync(new AthenaStatement("SELECT 1", []) { Timeout = TimeSpan.FromMilliseconds(60) }));
 
         Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);

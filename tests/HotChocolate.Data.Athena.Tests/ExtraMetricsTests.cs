@@ -81,7 +81,7 @@ public class ExtraMetricsTests
         using var probe = MetricsProbe.Start();
         State(QueryExecutionState.RUNNING);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => Runner().ExecuteAsync(new AthenaStatement("SELECT 1", []) { Timeout = TimeSpan.FromMilliseconds(100) }));
 
         Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
@@ -100,7 +100,7 @@ public class ExtraMetricsTests
         var first = runner.ExecuteAsync("SELECT 1", holder.Token);
         await WaitUntilAsync(() => probe.Sum("athena.polls") >= 1);
 
-        await Assert.ThrowsAsync<GraphQLException>(
+        await Assert.ThrowsAnyAsync<GraphQLException>(
             () => runner.ExecuteAsync(new AthenaStatement("SELECT 2", []) { Timeout = TimeSpan.FromMilliseconds(100) }));
 
         Assert.Equal(["failed"], probe.Of("athena.queries").Select(m => m.Tags["outcome"]));
@@ -163,7 +163,7 @@ public class ExtraMetricsTests
         var first = runner.ExecuteAsync("SELECT 1", holder.Token);
         await WaitUntilAsync(() => probe.Sum("athena.polls") >= 1);
 
-        var busy = await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 2"));
+        var busy = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 2"));
 
         Assert.Equal(AthenaErrorCodes.Busy, busy.Errors[0].Code);
         Assert.Equal([true, false], probe.Of("athena.queue.duration").Select(m => m.Tags["entered"]));
@@ -246,7 +246,7 @@ public class ExtraMetricsTests
         using var probe = MetricsProbe.Start();
         State(QueryExecutionState.FAILED);
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
 
         Assert.Empty(probe.Of("athena.result.rows"));
     }
@@ -295,7 +295,7 @@ public class ExtraMetricsTests
         using var probe = MetricsProbe.Start();
         State(QueryExecutionState.FAILED, retryable: true);
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(2, probe.Sum("athena.query.retries"));
     }
@@ -307,7 +307,7 @@ public class ExtraMetricsTests
         using var probe = MetricsProbe.Start();
         State(QueryExecutionState.FAILED, retryable: false);
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
 
         Assert.Empty(probe.Of("athena.query.retries"));
     }
@@ -347,7 +347,7 @@ public class ExtraMetricsTests
         _athena.StartQueryExecutionAsync(Arg.Any<StartQueryExecutionRequest>(), Arg.Any<CancellationToken>())
             .Returns<StartQueryExecutionResponse>(_ => throw Throttling());
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.Throttled, exception.Errors[0].Code);
         Assert.Equal(3, probe.Sum("athena.api.throttled"));
@@ -369,7 +369,7 @@ public class ExtraMetricsTests
             .BuildServiceProvider()
             .GetRequiredService<IAthenaCallPolicy>();
 
-        await Assert.ThrowsAsync<GraphQLException>(
+        await Assert.ThrowsAnyAsync<GraphQLException>(
             () => new AthenaQueryRunner(_athena, Options.Create(_options), callPolicy: policy).ExecuteAsync("SELECT 1"));
 
         // Three attempts: the last answer of the pipeline is not a call.

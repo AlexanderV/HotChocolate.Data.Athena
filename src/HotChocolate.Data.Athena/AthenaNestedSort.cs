@@ -50,11 +50,11 @@ internal static class AthenaNestedSort
         bool allowIgnoreCase = true)
     {
         var fields = AthenaRowFields.Follow(root, members, names, out var error)
-            ?? throw new GraphQLException($"Sorting by `{string.Join('.', names.Take(members.Count + 1))}` is not supported for Athena: {error}");
+            ?? throw AthenaException.Create($"Sorting by `{string.Join('.', names.Take(members.Count + 1))}` is not supported for Athena: {error}");
 
         if (fields[^1].Kind == AthenaColumnKind.Json)
         {
-            throw new GraphQLException($"Sorting by `{string.Join('.', names)}` is not supported for Athena: the engine does not order json, arrays and maps.");
+            throw AthenaException.Create($"Sorting by `{string.Join('.', names)}` is not supported for Athena: the engine does not order json, arrays and maps.");
         }
 
         AthenaSortOperations.Check(ignoreCase, fields[^1], string.Join('.', names), allowIgnoreCase);
@@ -75,7 +75,7 @@ internal static class AthenaNestedSort
         foreach (var field in info.GetFields())
         {
             var member = field.Field.Member
-                ?? throw new GraphQLException($"The field `{string.Join('.', names.Append(field.Field.Name))}` is not mapped to an Athena column.");
+                ?? throw AthenaException.Create($"The field `{string.Join('.', names.Append(field.Field.Name))}` is not mapped to an Athena column.");
             var path = new List<MemberInfo>(members) { member };
             var fieldNames = new List<string>(names) { field.Field.Name };
 
@@ -86,7 +86,7 @@ internal static class AthenaNestedSort
                     break;
 
                 case null:
-                    throw new GraphQLException($"Sorting by the nested object `{string.Join('.', fieldNames)}` is not supported for Athena.");
+                    throw AthenaException.Create($"Sorting by the nested object `{string.Join('.', fieldNames)}` is not supported for Athena.");
 
                 default:
                     leaves.Add((path, fieldNames, field.Value));

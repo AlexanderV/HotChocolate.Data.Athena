@@ -80,7 +80,7 @@ public static class AthenaCursor
         }
         catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The cursor is not valid for this query.")
                 .SetCode(AthenaErrorCodes.InvalidCursor)
                 .Build());

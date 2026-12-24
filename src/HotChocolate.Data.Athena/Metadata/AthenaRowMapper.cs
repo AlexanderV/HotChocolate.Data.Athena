@@ -437,7 +437,7 @@ public static class AthenaRowMapper
     /// The error for a value that cannot be read into its property. The value itself is not part of the
     /// message: it may be personal data.
     /// </summary>
-    internal static GraphQLException InvalidValue(string name, Type type, Exception exception, int? row = null, string? athenaType = null)
+    internal static AthenaException InvalidValue(string name, Type type, Exception exception, int? row = null, string? athenaType = null)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
 
@@ -464,7 +464,7 @@ public static class AthenaRowMapper
             message += $" Declare the property as {nameof(AthenaDecimal)} to read decimals of more than 28 digits.";
         }
 
-        return new GraphQLException(
+        return AthenaException.Create(
             ErrorBuilder.New()
                 .SetMessage(message)
                 .SetCode(overflow is null ? AthenaErrorCodes.InvalidValue : AthenaErrorCodes.ValueOutOfRange)
@@ -472,8 +472,8 @@ public static class AthenaRowMapper
                 .Build());
     }
 
-    private static GraphQLException NullValue(AthenaColumn column, int row)
-        => new(
+    private static AthenaException NullValue(AthenaColumn column, int row)
+        => AthenaException.Create(
             ErrorBuilder.New()
                 .SetMessage(
                     $"The column `{column.Name}` is NULL in row {row}, but the property "

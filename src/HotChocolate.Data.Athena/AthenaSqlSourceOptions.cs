@@ -85,8 +85,8 @@ internal sealed class AthenaSqlSourcePolicy(string table, AthenaSqlSourceOptions
         }
     }
 
-    private static GraphQLException Invalid(string reason)
-        => new(ErrorBuilder.New()
+    private static AthenaException Invalid(string reason)
+        => AthenaException.Create(ErrorBuilder.New()
             .SetMessage($"The generated Presto SQL is not allowed: {reason}")
             .SetCode(AthenaErrorCodes.InvalidSql)
             .Build());

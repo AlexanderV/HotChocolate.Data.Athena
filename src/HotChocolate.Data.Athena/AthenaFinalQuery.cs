@@ -47,8 +47,8 @@ public sealed class AthenaFinalQuery
     /// The error that refuses the query, with the code <c>ATHENA_QUERY_REFUSED</c>: <c>throw final.Refuse("…")</c>.
     /// The client gets the message, so it must not name anything the client may not know.
     /// </summary>
-    public GraphQLException Refuse(string message)
-        => new(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.QueryRefused).Build());
+    public AthenaException Refuse(string message)
+        => AthenaException.Create(ErrorBuilder.New().SetMessage(message).SetCode(AthenaErrorCodes.QueryRefused).Build());
 }
 
 internal sealed class AthenaFinalQueryInterceptor(Func<AthenaFinalQuery, AthenaQueryDefinition> review) : IAthenaQueryInterceptor

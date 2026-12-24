@@ -87,7 +87,7 @@ public class QueryLengthTests
     [Fact]
     public async Task A_result_that_is_cut_off_is_noticed_across_the_parts()
     {
-        var exception = await Assert.ThrowsAsync<GraphQLException>(
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(
             async () => await Events().WhereIn(e => e.Kind, s_kinds).Take(9).RequireComplete().ToListAsync());
 
         Assert.Equal(AthenaErrorCodes.ResultTruncated, exception.Errors[0].Code);
@@ -143,7 +143,7 @@ public class QueryLengthTests
 
         foreach (var run in rejected)
         {
-            var exception = await Assert.ThrowsAsync<GraphQLException>(run);
+            var exception = await Assert.ThrowsAnyAsync<GraphQLException>(run);
             Assert.Equal(AthenaErrorCodes.QueryTooLarge, exception.Errors[0].Code);
         }
 
@@ -210,7 +210,7 @@ public class QueryLengthTests
         var athena = Substitute.For<IAmazonAthena>();
         var runner = new AthenaQueryRunner(athena, Options.Create(new AthenaOptions()));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => runner.ExecuteAsync($"SELECT '{new string('ї', 131_072)}'"));
 
         // Athena counts bytes, the letter takes two.

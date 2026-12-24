@@ -227,7 +227,7 @@ internal sealed class AthenaColumnGuard(
     {
         if (map.Hierarchy is { IsPolymorphic: true } && Mask(map.Discriminator!).IsMasked)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The rows of `{map.Type.Name}` cannot be read: `{map.Discriminator!.Property.Name}`, which tells their types apart, is masked.")
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
                 .Build());
@@ -239,7 +239,7 @@ internal sealed class AthenaColumnGuard(
     {
         if (!IsAllowed(column, usage))
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The field `{column.Property.Name}` must not be used here.")
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
                 .Build());

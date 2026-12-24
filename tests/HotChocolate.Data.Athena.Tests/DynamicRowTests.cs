@@ -562,7 +562,7 @@ public class DynamicRowTests
         var runner = new FakeRunner();
         var query = Factory(runner, Orders()).Create(Orders());
 
-        var ex = await Assert.ThrowsAsync<GraphQLException>(async () => await query.ToListAsync());
+        var ex = await Assert.ThrowsAnyAsync<GraphQLException>(async () => await query.ToListAsync());
 
         Assert.Contains("filter by a partition column: day", ex.Message);
         Assert.Empty(runner.Statements);

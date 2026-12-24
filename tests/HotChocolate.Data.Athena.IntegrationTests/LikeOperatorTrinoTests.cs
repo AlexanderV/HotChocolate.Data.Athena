@@ -140,7 +140,7 @@ public class LikeOperatorTrinoTests(TrinoFixture trino)
     {
         await EnsureTableAsync();
 
-        var ex = await Assert.ThrowsAsync<GraphQLException>(
+        var ex = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => trino.Runner.ExecuteAsync($$"""SELECT id FROM memory.default.like_samples WHERE word LIKE '{{pattern}}' ESCAPE '\'"""));
 
         Assert.Contains("Escape character must be followed by '%', '_' or the escape character itself", ex.Message);

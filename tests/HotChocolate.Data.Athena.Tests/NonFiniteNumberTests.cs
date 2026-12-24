@@ -17,7 +17,7 @@ public class NonFiniteNumberTests
     [InlineData("-Infinity")]
     public void A_value_graphql_cannot_carry_is_an_error(string value)
     {
-        var error = Assert.Throws<GraphQLException>(
+        var error = Assert.ThrowsAny<GraphQLException>(
             () => AthenaRowMapper.Map<Metric>(Rows(["a", "1.5", "2", "[1]"], ["b", value, null, null]))).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.InvalidValue, error.Code);
@@ -30,7 +30,7 @@ public class NonFiniteNumberTests
     [Fact]
     public void A_nested_value_is_an_error_with_its_path()
     {
-        var error = Assert.Throws<GraphQLException>(
+        var error = Assert.ThrowsAny<GraphQLException>(
             () => AthenaRowMapper.Map<Metric>(Rows(["a", "1", "1", """[1.5,"NaN"]"""]))).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.InvalidValue, error.Code);
@@ -66,7 +66,7 @@ public class NonFiniteNumberTests
     {
         var result = new AthenaResultSet(["id", "loose", "strict"], [["a", "NaN", "1"], ["b", "1", "NaN"]]);
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Mixed>(result));
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Mixed>(result));
 
         Assert.Contains("`strict` in row 2", error.Errors[0].Message);
         Assert.Null(AthenaRowMapper.Map<Mixed>(new AthenaResultSet(["id", "loose"], [["a", "NaN"]])).Single().Loose);
@@ -78,7 +78,7 @@ public class NonFiniteNumberTests
         var result = new AthenaResultSet(["id", "level"], [["a", "NaN"]]);
         var options = new AthenaOptions { NonFiniteNumberHandling = AthenaNonFiniteHandling.UseNull };
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Required>(result, options));
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Required>(result, options));
 
         Assert.Equal(AthenaErrorCodes.NullValue, error.Errors[0].Code);
 

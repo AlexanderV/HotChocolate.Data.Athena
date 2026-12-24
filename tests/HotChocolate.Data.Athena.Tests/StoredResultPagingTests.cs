@@ -306,7 +306,7 @@ public class StoredResultPagingTests
         athena.GetQueryResultsAsync(Arg.Any<GetQueryResultsRequest>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidRequestException("QueryExecution q-1 was not found"));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => Runner(athena).ReadAsync("q-1", "t-2", 2));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner(athena).ReadAsync("q-1", "t-2", 2));
 
         Assert.Equal(AthenaErrorCodes.InvalidCursor, exception.Errors[0].Code);
         Assert.DoesNotContain("q-1", exception.Errors[0].Message);

@@ -61,7 +61,7 @@ internal sealed class AthenaCacheMutations
         }
         catch (ArgumentException)
         {
-            throw new GraphQLException(ErrorBuilder.New().SetMessage("The name of the table is empty or has an empty part.").SetCode(AthenaErrorCodes.InvalidValue).Build());
+            throw AthenaException.Create(ErrorBuilder.New().SetMessage("The name of the table is empty or has an empty part.").SetCode(AthenaErrorCodes.InvalidValue).Build());
         }
     }
 
@@ -85,7 +85,7 @@ internal sealed class AthenaCacheMutations
 
         if (!policy.Allow(new AthenaCacheAdminRequest(context.Services, user, principal, table)))
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The cache of the gateway may not be invalidated by this request.")
                 .SetCode(AthenaErrorCodes.Forbidden)
                 .Build());

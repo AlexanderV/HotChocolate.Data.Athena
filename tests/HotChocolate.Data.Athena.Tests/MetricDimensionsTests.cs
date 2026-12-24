@@ -240,7 +240,7 @@ public class MetricDimensionsTests
         using var probe = MetricsProbe.Start();
         State(QueryExecutionState.FAILED, retryable: false);
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync(Full()));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync(Full()));
 
         var failure = Assert.Single(probe.Of("athena.query.failures"));
 
@@ -259,7 +259,7 @@ public class MetricDimensionsTests
         using var probe = MetricsProbe.Start();
         State(QueryExecutionState.RUNNING, scanned: 5000);
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync(Full()));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync(Full()));
 
         var scanned = probe.Of("athena.data_scanned");
 
@@ -275,7 +275,7 @@ public class MetricDimensionsTests
         using var probe = MetricsProbe.Start();
         State(QueryExecutionState.FAILED, retryable: true);
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync(Full()));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync(Full()));
 
         var restart = Assert.Single(probe.Of("athena.query.retries"));
 
@@ -335,7 +335,7 @@ public class MetricDimensionsTests
         using var probe = MetricsProbe.Start();
         State(QueryExecutionState.RUNNING);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => Runner().ExecuteAsync(Full() with { Timeout = TimeSpan.FromMilliseconds(100) }));
 
         Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
@@ -359,7 +359,7 @@ public class MetricDimensionsTests
         var first = runner.ExecuteAsync(new AthenaStatement("SELECT 1", []) { Operation = "Holder" }, holder.Token);
         await WaitUntilAsync(() => probe.Sum("athena.polls") >= 1);
 
-        await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync(Full() with { Timeout = TimeSpan.FromMilliseconds(100) }));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync(Full() with { Timeout = TimeSpan.FromMilliseconds(100) }));
 
         var failed = Assert.Single(probe.Of("athena.queries"));
         var left = Assert.Single(probe.Of("athena.queue.duration"), m => m.Tags["entered"] is false);
@@ -385,7 +385,7 @@ public class MetricDimensionsTests
         var first = runner.ExecuteAsync(new AthenaStatement("SELECT 1", []) { Operation = "Holder" }, holder.Token);
         await WaitUntilAsync(() => probe.Sum("athena.polls") >= 1);
 
-        var busy = await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync(Full()));
+        var busy = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync(Full()));
 
         Assert.Equal(AthenaErrorCodes.Busy, busy.Errors[0].Code);
         AssertFull(Assert.Single(probe.Of("athena.queue.duration"), m => m.Tags["entered"] is false));
@@ -403,8 +403,8 @@ public class MetricDimensionsTests
             .Returns<StartQueryExecutionResponse>(_ => throw new InternalServerException("Athena is down"));
         var runner = Runner();
 
-        await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync(Full()));
-        var refused = await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync(Full()));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync(Full()));
+        var refused = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync(Full()));
 
         Assert.Equal(AthenaErrorCodes.CircuitOpen, refused.Errors[0].Code);
 
@@ -473,7 +473,7 @@ public class MetricDimensionsTests
         using var probe = MetricsProbe.Start();
         State(QueryExecutionState.FAILED, retryable: false);
 
-        await Assert.ThrowsAsync<GraphQLException>(() => Runner().ExecuteAsync(Full()));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().ExecuteAsync(Full()));
 
         Assert.Equal(
             ["error.category", "error.type", "outcome", "retryable"],

@@ -57,7 +57,7 @@ public class PrestoFilterVisitor
         {
             if (operators is not null && operators.TryGetValue(operation.Field.Name, out var on) && !on)
             {
-                throw new GraphQLException(ErrorBuilder.New()
+                throw AthenaException.Create(ErrorBuilder.New()
                     .SetMessage($"The operator `{operation.Field.Name}` is not available here.")
                     .SetCode(AthenaErrorCodes.FilterOperatorDisabled)
                     .Build());
@@ -160,7 +160,7 @@ public class PrestoFilterVisitor
             }
 
             var column = map.FindByMember(field.Field.Member)
-                ?? throw new GraphQLException($"The field `{field.Field.Name}` is not mapped to an Athena column.");
+                ?? throw AthenaException.Create($"The field `{field.Field.Name}` is not mapped to an Athena column.");
 
             // What the client says something about, for the defaults of the server (GQL-13).
             if (prefix is null)
@@ -179,7 +179,7 @@ public class PrestoFilterVisitor
             {
                 if (prefix is not null)
                 {
-                    throw new GraphQLException($"`{field.Field.Name}` has a converter, which does not work on the field of a row.");
+                    throw AthenaException.Create($"`{field.Field.Name}` has a converter, which does not work on the field of a row.");
                 }
 
                 foreach (var operation in operations.GetOperations())
@@ -247,7 +247,7 @@ public class PrestoFilterVisitor
                 {
                     if (column.Encoding is not null)
                     {
-                        throw new GraphQLException(
+                        throw AthenaException.Create(
                             $"`{operation.Field.Name}` does not work on `{field.Field.Name}`: the partition stores it in another form.");
                     }
 
@@ -312,11 +312,11 @@ public class PrestoFilterVisitor
 
         if (part.Id is AthenaFilterOperations.Hour or AthenaFilterOperations.SameHourAs && type == typeof(DateOnly))
         {
-            throw new GraphQLException($"A date has no hour: `{operation.Field.Name}` needs a moment.");
+            throw AthenaException.Create($"A date has no hour: `{operation.Field.Name}` needs a moment.");
         }
 
         var value = (operation.Value as IFilterValue)?.Value
-            ?? throw new GraphQLException($"The operator `{operation.Field.Name}` does not accept null.");
+            ?? throw AthenaException.Create($"The operator `{operation.Field.Name}` does not accept null.");
 
         if (part.Highest == 0)
         {
@@ -325,13 +325,13 @@ public class PrestoFilterVisitor
             return $"date_trunc('{part.Sql}', {expression}) = date_trunc('{part.Sql}', {moment})";
         }
 
-        var numbers = (value as IEnumerable ?? throw new GraphQLException($"The operator `{operation.Field.Name}` expects a list.")).Cast<object?>().ToArray();
+        var numbers = (value as IEnumerable ?? throw AthenaException.Create($"The operator `{operation.Field.Name}` expects a list.")).Cast<object?>().ToArray();
 
         foreach (var number in numbers)
         {
             if (number is not int n || n < part.Lowest || n > part.Highest)
             {
-                throw new GraphQLException($"`{operation.Field.Name}` is a number from {part.Lowest} to {part.Highest}.");
+                throw AthenaException.Create($"`{operation.Field.Name}` is a number from {part.Lowest} to {part.Highest}.");
             }
         }
 
@@ -344,14 +344,14 @@ public class PrestoFilterVisitor
         type = Nullable.GetUnderlyingType(type) ?? type;
 
         var span = (operation.Value as IFilterValue)?.Value as AthenaRelativeTimeSpan
-            ?? throw new GraphQLException($"The operator `{operation.Field.Name}` does not accept null.");
+            ?? throw AthenaException.Create($"The operator `{operation.Field.Name}` does not accept null.");
 
         var now = type == typeof(DateOnly) ? "current_date" : type == typeof(DateTime) ? "localtimestamp" : "current_timestamp";
         var parts = span.Parts(timeOfDay: type != typeof(DateOnly)).ToArray();
 
         if (parts.Length == 0)
         {
-            throw new GraphQLException($"The span of `{operation.Field.Name}` needs at least one part above zero.");
+            throw AthenaException.Create($"The span of `{operation.Field.Name}` needs at least one part above zero.");
         }
 
         var last = operation.Field.Id == AthenaFilterOperations.InLast;
@@ -436,7 +436,7 @@ public class PrestoFilterVisitor
             budget.Add(operation);
 
             var key = (operation.Value as IFilterValue)?.Value as string
-                ?? throw new GraphQLException($"The operator `{operation.Field.Name}` expects a key.");
+                ?? throw AthenaException.Create($"The operator `{operation.Field.Name}` expects a key.");
 
             return $"contains(map_keys({expression}), {Format(key)})";
         }
@@ -464,7 +464,7 @@ public class PrestoFilterVisitor
     {
         if (prefix is not null || budget.Relations is not { } build)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The filter by the relation `{name}` is not available here.")
                 .SetCode(AthenaErrorCodes.FilterOperatorDisabled)
                 .Build());
@@ -508,7 +508,7 @@ public class PrestoFilterVisitor
 
     private static IFilterInfo RelationCondition(IFilterOperationInfo operation)
         => operation.Value as IFilterInfo
-            ?? throw new GraphQLException($"The operator `{operation.Field.Name}` does not accept null.");
+            ?? throw AthenaException.Create($"The operator `{operation.Field.Name}` does not accept null.");
 
     // The related rows are found by this column of the parent: it has to be one the user may use and see as it is.
     private static AthenaColumn RelationColumn(AthenaEntityMap map, PropertyInfo relationProperty, string property, string relation, Func<AthenaColumn, AthenaColumn>? columnUsed)
@@ -520,7 +520,7 @@ public class PrestoFilterVisitor
 
         if (used.IsMasked)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The filter by `{relation}` is not available: `{column.Property.Name}`, which it is joined by, is masked.")
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
                 .Build());
@@ -529,7 +529,7 @@ public class PrestoFilterVisitor
         // The subquery names the column of the parent: a computed one has no name to refer to.
         return column.Expression is null
             ? used
-            : throw new GraphQLException($"The filter by `{relation}` is not available: `{column.Property.Name}`, which it is joined by, is a computed column.");
+            : throw AthenaException.Create($"The filter by `{relation}` is not available: `{column.Property.Name}`, which it is joined by, is a computed column.");
     }
 
     // any_match(array, x -> predicate)
@@ -562,7 +562,7 @@ public class PrestoFilterVisitor
 
         if (operation.Value is not IFilterInfo element)
         {
-            throw new GraphQLException($"The operator `{operation.Field.Name}` does not accept null.");
+            throw AthenaException.Create($"The operator `{operation.Field.Name}` does not accept null.");
         }
 
         var argument = depth switch { 0 => "x", 1 => "y", 2 => "z", _ => $"v{depth}" };
@@ -637,7 +637,7 @@ public class PrestoFilterVisitor
             or DefaultFilterOperations.NotLowerThan or DefaultFilterOperations.NotLowerThanOrEquals
             or AthenaFilterOperations.NotEqualsOrNull or AthenaFilterOperations.NotInOrNull))
         {
-            throw new GraphQLException(
+            throw AthenaException.Create(
                 $"`{operation.Field.Name}` does not work on `{field}`: the column holds {column.StoredType.Name}, and the property is converted from it. "
                 + "Compare it with eq, neq, in, nin, gt, gte, lt, lte, ngt, ngte, nlt or nlte.");
         }
@@ -909,17 +909,17 @@ public class PrestoFilterVisitor
 
     private static bool Flag(object? value, IFilterOperationInfo operation)
         => NotNull(value, operation) as bool?
-            ?? throw new GraphQLException($"The operator `{operation.Field.Name}` expects true or false.");
+            ?? throw AthenaException.Create($"The operator `{operation.Field.Name}` expects true or false.");
 
     private static string Text(object? value, IFilterOperationInfo operation)
         => NotNull(value, operation) as string
-            ?? throw new GraphQLException($"The operator `{operation.Field.Name}` expects a string.");
+            ?? throw AthenaException.Create($"The operator `{operation.Field.Name}` expects a string.");
 
     private static string In(string column, object? value, IFilterOperationInfo operation, bool negate)
     {
         if (NotNull(value, operation) is not IEnumerable values || value is string)
         {
-            throw new GraphQLException($"The operator `{operation.Field.Name}` expects a list.");
+            throw AthenaException.Create($"The operator `{operation.Field.Name}` expects a list.");
         }
 
         try
@@ -928,7 +928,7 @@ public class PrestoFilterVisitor
         }
         catch (NotSupportedException ex)
         {
-            throw new GraphQLException(ex.Message);
+            throw AthenaException.Create(ex.Message);
         }
     }
 
@@ -977,13 +977,13 @@ public class PrestoFilterVisitor
         }
         catch (NotSupportedException ex)
         {
-            throw new GraphQLException(ex.Message);
+            throw AthenaException.Create(ex.Message);
         }
     }
 
     private static object NotNull(object? value, IFilterOperationInfo operation)
-        => value ?? throw new GraphQLException($"The operator `{operation.Field.Name}` does not accept null.");
+        => value ?? throw AthenaException.Create($"The operator `{operation.Field.Name}` does not accept null.");
 
-    private static GraphQLException NotSupported(IFilterOperationInfo operation)
-        => new($"The operator `{operation.Field.Name}` is not supported for Athena.");
+    private static AthenaException NotSupported(IFilterOperationInfo operation)
+        => AthenaException.Create($"The operator `{operation.Field.Name}` is not supported for Athena.");
 }

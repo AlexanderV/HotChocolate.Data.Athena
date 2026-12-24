@@ -149,7 +149,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             // The query is unknown, its result was deleted, or the token is not accepted any more.
             _logger.LogWarning("The result of Athena query {QueryExecutionId} cannot be read: {Reason}", queryExecutionId, ex.Message);
 
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The result this cursor points to is no longer available. Request the first page again.")
                 .SetCode(AthenaErrorCodes.InvalidCursor)
                 .Build());
@@ -440,7 +440,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     {
         if (System.Text.Encoding.UTF8.GetByteCount(statement.Sql) + AttributionLength(statement) is var length && length > _options.MaxQueryLength)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The query is {length} bytes long, Athena accepts {_options.MaxQueryLength}.")
                 .SetCode(AthenaErrorCodes.QueryTooLarge)
                 .Build());
@@ -544,11 +544,11 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
     private static bool IsDeadline(CancellationTokenSource? deadline, CancellationToken caller)
         => deadline is { IsCancellationRequested: true } && !caller.IsCancellationRequested;
 
-    private GraphQLException TotalTimeout(TimeSpan timeout)
+    private AthenaException TotalTimeout(TimeSpan timeout)
     {
         _logger.LogWarning("An Athena statement did not complete within {Timeout} altogether", timeout);
 
-        return new GraphQLException(ErrorBuilder.New()
+        return AthenaException.Create(ErrorBuilder.New()
             .SetMessage($"The Athena query did not complete within {timeout}, waiting and retries included.")
             .SetCode(AthenaErrorCodes.QueryTimeout)
             .Build());
@@ -599,7 +599,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             // The reason names roles and accounts.
             _logger.LogError(ex, "No Athena client could be created for the principal of a request");
 
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage(Describe("Athena cannot be reached for this request", ex.Message))
                 .SetCode(AthenaErrorCodes.RequestFailed)
                 .SetException(new AthenaQueryException(ex.Message, ex))
@@ -892,7 +892,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
 
                 AthenaDiagnostics.DataScanned.Add(scanned, tags);
 
-                throw new GraphQLException(ErrorBuilder.New()
+                throw AthenaException.Create(ErrorBuilder.New()
                     .SetMessage($"The Athena query was stopped: it has scanned {scanned} bytes, its budget is {budget} bytes.")
                     .SetCode(AthenaErrorCodes.ScanBudgetExceeded)
                     .SetExtension("queryExecutionId", queryExecutionId)
@@ -912,7 +912,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
                     queryExecutionId,
                     queryTimeout);
 
-                throw new GraphQLException(ErrorBuilder.New()
+                throw AthenaException.Create(ErrorBuilder.New()
                     .SetMessage($"The Athena query did not finish within {queryTimeout}.")
                     .SetCode(AthenaErrorCodes.QueryTimeout)
                     .SetExtension("queryExecutionId", queryExecutionId)
@@ -1089,18 +1089,18 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
         return bucket.Length > 0 && key.Length > 0;
     }
 
-    private GraphQLException ResultTooLarge(AthenaQueryStatistics statistics, long maxBytes)
+    private AthenaException ResultTooLarge(AthenaQueryStatistics statistics, long maxBytes)
         => ResultTooLarge(statistics.QueryExecutionId, statistics.ReusedPreviousResult ? 0 : statistics.DataScannedInBytes, maxBytes);
 
     // The query has run: what it scanned is paid for, the caller counts it like that of a stopped query.
-    private GraphQLException ResultTooLarge(string queryExecutionId, long scannedBytes, long maxBytes)
+    private AthenaException ResultTooLarge(string queryExecutionId, long scannedBytes, long maxBytes)
     {
         _logger.LogWarning(
             "The result of Athena query {QueryExecutionId} takes more than {MaxResultBytes} bytes and was not read to its end",
             queryExecutionId,
             maxBytes);
 
-        return new GraphQLException(ErrorBuilder.New()
+        return AthenaException.Create(ErrorBuilder.New()
             .SetMessage(
                 $"The result is larger than the {maxBytes} bytes the gateway reads into memory. "
                 + "Select fewer fields or fewer rows.")
@@ -1207,8 +1207,8 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             () => new AthenaApiThrottledEvent(kind.ToString().ToLowerInvariant(), AthenaThrottleSource.Athena, attempt, pause, gaveUp),
             static (listener, e) => listener.ApiThrottled(e));
 
-    private static GraphQLException Throttled()
-        => new(ErrorBuilder.New()
+    private static AthenaException Throttled()
+        => AthenaException.Create(ErrorBuilder.New()
             .SetMessage("Athena is throttling requests, try again later.")
             .SetCode(AthenaErrorCodes.Throttled)
             .Build());
@@ -1227,7 +1227,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
 
     // What Athena says about a failure names S3 paths, tables and principals: the client gets a general
     // message, a code and the id, the text goes to the log and to the exception of the error.
-    private GraphQLException QueryFailed(string queryExecutionId, QueryExecutionStatus status)
+    private AthenaException QueryFailed(string queryExecutionId, QueryExecutionStatus status)
     {
         var reason = status.StateChangeReason;
         var error = status.AthenaError;
@@ -1273,11 +1273,11 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             builder.SetExtension("retryable", retryable);
         }
 
-        return new GraphQLException(builder.Build());
+        return AthenaException.Create(builder.Build());
     }
 
     // The API refused a call: no access, an unknown workgroup, a statement the engine does not accept.
-    private GraphQLException RequestFailed(AmazonAthenaException exception)
+    private AthenaException RequestFailed(AmazonAthenaException exception)
     {
         _logger.LogError(exception, "Athena rejected a request ({ErrorCode})", exception.ErrorCode);
 
@@ -1291,7 +1291,7 @@ public sealed partial class AthenaQueryRunner : IAthenaQueryRunner, IAthenaStore
             builder.SetExtension("awsErrorCode", exception.ErrorCode);
         }
 
-        return new GraphQLException(builder.Build());
+        return AthenaException.Create(builder.Build());
     }
 
     private string Describe(string message, string? details)

@@ -141,7 +141,7 @@ public class IpAddressTests
             ColumnInfo = [new AthenaColumnInfo("id", "varchar", 0, 0, true), new AthenaColumnInfo("ip", "ipaddress", 0, 0, true)]
         };
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Peer>(result)).Errors[0];
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Peer>(result)).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.InvalidValue, error.Code);
         Assert.Equal("The value of `ip` in row 1 cannot be read as IPAddress. The column is ipaddress in Athena.", error.Message);
@@ -167,7 +167,7 @@ public class IpAddressTests
     [Fact]
     public void A_null_in_a_property_that_has_to_have_a_value_follows_the_null_rules()
     {
-        var error = Assert.Throws<GraphQLException>(
+        var error = Assert.ThrowsAny<GraphQLException>(
             () => AthenaRowMapper.Map<Peer>(new AthenaResultSet(["id", "gateway"], [["a", null]]))).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.NullValue, error.Code);
@@ -215,7 +215,7 @@ public class IpAddressTests
     [Fact]
     public void A_text_in_a_collection_that_is_no_address_is_an_invalid_value_that_names_the_place()
     {
-        var error = Assert.Throws<GraphQLException>(
+        var error = Assert.ThrowsAny<GraphQLException>(
             () => AthenaRowMapper.Map<Peer>(new AthenaResultSet(["id", "hops"], [["a", """["10.0.0.2","bad"]"""]]))).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.InvalidValue, error.Code);
@@ -593,7 +593,7 @@ public class IpAddressTests
         var map = AthenaEntityMap.For<Peer>();
         var items = new[] { new AthenaSortItem(map.FindByColumn("ip")!, Descending: false), new AthenaSortItem(map.FindByColumn("id")!, Descending: false) };
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaCursor.Decode(Convert.ToBase64String(Encoding.UTF8.GetBytes(json)), items)).Errors[0];
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaCursor.Decode(Convert.ToBase64String(Encoding.UTF8.GetBytes(json)), items)).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.InvalidCursor, error.Code);
     }

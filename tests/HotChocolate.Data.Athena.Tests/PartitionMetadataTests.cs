@@ -139,7 +139,7 @@ public class PartitionMetadataTests
         _athena.GetTableMetadataAsync(Arg.Any<GetTableMetadataRequest>(), Arg.Any<CancellationToken>())
             .Returns<GetTableMetadataResponse>(_ => throw new MetadataException("Table not found"));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => Runner().GetPartitionTableAsync("shop.nope", null));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => Runner().GetPartitionTableAsync("shop.nope", null));
 
         Assert.Equal(AthenaErrorCodes.RequestFailed, exception.Errors[0].Code);
     }
@@ -205,7 +205,7 @@ public class PartitionMetadataTests
     {
         Table([("day", "date")], new Dictionary<string, string> { ["table_type"] = "ICEBERG" });
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => Service().ListAsync("shop.events"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => Service().ListAsync("shop.events"));
 
         Assert.Equal(AthenaErrorCodes.PartitionsUnsupported, exception.Errors[0].Code);
         Assert.Empty(_starts);

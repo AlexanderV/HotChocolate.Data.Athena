@@ -69,7 +69,7 @@ public static class AthenaSortOperations
     {
         if (value.ValueNode is not EnumValueNode node)
         {
-            throw new GraphQLException($"Sorting by the nested object `{field}` is not supported for Athena.");
+            throw AthenaException.Create($"Sorting by the nested object `{field}` is not supported for Athena.");
         }
 
         var operation = value.Type.NamedType() is SortEnumType type ? type.ParseSortLiteral(node).Operation : -1;
@@ -110,7 +110,7 @@ public static class AthenaSortOperations
 
         if (!allowed)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"Sorting `{field}` ignoring case is not available here.")
                 .SetCode(AthenaErrorCodes.SortIgnoreCaseDisabled)
                 .Build());
@@ -118,7 +118,7 @@ public static class AthenaSortOperations
 
         if (!IsText(column))
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"`{field}` is not text: only text can be sorted ignoring case.")
                 .SetCode(AthenaErrorCodes.InvalidSort)
                 .Build());

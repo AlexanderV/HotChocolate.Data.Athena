@@ -224,7 +224,7 @@ public sealed class AthenaScanQuotaTracker(
                 return [];
             }
 
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage("The scan quota cannot be checked, try again later.")
                 .SetCode(AthenaErrorCodes.RequestFailed)
                 .SetException(ex)
@@ -277,8 +277,8 @@ public sealed class AthenaScanQuotaTracker(
         }
     }
 
-    internal static GraphQLException Exceeded(AthenaScanQuotaUsage usage)
-        => new(ErrorBuilder.New()
+    internal static AthenaException Exceeded(AthenaScanQuotaUsage usage)
+        => AthenaException.Create(ErrorBuilder.New()
             .SetMessage(
                 $"The {(usage.Period == "DAY" ? "daily" : "monthly")} scan quota of {usage.LimitBytes} bytes is used up. "
                 + $"It resets at {usage.ResetsAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}.")

@@ -258,7 +258,7 @@ public class SettingsLayerTests
 
         Assert.Equal(0, Assert.Single(await factory.Query<Lenient>("m").ToListAsync()).Amount);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(async () => await factory.Query<Strict>("m").ToListAsync());
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(async () => await factory.Query<Strict>("m").ToListAsync());
         Assert.Equal(AthenaErrorCodes.NullValue, exception.Errors[0].Code);
     }
 
@@ -327,7 +327,7 @@ public class SettingsLayerTests
         var athena = Athena(QueryExecutionState.RUNNING);
         var runner = new AthenaQueryRunner(athena, Options.Create(new AthenaOptions { PollInterval = TimeSpan.FromMilliseconds(1) }));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => runner.ExecuteAsync(new AthenaStatement("SELECT 1", []) { QueryTimeout = TimeSpan.FromMilliseconds(20) }));
 
         Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
@@ -336,7 +336,7 @@ public class SettingsLayerTests
         athena = Athena(QueryExecutionState.FAILED, retryable: true);
         runner = new AthenaQueryRunner(athena, Options.Create(new AthenaOptions { RetryDelay = TimeSpan.FromMilliseconds(1) }));
 
-        await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync(new AthenaStatement("SELECT 1", []) { MaxRetries = 1 }));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync(new AthenaStatement("SELECT 1", []) { MaxRetries = 1 }));
         await athena.Received(2).StartQueryExecutionAsync(Arg.Any<StartQueryExecutionRequest>(), Arg.Any<CancellationToken>());
     }
 

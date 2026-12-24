@@ -64,7 +64,7 @@ internal static class AthenaClientArguments
         if (asOf is not null && version is not null)
         {
             // A table is read at one point of its history.
-            throw new GraphQLException("Use either `asOf` or `asOfVersion`, not both.");
+            throw AthenaException.Create("Use either `asOf` or `asOfVersion`, not both.");
         }
 
         if (asOf is { } moment)
@@ -124,7 +124,7 @@ internal static class AthenaClientArguments
 
                 if (sample is not (> 0 and <= 100))
                 {
-                    throw new GraphQLException("`sample` has to be within (0, 100] percent.");
+                    throw AthenaException.Create("`sample` has to be within (0, 100] percent.");
                 }
 
                 CheckSample(policy, sample);
@@ -142,7 +142,7 @@ internal static class AthenaClientArguments
         {
             // A mistake of the query, not a rule of the server, so there is no ATHENA_* code. Ignoring the method would read the
             // whole table for a client that asked for a sample.
-            throw new GraphQLException("`sampleMethod` chooses how `sample` reads the table: there is no sample without `sample`.");
+            throw AthenaException.Create("`sampleMethod` chooses how `sample` reads the table: there is no sample without `sample`.");
         }
 
         return query;
@@ -250,6 +250,6 @@ internal static class AthenaClientArguments
             : span.Ticks % TimeSpan.TicksPerHour == 0 ? $"{(long)span.TotalHours} hour(s)"
             : span.ToString("c", CultureInfo.InvariantCulture);
 
-    private static GraphQLException Refused(string code, string message)
-        => new(ErrorBuilder.New().SetMessage(message).SetCode(code).Build());
+    private static AthenaException Refused(string code, string message)
+        => AthenaException.Create(ErrorBuilder.New().SetMessage(message).SetCode(code).Build());
 }

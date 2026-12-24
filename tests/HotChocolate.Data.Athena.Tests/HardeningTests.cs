@@ -221,7 +221,7 @@ public class HardeningTests
 
         var factory = services.GetRequiredService<IAthenaQueryFactory>();
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(
             async () => await factory.Query<Event>("events").Take(2).RequireComplete().ToListAsync());
 
         Assert.Equal(AthenaErrorCodes.ResultTruncated, exception.Errors[0].Code);
@@ -320,7 +320,7 @@ public class HardeningTests
         var queued = runner.ExecuteAsync("SELECT 2", cts.Token);
         await Task.Delay(50);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 3", cts.Token));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 3", cts.Token));
         Assert.Equal(AthenaErrorCodes.Busy, exception.Errors[0].Code);
 
         cts.Cancel();
@@ -340,7 +340,7 @@ public class HardeningTests
         var running = runner.ExecuteAsync("SELECT 1", cts.Token);
         await Task.Delay(30);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 2"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 2"));
         Assert.Equal(AthenaErrorCodes.Busy, exception.Errors[0].Code);
 
         cts.Cancel();

@@ -65,7 +65,7 @@ public class StoredResultTests
     {
         var runner = (IAthenaStoredResultRunner)new FakeAthenaRunner();
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => runner.ReadAsync("nobody", null, 10));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ReadAsync("nobody", null, 10));
 
         Assert.Equal(AthenaErrorCodes.RequestFailed, exception.Errors[0].Code);
     }
@@ -77,7 +77,7 @@ public class StoredResultTests
         var runner = (IAthenaStoredResultRunner)fake;
         var statistics = await runner.StartAsync("SELECT id FROM t");
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => runner.ReadAsync(statistics.QueryExecutionId, "garbage", 10));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ReadAsync(statistics.QueryExecutionId, "garbage", 10));
 
         Assert.Equal(AthenaErrorCodes.RequestFailed, exception.Errors[0].Code);
     }
@@ -89,7 +89,7 @@ public class StoredResultTests
         var runner = (IAthenaStoredResultRunner)fake;
         var statistics = await runner.StartAsync("SELECT id FROM t");
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => runner.ReadAsync(statistics.QueryExecutionId, "fake-token-3", 10));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ReadAsync(statistics.QueryExecutionId, "fake-token-3", 10));
 
         Assert.Equal(AthenaErrorCodes.RequestFailed, exception.Errors[0].Code);
     }
@@ -203,7 +203,7 @@ public class StoredResultTests
         fake.WhenAny().Throws(AthenaFailures.Throttled(), times: 1);
         var runner = (IAthenaStoredResultRunner)fake;
 
-        await Assert.ThrowsAsync<GraphQLException>(() => runner.StartAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.StartAsync("SELECT 1"));
         var statistics = await runner.StartAsync("SELECT 1");
 
         Assert.NotNull(statistics.QueryExecutionId);
@@ -283,7 +283,7 @@ public class StoredResultTests
     {
         var runner = (IAthenaJobRunner)new FakeAthenaRunner();
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => runner.GetStateAsync("nobody"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.GetStateAsync("nobody"));
 
         Assert.Equal(AthenaErrorCodes.RequestFailed, exception.Errors[0].Code);
     }

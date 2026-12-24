@@ -119,8 +119,8 @@ internal static partial class AthenaPriorities
 
     public static string EnumName(string name) => name.ToUpperInvariant();
 
-    private static GraphQLException Refused(string code, string message)
-        => new(ErrorBuilder.New().SetMessage(message).SetCode(code).Build());
+    private static AthenaException Refused(string code, string message)
+        => AthenaException.Create(ErrorBuilder.New().SetMessage(message).SetCode(code).Build());
 }
 
 /// <summary>The classes a client may choose, as the enum of <c>@athena(priority:)</c>; the server's classes make its values.</summary>

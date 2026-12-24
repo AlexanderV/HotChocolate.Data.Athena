@@ -222,7 +222,7 @@ public class StaleWhileRevalidateTests
         Assert.True((await runner.ExecuteAsync(Reading())).RefreshWanted);
         inner.Failure = new GraphQLException(ErrorBuilder.New().SetMessage("Athena is down").SetCode(AthenaErrorCodes.ServiceError).Build());
 
-        await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync(Reading() with { Revalidating = true }));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync(Reading() with { Revalidating = true }));
 
         var read = await runner.ExecuteAsync(Reading());
 
@@ -244,7 +244,7 @@ public class StaleWhileRevalidateTests
         await runner.ExecuteAsync(Reading());
         await runner.ExecuteAsync(Reading() with { Revalidating = true });
         inner.Failure = new GraphQLException(ErrorBuilder.New().SetMessage("Athena is down").SetCode(AthenaErrorCodes.ServiceError).Build());
-        await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync(Reading("SELECT 2") with { Revalidating = true }));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync(Reading("SELECT 2") with { Revalidating = true }));
         inner.Failure = new InvalidOperationException("broken");
         await Assert.ThrowsAsync<InvalidOperationException>(() => runner.ExecuteAsync(Reading("SELECT 3") with { Revalidating = true }));
 

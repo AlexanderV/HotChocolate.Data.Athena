@@ -53,7 +53,7 @@ public class ResiliencePolicyTests
         SetStarts(Throttled, Started("q-1"));
         SetStates(Status(QueryExecutionState.SUCCEEDED));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner(Policy(p => p.AddTimeout(TimeSpan.FromMinutes(1)))).ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner(Policy(p => p.AddTimeout(TimeSpan.FromMinutes(1)))).ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.Throttled, exception.Errors[0].Code);
         Assert.Single(_starts);
@@ -64,7 +64,7 @@ public class ResiliencePolicyTests
     {
         SetStarts(Throttled);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner(Policy(p => p.AddRetry(Retry(2)))).ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner(Policy(p => p.AddRetry(Retry(2)))).ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.Throttled, exception.Errors[0].Code);
         Assert.Equal(3, _starts.Count);
@@ -93,7 +93,7 @@ public class ResiliencePolicyTests
     {
         SetStarts(() => throw new InvalidRequestException("no such table"));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner(Policy(p => p.AddRetry(Retry(3, AthenaTransientErrors.IsTransient)))).ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner(Policy(p => p.AddRetry(Retry(3, AthenaTransientErrors.IsTransient)))).ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.RequestFailed, exception.Errors[0].Code);
         Assert.Single(_starts);
@@ -132,7 +132,7 @@ public class ResiliencePolicyTests
             ShouldHandle = args => ValueTask.FromResult(args.Context.Properties.TryGetValue(AthenaResilience.CallKey, out var kind) && kind == AthenaApiCall.Start)
         }));
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner(policy).ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner(policy).ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.Throttled, exception.Errors[0].Code);
     }
@@ -443,8 +443,8 @@ public class ResiliencePolicyTests
         SetStarts(Throttled);
 
         var runner = CreateRunner(Policy(p => p.AddRetry(Retry(2))));
-        var first = await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 1"));
-        var second = await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 2"));
+        var first = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 1"));
+        var second = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 2"));
 
         Assert.Equal(AthenaErrorCodes.Throttled, first.Errors[0].Code);
         Assert.Equal(AthenaErrorCodes.CircuitOpen, second.Errors[0].Code);

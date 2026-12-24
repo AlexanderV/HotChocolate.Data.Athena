@@ -124,7 +124,7 @@ internal static class AthenaRelationJoins
 
         if (field.Value?.ValueNode is not ObjectValueNode nested || field.Field.Type.NamedType() is not ISortInputType childSort)
         {
-            throw new GraphQLException($"The field `{field.Field.Name}` is sorted by the fields of the related row.");
+            throw AthenaException.Create($"The field `{field.Field.Name}` is sorted by the fields of the related row.");
         }
 
         foreach (var item in nested.Fields)
@@ -133,7 +133,7 @@ internal static class AthenaRelationJoins
 
             if (column is null || item.Value is not EnumValueNode direction)
             {
-                throw new GraphQLException($"Sorting by `{field.Field.Name}.{item.Name.Value}` is not supported: only the columns of the related row are sorted by.");
+                throw AthenaException.Create($"Sorting by `{field.Field.Name}.{item.Name.Value}` is not supported: only the columns of the related row are sorted by.");
             }
 
             var enumType = childSort.Fields.First(f => f.Name == item.Name.Value).Type.NamedType() as SortEnumType;
@@ -155,7 +155,7 @@ internal static class AthenaRelationJoins
     public static AthenaSortItem SortItem(IResolverContext context, AthenaJoinedSort key, IReadOnlyList<AthenaJoin> joins, bool allowIgnoreCase = true)
     {
         var column = joins.FirstOrDefault(j => j.Property == key.Relation)?.Columns.FirstOrDefault(c => c.Column == key.Column)
-            ?? throw new GraphQLException(ErrorBuilder.New()
+            ?? throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage(
                     $"The rows cannot be sorted by `{key.Relation.Name}`: the relation has to be read together with them "
                     + "(`Join = true`, and a join the query allows).")

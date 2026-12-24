@@ -172,7 +172,7 @@ public partial class ErrorReferenceTests
             Options.Create(new AthenaOptions { MaxRetries = 0, PollInterval = TimeSpan.FromMilliseconds(1), MaxPollInterval = TimeSpan.FromMilliseconds(2) }),
             NullLogger<AthenaQueryRunner>.Instance);
 
-        var error = (await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 1"))).Errors[0];
+        var error = (await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 1"))).Errors[0];
 
         Assert.Equal(code, error.Code);
         Assert.Equal(Rows().Single(row => row.Code == code).Extensions.Order(), error.Extensions!.Keys.Where(key => key != "code").Order());
@@ -272,8 +272,8 @@ public partial class ErrorReferenceTests
             }),
             NullLogger<AthenaQueryRunner>.Instance);
 
-        await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 1"));
-        await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 2"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 2"));
 
         // The only place is taken by a query that waits for Athena; the next one is turned away by the queue.
         start = () =>
@@ -287,7 +287,7 @@ public partial class ErrorReferenceTests
 
         await started.Task;
 
-        var busy = await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 4"));
+        var busy = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 4"));
 
         Assert.Equal(AthenaErrorCodes.Busy, busy.Errors[0].Code);
         Assert.Equal("нейтрально", Rows().Single(row => row.Code == AthenaErrorCodes.Busy).Breaker);
@@ -296,7 +296,7 @@ public partial class ErrorReferenceTests
         Assert.Equal(AthenaCircuitState.Closed, runner.CircuitState);
 
         gate.SetException(new InternalServerException("down"));
-        await Assert.ThrowsAsync<GraphQLException>(() => running);
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => running);
 
         Assert.Equal(AthenaCircuitState.Open, runner.CircuitState);
     }
@@ -321,7 +321,7 @@ public partial class ErrorReferenceTests
             }),
             NullLogger<AthenaQueryRunner>.Instance);
 
-        async Task Run() => await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 1"));
+        async Task Run() => await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 1"));
 
         await Run();
         await Run();

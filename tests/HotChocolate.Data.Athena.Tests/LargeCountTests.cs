@@ -34,7 +34,7 @@ public class LargeCountTests
             .AddAthenaGateway()
             .BuildServiceProvider();
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(
             async () => await services.GetRequiredService<IAthenaQueryFactory>().Query<Event>("events").CountAsync());
 
         Assert.Equal(AthenaErrorCodes.ValueOutOfRange, exception.Errors[0].Code);

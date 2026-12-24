@@ -267,7 +267,7 @@ public class PriorityClassTests
         await scheduler.EnterAsync("a", null, CancellationToken.None);
         _ = scheduler.EnterAsync("a", "REPORT", CancellationToken.None);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => scheduler.EnterAsync("b", "INTERACTIVE", CancellationToken.None));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => scheduler.EnterAsync("b", "INTERACTIVE", CancellationToken.None));
 
         Assert.Equal(AthenaErrorCodes.Busy, exception.Errors[0].Code);
     }
@@ -307,7 +307,7 @@ public class PriorityClassTests
         _options.PriorityClasses["INTERACTIVE"].ClientSelectable = true;
         _options.PriorityClasses["URGENT"].ClientSelectable = true;
 
-        var exception = Assert.Throws<GraphQLException>(() => AthenaPriorities.Resolve(_options, assigned, chosen));
+        var exception = Assert.ThrowsAny<GraphQLException>(() => AthenaPriorities.Resolve(_options, assigned, chosen));
 
         Assert.Equal(AthenaErrorCodes.ArgumentNotAllowed, exception.Errors[0].Code);
         Assert.Contains("more urgent", exception.Errors[0].Message);
@@ -316,7 +316,7 @@ public class PriorityClassTests
     [Fact]
     public void A_class_that_is_not_for_clients_is_refused_whatever_its_rank()
     {
-        var exception = Assert.Throws<GraphQLException>(() => AthenaPriorities.Resolve(_options, null, "INTERACTIVE"));
+        var exception = Assert.ThrowsAny<GraphQLException>(() => AthenaPriorities.Resolve(_options, null, "INTERACTIVE"));
 
         Assert.Equal(AthenaErrorCodes.ArgumentNotAllowed, exception.Errors[0].Code);
         Assert.Contains("not for clients to choose", exception.Errors[0].Message);
@@ -325,7 +325,7 @@ public class PriorityClassTests
     [Fact]
     public void A_class_that_does_not_exist_is_out_of_range()
     {
-        var exception = Assert.Throws<GraphQLException>(() => AthenaPriorities.Resolve(_options, null, "NOPE"));
+        var exception = Assert.ThrowsAny<GraphQLException>(() => AthenaPriorities.Resolve(_options, null, "NOPE"));
 
         Assert.Equal(AthenaErrorCodes.ArgumentOutOfRange, exception.Errors[0].Code);
     }

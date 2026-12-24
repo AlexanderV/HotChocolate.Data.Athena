@@ -490,7 +490,7 @@ internal sealed class AthenaRelationResolver<TChild> : IAthenaRelationResolver w
         // The rows are matched to their parents by the real key, which the client could then read from them.
         if (_childKeys.Append(_childPartition).FirstOrDefault(c => c is not null && query.MaskedColumns.ContainsKey(c.Name)) is { } masked)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The field `{context.Selection.Field.Name}` cannot be read: `{masked.Property.Name}`, which it is loaded by, is masked.")
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
                 .Build());

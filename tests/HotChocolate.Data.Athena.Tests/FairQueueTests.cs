@@ -120,7 +120,7 @@ public class FairQueueTests
         await scheduler.EnterAsync("a", null, CancellationToken.None);
         _ = scheduler.EnterAsync("b", null, CancellationToken.None);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => scheduler.EnterAsync("c", null, CancellationToken.None));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => scheduler.EnterAsync("c", null, CancellationToken.None));
 
         Assert.Equal(AthenaErrorCodes.Busy, exception.Errors[0].Code);
         Assert.Contains("1 queries are already waiting", exception.Message);
@@ -134,7 +134,7 @@ public class FairQueueTests
         var scheduler = new AthenaQueryScheduler(_options);
 
         var first = await scheduler.EnterAsync("a", null, CancellationToken.None);
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => scheduler.EnterAsync("b", null, CancellationToken.None));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => scheduler.EnterAsync("b", null, CancellationToken.None));
 
         Assert.Contains("No query slot became free within", exception.Message);
 

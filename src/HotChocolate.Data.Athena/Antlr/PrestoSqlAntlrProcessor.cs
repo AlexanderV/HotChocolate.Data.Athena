@@ -79,8 +79,8 @@ public static class PrestoSqlAntlrProcessor
         }
     }
 
-    private static GraphQLException Invalid(string message)
-        => new(ErrorBuilder.New()
+    private static AthenaException Invalid(string message)
+        => AthenaException.Create(ErrorBuilder.New()
             .SetMessage($"The generated Presto SQL is not valid: {message}")
             .SetCode(AthenaErrorCodes.InvalidSql)
             .Build());

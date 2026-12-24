@@ -150,7 +150,7 @@ public class RequestScopeTests
         using var runner = new AthenaQueryRunner(
             athena,
             Options.Create(new AthenaOptions { IncludeValuesInDiagnostics = true }));
-        await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 43"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 43"));
 
         var activity = Assert.Single(activities, a => (string?)a.GetTagItem("db.statement") == "SELECT 43");
         Assert.Equal(ActivityStatusCode.Error, activity.Status);

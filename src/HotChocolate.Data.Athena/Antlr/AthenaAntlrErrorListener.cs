@@ -30,8 +30,8 @@ public sealed class AthenaAntlrErrorListener : BaseErrorListener, IAntlrErrorLis
         RecognitionException e)
         => throw CreateError(line, charPositionInLine, msg);
 
-    private static GraphQLException CreateError(int line, int charPositionInLine, string msg)
-        => new(ErrorBuilder.New()
+    private static AthenaException CreateError(int line, int charPositionInLine, string msg)
+        => AthenaException.Create(ErrorBuilder.New()
             .SetMessage($"The generated Presto SQL is not valid ({line}:{charPositionInLine}): {msg}")
             .SetCode(AthenaErrorCodes.InvalidSql)
             .Build());

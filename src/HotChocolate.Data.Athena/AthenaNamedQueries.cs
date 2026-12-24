@@ -257,7 +257,7 @@ internal sealed class AthenaNamedQueryStore(
     }
 
     private static AthenaNamedQueryText Unpack(Outcome outcome, string name)
-        => outcome.Text ?? throw new GraphQLException(outcome.Refusal ?? throw new InvalidOperationException($"The named query \"{name}\" has neither a text nor a refusal."));
+        => outcome.Text ?? throw AthenaException.Create(outcome.Refusal ?? throw new InvalidOperationException($"The named query \"{name}\" has neither a text nor a refusal."));
 
     private async Task<Outcome> LoadAsync(string name, AthenaNamedQueryOptions registration, string? principal, CancellationToken cancellationToken)
     {

@@ -34,7 +34,7 @@ public class CursorKeyTests
     {
         var cursor = AthenaCursor.Encode(s_row, OrderBy, new AthenaCursorKeys(s_old), "b");
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaCursor.Decode(cursor, OrderBy, new AthenaCursorKeys(s_new), "b"));
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaCursor.Decode(cursor, OrderBy, new AthenaCursorKeys(s_new), "b"));
 
         Assert.Equal(AthenaErrorCodes.InvalidCursor, error.Errors[0].Code);
     }
@@ -44,7 +44,7 @@ public class CursorKeyTests
     {
         var cursor = AthenaCursor.Encode(s_row, OrderBy, new AthenaCursorKeys(s_new, previous: [s_old]), "b");
 
-        Assert.Throws<GraphQLException>(() => AthenaCursor.Decode(cursor, OrderBy, new AthenaCursorKeys(s_old), "b"));
+        Assert.ThrowsAny<GraphQLException>(() => AthenaCursor.Decode(cursor, OrderBy, new AthenaCursorKeys(s_old), "b"));
         Assert.Equal(["confidential-label", "r-1"], AthenaCursor.Decode(cursor, OrderBy, new AthenaCursorKeys(s_new), "b"));
     }
 
@@ -53,7 +53,7 @@ public class CursorKeyTests
     {
         var cursor = AthenaCursor.Encode(s_row, OrderBy, new AthenaCursorKeys(s_old), "b");
 
-        Assert.Throws<GraphQLException>(() => AthenaCursor.Decode(cursor, OrderBy, new AthenaCursorKeys(s_new, previous: [s_old]), "other"));
+        Assert.ThrowsAny<GraphQLException>(() => AthenaCursor.Decode(cursor, OrderBy, new AthenaCursorKeys(s_new, previous: [s_old]), "other"));
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class CursorKeyTests
         var keys = new AthenaCursorKeys(s_old, encrypt: true);
         var cursor = AthenaCursor.Encode(s_row, OrderBy, keys, "b");
 
-        Assert.Throws<GraphQLException>(() => AthenaCursor.Decode(cursor, OrderBy, keys, "other"));
+        Assert.ThrowsAny<GraphQLException>(() => AthenaCursor.Decode(cursor, OrderBy, keys, "other"));
     }
 
     [Fact]
@@ -123,7 +123,7 @@ public class CursorKeyTests
         var bytes = Convert.FromBase64String(cursor);
         bytes[^1] ^= 1;
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaCursor.Decode(Convert.ToBase64String(bytes), OrderBy, keys, "b"));
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaCursor.Decode(Convert.ToBase64String(bytes), OrderBy, keys, "b"));
 
         Assert.Equal(AthenaErrorCodes.InvalidCursor, error.Errors[0].Code);
     }
@@ -136,7 +136,7 @@ public class CursorKeyTests
         Assert.Equal(
             ["confidential-label", "r-1"],
             AthenaCursor.Decode(cursor, OrderBy, new AthenaCursorKeys(s_new, previous: [s_old], encrypt: true), "b"));
-        Assert.Throws<GraphQLException>(() => AthenaCursor.Decode(cursor, OrderBy, new AthenaCursorKeys(s_new, encrypt: true), "b"));
+        Assert.ThrowsAny<GraphQLException>(() => AthenaCursor.Decode(cursor, OrderBy, new AthenaCursorKeys(s_new, encrypt: true), "b"));
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class CursorKeyTests
     {
         var plain = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new[] { "x", "y" }));
 
-        Assert.Throws<GraphQLException>(() => AthenaCursor.Decode(plain, OrderBy, new AthenaCursorKeys(s_old, encrypt: true), "b"));
+        Assert.ThrowsAny<GraphQLException>(() => AthenaCursor.Decode(plain, OrderBy, new AthenaCursorKeys(s_old, encrypt: true), "b"));
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public class CursorKeyTests
         Assert.DoesNotContain("q-secret-1", Readable(encrypted));
         Assert.Equal(position, AthenaStoredResultCursor.Decode(encrypted, new AthenaCursorKeys(s_new, previous: [s_old]), "b"));
         Assert.Equal(position, AthenaStoredResultCursor.Decode(signed, new AthenaCursorKeys(s_new, previous: [s_old]), "b"));
-        Assert.Throws<GraphQLException>(() => AthenaStoredResultCursor.Decode(encrypted, new AthenaCursorKeys(s_new), "b"));
+        Assert.ThrowsAny<GraphQLException>(() => AthenaStoredResultCursor.Decode(encrypted, new AthenaCursorKeys(s_new), "b"));
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public class CursorKeyTests
         var keys = new AthenaCursorKeys(s_old, encrypt: true);
         var keyset = AthenaCursor.Encode(s_row, OrderBy, keys, "b");
 
-        Assert.Throws<GraphQLException>(() => AthenaStoredResultCursor.Decode(keyset, keys, "b"));
+        Assert.ThrowsAny<GraphQLException>(() => AthenaStoredResultCursor.Decode(keyset, keys, "b"));
     }
 
     // ---- the options

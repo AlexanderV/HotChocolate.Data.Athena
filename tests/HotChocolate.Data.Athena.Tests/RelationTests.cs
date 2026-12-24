@@ -46,7 +46,7 @@ public class RelationTests
 
         var query = services.GetRequiredService<IAthenaQueryFactory>().Query<Partitioned>("t");
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(async () => await query.ToListAsync());
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(async () => await query.ToListAsync());
         Assert.Equal(AthenaErrorCodes.PartitionFilterRequired, exception.Errors[0].Code);
 
         Assert.Empty(await query.Where(p => p.Day, "2024-01-15").ToListAsync());

@@ -54,7 +54,7 @@ public class AthenaQueryRunnerTests
     {
         SetStates(QueryExecutionState.FAILED);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.QueryFailed, exception.Errors[0].Code);
         // SEC-14: the text of Athena stays on the server.
@@ -68,7 +68,7 @@ public class AthenaQueryRunnerTests
         _options.QueryTimeout = TimeSpan.FromMilliseconds(20);
         SetStates(QueryExecutionState.RUNNING);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.QueryTimeout, exception.Errors[0].Code);
         await _athena.Received(1).StopQueryExecutionAsync(

@@ -218,6 +218,8 @@ public class FailureShapeTests
 
     private static void AssertSame(GraphQLException fake, GraphQLException real)
     {
+        Assert.Equal(real.GetType(), fake.GetType());
+
         var expected = fake.Errors[0];
         var actual = real.Errors[0];
 
@@ -243,7 +245,7 @@ public class FailureShapeTests
     }
 
     private static async Task<GraphQLException> FailAsync(AthenaQueryRunner runner, string sql = "SELECT 1")
-        => await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync(sql));
+        => await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync(sql));
 
     private static AthenaQueryRunner Runner(IAmazonAthena athena, Action<AthenaOptions>? configure = null)
     {

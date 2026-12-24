@@ -38,7 +38,7 @@ internal static class AthenaLikePattern
 
             if (i + 1 == pattern.Length || pattern[i + 1] is not ('%' or '_' or Escape))
             {
-                throw new GraphQLException(
+                throw AthenaException.Create(
                     $"The pattern of `{operatorName}` has the escape character `\\` at position {i + 1} that is not followed by `%`, `_` or `\\`: "
                     + "write `\\\\` for a backslash, `\\%` for a percent sign and `\\_` for an underscore.");
             }

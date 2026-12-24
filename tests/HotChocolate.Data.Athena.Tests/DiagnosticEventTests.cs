@@ -104,7 +104,7 @@ public class DiagnosticEventTests
         SetStarts(Started("q-1"));
         SetStates(Status(QueryExecutionState.FAILED, retryable: false));
 
-        await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(["started", "completed"], _events.Names);
 
@@ -121,7 +121,7 @@ public class DiagnosticEventTests
     {
         _options.MaxQueryLength = 10;
 
-        await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1 FROM a_table"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1 FROM a_table"));
 
         var completed = Assert.Single(_events.All.OfType<AthenaQueryCompletedEvent>());
         Assert.Empty(_events.Of<AthenaQueryStartedEvent>());
@@ -153,7 +153,7 @@ public class DiagnosticEventTests
         SetStarts(Started("q-1"));
         SetStates(Status(QueryExecutionState.RUNNING));
 
-        await Assert.ThrowsAsync<GraphQLException>(
+        await Assert.ThrowsAnyAsync<GraphQLException>(
             () => CreateRunner().ExecuteAsync(new AthenaStatement("SELECT 1", []) { Timeout = TimeSpan.FromMilliseconds(100) }));
 
         var completed = _events.Of<AthenaQueryCompletedEvent>().Single();
@@ -213,7 +213,7 @@ public class DiagnosticEventTests
         SetStarts(Started("q-1"));
         SetStates(Status(QueryExecutionState.FAILED, retryable: true));
 
-        await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+        await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         var retries = _events.Of<AthenaQueryRetriedEvent>();
         Assert.Equal([0, 1], retries.Select(r => r.Attempt));
@@ -250,7 +250,7 @@ public class DiagnosticEventTests
         _options.MaxRetries = 2;
         SetStarts(Throttled);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => CreateRunner().ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.Throttled, exception.Errors[0].Code);
         Assert.Equal([false, false, true], _events.Of<AthenaApiThrottledEvent>().Select(t => t.GaveUp));

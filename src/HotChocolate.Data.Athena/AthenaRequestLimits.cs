@@ -137,7 +137,7 @@ public sealed record AthenaRequestLimits
 
         return value >= minimum
             ? value
-            : throw new GraphQLException(ErrorBuilder.New()
+            : throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"`@athena({argument}:)` must be at least {minimum}.")
                 .SetCode(AthenaErrorCodes.ArgumentOutOfRange)
                 .Build());

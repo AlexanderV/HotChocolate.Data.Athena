@@ -67,6 +67,7 @@ builder.Services.AddAthenaGateway(o =>
 - [OBS-11](OBS-11-deep-readiness-check.md) — Готовність читає стан кола; проба коло не чіпає
 - [API-32](API-32-sdk-retries.md) — коло рахує запити, а не спроби й не запити SDK
 - [OBS-09](OBS-09-log-scopes.md) — рядок про відкриття кола несе область запиту, що його відкрив
+- [DX-02](DX-02-exception-types.md) — Відкрите коло кидає `AthenaFailureException`, у якого `RetryAfter` і `IsTransient` читаються з властивостей
 
 ---
 

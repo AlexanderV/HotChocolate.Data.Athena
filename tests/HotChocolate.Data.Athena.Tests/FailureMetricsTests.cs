@@ -115,7 +115,7 @@ public class FailureMetricsTests
 
         if (expectFailure)
         {
-            await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 1"));
+            await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 1"));
         }
         else
         {

@@ -16,7 +16,7 @@ public class ExtremeDateTests
     {
         var result = new AthenaResultSet(["id", column], [["a", null], ["b", value]]);
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Fossil>(result)).Errors[0];
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Fossil>(result)).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.InvalidValue, error.Code);
         Assert.StartsWith($"The value of `{column}` in row 2", error.Message);

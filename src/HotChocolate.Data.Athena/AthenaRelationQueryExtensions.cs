@@ -124,7 +124,7 @@ public static class AthenaRelationQueryExtensions
 
         if (guard.Mask(column).IsMasked)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The relation `{relation.Name}` cannot be used: `{column.Property.Name}`, which it is joined by, is masked.")
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
                 .Build());

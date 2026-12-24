@@ -104,7 +104,7 @@ public class AttributionTests
         var (runner, _) = Runner(new AthenaOptions { MaxQueryLength = 30 });
         var statement = new AthenaStatement("SELECT 1 FROM t WHERE x = 1", []) { Attribution = "/* athena-gateway op=A */" };
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync(statement));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync(statement));
 
         Assert.Equal(AthenaErrorCodes.QueryTooLarge, exception.Errors[0].Code);
     }

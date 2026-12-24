@@ -237,7 +237,7 @@ public class ResultFileTests
     {
         File("\"id\",\"name\"\n\"" + new string('x', 400) + "\",\"y\"\n\"z\",\"z\"\n");
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(
             () => RunAsync(new AthenaOptions { ResultReader = AthenaResultReader.S3, MaxResultBytes = 500 }));
 
         Assert.Equal(AthenaErrorCodes.ResultTooLarge, exception.Errors[0].Code);

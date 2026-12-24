@@ -252,7 +252,7 @@ public class CircuitBreakerTests
         await Fail(runner, 3);
         _clock.Advance(TimeSpan.FromMilliseconds(10_500));
 
-        var error = await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 1"));
+        var error = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 1"));
 
         Assert.Equal(AthenaErrorCodes.CircuitOpen, error.Errors[0].Code);
         Assert.Equal(20, error.Errors[0].Extensions!["retryAfterSeconds"]);
@@ -493,7 +493,7 @@ public class CircuitBreakerTests
         Assert.Equal(AthenaCircuitState.Open, runner.CircuitState);
         await cached.ExecuteAsync("SELECT 'warm'");
 
-        var error = await Assert.ThrowsAsync<GraphQLException>(() => cached.ExecuteAsync("SELECT 'cold'"));
+        var error = await Assert.ThrowsAnyAsync<GraphQLException>(() => cached.ExecuteAsync("SELECT 'cold'"));
         Assert.Equal(AthenaErrorCodes.CircuitOpen, error.Errors[0].Code);
     }
 

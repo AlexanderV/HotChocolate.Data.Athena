@@ -10,7 +10,7 @@ public sealed partial class AthenaQueryRunner : IAthenaPartitionRunner
     {
         if ((table.Database ?? _options.Database) is not { } database)
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The table `{table.Name}` has no database: name it in the table or set {nameof(AthenaOptions)}.{nameof(AthenaOptions.Database)}.")
                 .SetCode(AthenaErrorCodes.InvalidValue)
                 .Build());

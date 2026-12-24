@@ -59,7 +59,7 @@ public class EnumStorageTests
     {
         var result = new AthenaResultSet(["id", column], [["t-1", value]]);
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Ticket>(result)).Errors[0];
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Ticket>(result)).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.InvalidValue, error.Code);
         Assert.DoesNotContain(value, error.Message);

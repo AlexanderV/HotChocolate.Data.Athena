@@ -32,7 +32,7 @@ public class DefaultCostLimitsTests
             scope.EnsureBudget();
         }
 
-        var exception = Assert.Throws<GraphQLException>(scope.EnsureBudget);
+        var exception = Assert.ThrowsAny<GraphQLException>(scope.EnsureBudget);
         Assert.Equal(AthenaErrorCodes.QueryLimitExceeded, exception.Errors[0].Code);
     }
 
@@ -48,7 +48,7 @@ public class DefaultCostLimitsTests
         scope.EnsureBudget();
         scope.Record(Scanned(1));
 
-        var exception = Assert.Throws<GraphQLException>(scope.EnsureBudget);
+        var exception = Assert.ThrowsAny<GraphQLException>(scope.EnsureBudget);
         Assert.Equal(AthenaErrorCodes.ScanBudgetExceeded, exception.Errors[0].Code);
     }
 
@@ -85,7 +85,7 @@ public class DefaultCostLimitsTests
         var queued = Enumerable.Range(1, 100).Select(i => runner.ExecuteAsync($"SELECT {i}", cts.Token)).ToList();
         await Task.Delay(50);
 
-        var exception = await Assert.ThrowsAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 101", cts.Token));
+        var exception = await Assert.ThrowsAnyAsync<GraphQLException>(() => runner.ExecuteAsync("SELECT 101", cts.Token));
         Assert.Equal(AthenaErrorCodes.Busy, exception.Errors[0].Code);
 
         cts.Cancel();

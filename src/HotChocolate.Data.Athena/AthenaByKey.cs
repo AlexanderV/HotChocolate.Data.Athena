@@ -94,7 +94,7 @@ internal static class AthenaByKey
         // The rows are matched to the keys by the real value, which the client could then read from them.
         if (query.MaskedColumns.ContainsKey(column.Name))
         {
-            throw new GraphQLException(ErrorBuilder.New()
+            throw AthenaException.Create(ErrorBuilder.New()
                 .SetMessage($"The field `{context.Selection.Field.Name}` cannot be read: `{column.Property.Name}`, which it is loaded by, is masked.")
                 .SetCode(AthenaErrorCodes.ColumnForbidden)
                 .Build());

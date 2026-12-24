@@ -83,7 +83,7 @@ public class ColumnInfoTests
             ColumnInfo = [new AthenaColumnInfo("age", "varchar", 2147483647, 0, null)]
         };
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Person>(result)).Errors[0];
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Person>(result)).Errors[0];
 
         Assert.Equal("The value of `age` in row 1 cannot be read as Int32. The column is varchar in Athena.", error.Message);
         Assert.DoesNotContain("x1", error.Message);
@@ -97,7 +97,7 @@ public class ColumnInfoTests
             ColumnInfo = [new AthenaColumnInfo("age", "decimal", 38, 0, true)]
         };
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Person>(result)).Errors[0];
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Person>(result)).Errors[0];
 
         Assert.Equal("The value of `age` in row 1 does not fit into Int32. The column is decimal(38,0) in Athena.", error.Message);
         Assert.Equal(AthenaErrorCodes.ValueOutOfRange, error.Code);
@@ -106,7 +106,7 @@ public class ColumnInfoTests
     [Fact]
     public void Without_the_types_the_message_is_what_it_was()
     {
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Person>(new AthenaResultSet(["age"], [["x1"]]))).Errors[0];
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Person>(new AthenaResultSet(["age"], [["x1"]]))).Errors[0];
 
         Assert.Equal("The value of `age` in row 1 cannot be read as Int32.", error.Message);
     }
@@ -119,7 +119,7 @@ public class ColumnInfoTests
             ColumnInfo = [new AthenaColumnInfo("other", "varchar", 10, 0, null), new AthenaColumnInfo("age", "double", 52, 0, null)]
         };
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Person>(result)).Errors[0];
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Person>(result)).Errors[0];
 
         Assert.EndsWith("The column is double in Athena.", error.Message);
     }

@@ -216,7 +216,7 @@ internal static class AthenaArrays
             // Two answers of one array in one row would need two columns of the same name.
             if (seen.TryGetValue(column, out var other) && other != (expression ?? string.Empty))
             {
-                throw new GraphQLException(ErrorBuilder.New()
+                throw AthenaException.Create(ErrorBuilder.New()
                     .SetMessage($"The field `{selected.Field.Name}` is selected more than once with different arguments: select it once.")
                     .SetCode(AthenaErrorCodes.ArgumentNotAllowed)
                     .Build());
@@ -231,7 +231,7 @@ internal static class AthenaArrays
 
             if (guard.Mask(column).IsMasked)
             {
-                throw new GraphQLException(ErrorBuilder.New()
+                throw AthenaException.Create(ErrorBuilder.New()
                     .SetMessage($"The field `{selected.Field.Name}` cannot be cut: it is masked.")
                     .SetCode(AthenaErrorCodes.ArgumentNotAllowed)
                     .Build());
@@ -289,7 +289,7 @@ internal static class AthenaArrays
             return null;
         }
 
-        return value >= 0 ? value : throw new GraphQLException($"`{name}` must not be negative.");
+        return value >= 0 ? value : throw AthenaException.Create($"`{name}` must not be negative.");
     }
 
     // The value the client gave. A literal that holds a variable is not coerced yet: the variables are put in and the type coerces it.
@@ -302,7 +302,7 @@ internal static class AthenaArrays
 
         if (argument.HasError)
         {
-            throw new GraphQLException(argument.Error!);
+            throw AthenaException.Create(argument.Error!);
         }
 
         if (argument.IsFullyCoerced)

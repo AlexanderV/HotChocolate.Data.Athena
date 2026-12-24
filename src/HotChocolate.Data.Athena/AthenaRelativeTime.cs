@@ -45,17 +45,17 @@ public class AthenaRelativeTimeSpan
 
             if (count < 0)
             {
-                throw new GraphQLException($"The {unit.ToLowerInvariant()}s of a span must not be negative.");
+                throw AthenaException.Create($"The {unit.ToLowerInvariant()}s of a span must not be negative.");
             }
 
             if (count > MaxPart)
             {
-                throw new GraphQLException($"The {unit.ToLowerInvariant()}s of a span are at most {MaxPart.ToString(CultureInfo.InvariantCulture)}.");
+                throw AthenaException.Create($"The {unit.ToLowerInvariant()}s of a span are at most {MaxPart.ToString(CultureInfo.InvariantCulture)}.");
             }
 
             if (count > 0 && time && !timeOfDay)
             {
-                throw new GraphQLException("A date has no time of day: use years, months and days.");
+                throw AthenaException.Create("A date has no time of day: use years, months and days.");
             }
 
             if (count > 0)

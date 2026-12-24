@@ -131,7 +131,7 @@ public class IntervalTests
             ColumnInfo = [new AthenaColumnInfo("id", "varchar", 0, 0, true), new AthenaColumnInfo("span", "interval day to second", 0, 0, true)]
         };
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Job>(result)).Errors[0];
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Job>(result)).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.ValueOutOfRange, error.Code);
         Assert.Equal("The value of `span` in row 1 does not fit into TimeSpan. The column is interval day to second in Athena.", error.Message);
@@ -146,7 +146,7 @@ public class IntervalTests
             ColumnInfo = [new AthenaColumnInfo("id", "varchar", 0, 0, true), new AthenaColumnInfo("span", "interval year to month", 0, 0, true)]
         };
 
-        var error = Assert.Throws<GraphQLException>(() => AthenaRowMapper.Map<Job>(result)).Errors[0];
+        var error = Assert.ThrowsAny<GraphQLException>(() => AthenaRowMapper.Map<Job>(result)).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.InvalidValue, error.Code);
         Assert.Equal("The value of `span` in row 1 cannot be read as TimeSpan. The column is interval year to month in Athena.", error.Message);
@@ -175,7 +175,7 @@ public class IntervalTests
         var options = new AthenaOptions { InvalidValueHandling = AthenaInvalidValueHandling.UseNull };
 
         // The invalid value became null, and a property of TimeSpan does not take null.
-        var error = Assert.Throws<GraphQLException>(
+        var error = Assert.ThrowsAny<GraphQLException>(
             () => AthenaRowMapper.Map<Job>(new AthenaResultSet(["id", "limit"], [["a", "1-2"]]), options)).Errors[0];
 
         Assert.Equal(AthenaErrorCodes.NullValue, error.Code);
