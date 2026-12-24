@@ -675,7 +675,7 @@ public sealed partial record AthenaQueryDefinition
 
             var derived = GetDerivedKeys();
 
-            sql.Append($" ORDER BY {string.Join(", ", items.Concat(OrderByExpressions.Select(o => UseDerivedKey(o, derived))))}");
+            sql.Append($" ORDER BY {string.Join(", ", items.Concat(OrderByExpressions.Select(o => UseDerivedKey(FiltersGroups ? UseSelectedName(o) : o, derived))))}");
         }
 
         AppendSkipTake(sql);
@@ -684,6 +684,27 @@ public sealed partial record AthenaQueryDefinition
     }
 
     private bool FiltersGroups => IsAggregate && GroupFilter.Count > 0;
+
+    /// <summary>
+    /// The condition on the groups makes the select an inner query, so what follows it sees the names the items are selected as and not the
+    /// columns of the table: the key <c>"zone" AS "area"</c> is <c>"area"</c> there.
+    /// </summary>
+    private string UseSelectedName(string item)
+    {
+        foreach (var key in GroupBy)
+        {
+            if (item != key && !item.StartsWith(key + " ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var selected = Columns.FirstOrDefault(column => column.StartsWith(key + " AS ", StringComparison.Ordinal));
+
+            return selected is null ? item : selected[(key.Length + " AS ".Length)..] + item[key.Length..];
+        }
+
+        return item;
+    }
 
     private void AppendSkipTake(PrestoSqlContext sql)
     {

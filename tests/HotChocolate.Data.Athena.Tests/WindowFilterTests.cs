@@ -47,6 +47,27 @@ public class WindowFilterTests
     }
 
     [Fact]
+    public async Task A_page_after_the_condition_is_ordered_by_the_names_the_keys_are_selected_as()
+    {
+        await ExecuteAsync("{ areasPage(order: [{ total: DESC }], take: 5) { items { area day total } } }");
+
+        var sql = _runner.Statements.First(s => !s.StartsWith("SELECT count(*)"));
+
+        Assert.Contains("""SELECT "zone" AS "area", "day" AS "day",""", sql);
+        Assert.EndsWith("""WHERE "position" <= 2 ORDER BY "total" DESC, "area" ASC, "day" ASC LIMIT 6""", sql);
+    }
+
+    [Fact]
+    public async Task A_derived_key_of_a_rollup_is_sorted_by_its_name_after_the_condition()
+    {
+        await ExecuteAsync("{ rolledUpPage(take: 5) { items { upper running } } }");
+
+        var sql = _runner.Statements.First(s => !s.StartsWith("SELECT count(*)"));
+
+        Assert.EndsWith("""WHERE "running" >= 10 ORDER BY "upper" ASC LIMIT 6""", sql);
+    }
+
+    [Fact]
     public async Task The_condition_may_read_keys_and_aggregates_too()
     {
         await ExecuteAsync("{ mixed { zone position } }");
@@ -172,6 +193,25 @@ public class WindowFilterTests
                 .Rank(r => r.Position, w => w.PartitionBy(r => r.Zone).OrderByDescending(r => r.Total))
                 .WhereResult(r => r.Position <= 2)).ToCollectionSegmentAsync(context, ct);
 
+        [UseOffsetPaging]
+        [UseSorting]
+        public Task<CollectionSegment<AreaDay>> GetAreasPage(IResolverContext context, CancellationToken ct)
+            => context.AthenaAggregate<Sale, AreaDay>("sales", g => g
+                .Key(r => r.Area, s => s.Zone)
+                .Key(r => r.Day, s => s.Day)
+                .Sum(r => r.Total, s => s.Amount)
+                .Rank(r => r.Position, w => w.PartitionBy(r => r.Area).OrderByDescending(r => r.Total))
+                .WhereResult(r => r.Position <= 2)).ToCollectionSegmentAsync(context, ct);
+
+        [UseOffsetPaging]
+        public Task<CollectionSegment<UpperDay>> GetRolledUpPage(IResolverContext context, CancellationToken ct)
+            => context.AthenaAggregate<Sale, UpperDay>("sales", g => g
+                .Key(r => r.Upper, s => s.ZoneUpper)
+                .Sum(r => r.Total, s => s.Amount)
+                .WindowSum(r => r.Running, r => r.Total, w => w.OrderBy(r => r.Upper))
+                .WhereResult(r => r.Running >= 10)
+                .Rollup()).ToCollectionSegmentAsync(context, ct);
+
         public IExecutable<ZoneDay> GetMixed(IResolverContext context)
             => context.AthenaAggregate<Sale, ZoneDay>("sales", g => g
                 .Key(r => r.Zone, s => s.Zone)
@@ -209,6 +249,17 @@ public class WindowFilterTests
         public string? Day { get; set; }
 
         public long Count { get; set; }
+
+        public decimal? Total { get; set; }
+
+        public long Position { get; set; }
+    }
+
+    public class AreaDay
+    {
+        public string? Area { get; set; }
+
+        public string? Day { get; set; }
 
         public decimal? Total { get; set; }
 
