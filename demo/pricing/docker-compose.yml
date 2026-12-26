@@ -1,0 +1,58 @@
+name: athena-demo-pricing
+
+services:
+  # Trino 435 is the engine behind Athena v3: the gateway sends it the same SQL it would send to Athena.
+  # The two parquet files in ./tmp (the prices and the products) are read in place as external Hive tables (see backend/Bootstrap).
+  trino:
+    image: trinodb/trino:435
+    mem_limit: 5g
+    ports:
+      - "8181:8080"
+    volumes:
+      - ./trino/catalog/hive.properties:/etc/trino/catalog/hive.properties:ro
+      - ./trino/jvm.config:/etc/trino/jvm.config:ro
+      - ./trino/config.properties:/etc/trino/config.properties:ro
+      - ./tmp/prices:/data/prices:ro
+      - ./tmp/products:/data/products:ro
+      # The data directory of the node, where the file metastore of Hive lives (the schema and the two directories): it has to outlive a
+      # recreated container. It is mounted at /data/trino because the image makes that directory writable for the user of Trino.
+      - trino-data:/data/trino
+    healthcheck:
+      test: ["CMD-SHELL", "trino --execute 'SELECT 1' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 40
+      start_period: 15s
+
+  # The GraphQL backend: Hot Chocolate with the Athena gateway library. Instead of the AWS endpoint it talks to Trino.
+  # The gateway creates the schema and the tables at the first start (the status is at /demo/status).
+  api:
+    build:
+      context: ../..
+      dockerfile: demo/pricing/backend/Dockerfile
+    depends_on:
+      trino:
+        condition: service_healthy
+    environment:
+      Trino__Url: http://trino:8080
+    ports:
+      - "8182:8080"
+    healthcheck:
+      # The runtime image has no curl: bash opens the socket by hand (the shell of CMD-SHELL is sh, which cannot).
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/live HTTP/1.0\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q 200"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  # The static frontend (nginx) that proxies /graphql and /health to the api service. Open http://localhost:8180.
+  web:
+    build: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8180:80"
+
+volumes:
+  trino-data:

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>HotChocolate.Data.Athena — демо цін AWS</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234b2e2b'/%3E%3Cg fill='%23f4b66a'%3E%3Crect x='6' y='6' width='9' height='9' rx='2'/%3E%3Crect x='17' y='6' width='9' height='9' rx='2' opacity='.7'/%3E%3Crect x='6' y='17' width='9' height='9' rx='2' opacity='.7'/%3E%3Crect x='17' y='17' width='9' height='9' rx='2'/%3E%3C/g%3E%3C/svg%3E">
+  <script>
+    // Apply the saved theme before the first paint (no flash).
+    (function () {
+      try {
+        var s = JSON.parse(localStorage.getItem('athena-demo:settings') || '{}');
+        if (s.theme === 'light' || s.theme === 'dark') document.documentElement.setAttribute('data-theme', s.theme);
+      } catch (e) { /* ignore */ }
+    })();
+  </script>
+  <link rel="stylesheet" href="css/app.css">
+  <script src="config.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Перейти до вмісту</a>
+  <header class="app-header" id="app-header">
+    <a class="brand" href="#/catalog" aria-label="HotChocolate.Data.Athena — демо цін AWS">
+      <svg class="brand-logo" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#4b2e2b"/><g fill="#f4b66a"><rect x="6" y="6" width="9" height="9" rx="2"/><rect x="17" y="6" width="9" height="9" rx="2" opacity=".7"/><rect x="6" y="17" width="9" height="9" rx="2" opacity=".7"/><rect x="17" y="17" width="9" height="9" rx="2"/></g></svg>
+      <span class="brand-text"><strong>HotChocolate.Data.Athena</strong><span class="brand-sub"> — демо цін AWS</span></span>
+    </a>
+    <nav class="main-nav" aria-label="Розділи">
+      <a href="#/catalog" data-nav="catalog">Каталог запитів</a>
+      <a href="#/sandbox" data-nav="sandbox">Пісочниця</a>
+      <a href="#/schema" data-nav="schema">Схема</a>
+    </nav>
+    <div class="header-tools" id="header-tools"></div>
+  </header>
+  <main id="main" tabindex="-1">
+    <section id="view-catalog" class="view" hidden></section>
+    <section id="view-sandbox" class="view" hidden></section>
+    <section id="view-schema" class="view" hidden></section>
+    <section id="view-error" class="view" hidden></section>
+  </main>
+  <noscript><p style="padding:2rem">Для роботи демо потрібен JavaScript.</p></noscript>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

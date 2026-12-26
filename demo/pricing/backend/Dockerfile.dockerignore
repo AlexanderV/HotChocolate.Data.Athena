@@ -1,0 +1,8 @@
+# The build context of the demo is the repository root, but the images need only the library and the demo backend:
+# everything else (the parquet files in demo/pricing/tmp, git history, tests, docs) stays out of the context.
+*
+!src/HotChocolate.Data.Athena
+!src/HotChocolate.Data.Athena.Analyzers
+!demo/pricing/backend
+**/bin
+**/obj
