@@ -31,7 +31,7 @@ test('tokenizer survives garbage and unterminated strings', () => {
   }
 });
 test('highlight reproduces text', () => {
-  const src = 'query Q($d: Date!) { orders(first: 5, where: {a: {eq: "x"}}) { id ...F } }';
+  const src = 'query Q($d: Date!) { prices(first: 5, where: {a: {eq: "x"}}) { id ...F } }';
   const html = highlight(src);
   const text = html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
   assert.equal(text, src);
@@ -39,7 +39,7 @@ test('highlight reproduces text', () => {
   assert.match(html, /tk-var">\$d/);
   assert.match(html, /tk-type">Date/);
   assert.match(html, /tk-arg">first/);
-  assert.match(html, /tk-field">orders/);
+  assert.match(html, /tk-field">prices/);
 });
 test('classify marks enum values and directives', () => {
   const html = highlight('{ a(order: DESC) @include(if: true) }');
@@ -56,14 +56,14 @@ test('matchBracket skips strings', () => {
 
 // ---- directive editing
 test('insert @athena into a named query with variables', () => {
-  const src = 'query Sales($d: Date) {\n  sales { id }\n}';
+  const src = 'query Prices($d: Date) {\n  prices { id }\n}';
   const out = setStatsDirective(src, true);
-  assert.equal(out, 'query Sales($d: Date) @athena(statistics: true, explain: true) {\n  sales { id }\n}');
+  assert.equal(out, 'query Prices($d: Date) @athena(statistics: true, explain: true) {\n  prices { id }\n}');
   assert.ok(hasStatsDirective(out));
 });
 test('insert @athena into shorthand query', () => {
-  const out = setStatsDirective('{ sales { id } }', true);
-  assert.equal(out, 'query @athena(statistics: true, explain: true) { sales { id } }');
+  const out = setStatsDirective('{ prices { id } }', true);
+  assert.equal(out, 'query @athena(statistics: true, explain: true) { prices { id } }');
 });
 test('insert @athena without variables, keeps comments and string braces', () => {
   const src = '# first {\nquery A { x(a: "{") } query B { y }';
@@ -125,19 +125,19 @@ test('pickOperation by cursor', () => {
 
 // ---- prettify
 test('prettify basic', () => {
-  const out = prettify('query Q($a:Int=5,$b:[String!]!){orders(first:5,order:{amount:DESC}){id name  customer{id}}}');
-  assert.equal(out, 'query Q($a: Int = 5, $b: [String!]!) {\n  orders(first: 5, order: { amount: DESC }) {\n    id\n    name\n    customer {\n      id\n    }\n  }\n}\n');
+  const out = prettify('query Q($a:Int=5,$b:[String!]!){prices(first:5,order:{pricePerUnit:DESC}){id name  product{id}}}');
+  assert.equal(out, 'query Q($a: Int = 5, $b: [String!]!) {\n  prices(first: 5, order: { pricePerUnit: DESC }) {\n    id\n    name\n    product {\n      id\n    }\n  }\n}\n');
 });
 test('prettify keeps aliases, fragments, directives and comments', () => {
-  const out = prettify('query { a: orders @include(if: true) { ...F ... on T { id } } } # tail\nfragment F on T { x # c\n y }');
-  assert.match(out, /^query \{\n {2}a: orders @include\(if: true\) \{\n {4}\.\.\.F\n {4}\.\.\. on T \{\n {6}id\n {4}\}\n {2}\}\n\} # tail\n\nfragment F on T \{\n {2}x # c\n {2}y\n\}\n$/);
+  const out = prettify('query { a: prices @include(if: true) { ...F ... on T { id } } } # tail\nfragment F on T { x # c\n y }');
+  assert.match(out, /^query \{\n {2}a: prices @include\(if: true\) \{\n {4}\.\.\.F\n {4}\.\.\. on T \{\n {6}id\n {4}\}\n {2}\}\n\} # tail\n\nfragment F on T \{\n {2}x # c\n {2}y\n\}\n$/);
 });
 test('prettify is idempotent', () => {
-  const a = prettify('query Q($a:Int){ orders(first:5,where:{a:{eq:"x"}}){ id\n\n  name } }');
+  const a = prettify('query Q($a:Int){ prices(first:5,where:{a:{eq:"x"}}){ id\n\n  name } }');
   assert.equal(prettify(a), a);
 });
 test('prettify breaks long argument lists', () => {
-  const out = prettify('{ sales(where: {branch: {in: ["Київ-Центр", "Львів-Форум", "Одеса-Південь"]}, amount: {gte: "1000"}, saleDate: {gte: "2024-01-01"}}, first: 100) { id } }');
+  const out = prettify('{ prices(where: {instanceType: {in: ["m5.large", "c5.xlarge", "r5.2xlarge"]}, pricePerUnit: {gte: "0.5"}, effectiveDate: {gte: "2024-01-01"}}, first: 100) { id } }');
   assert.ok(out.split('\n').some((l) => l.trim() === 'first: 100'), out);
 });
 test('prettify leaves unbalanced text alone', () => {
@@ -182,8 +182,8 @@ test('markdown inline code with backticks and bold inside code untouched', () =>
 test('flatten and tables: list, connection, object, nested', () => {
   assert.deepEqual(flattenRow({ a: 1, b: { c: 2, d: { e: 3 } }, f: [1], g: null, h: {} }), { a: 1, 'b.c': 2, 'b.d.e': 3, f: [1], g: null, h: {} });
   const data = {
-    sales: [{ id: '1', amount: '10.5', keys: { x: 'a' } }, { id: '2', amount: 3, keys: { x: 'b' } }],
-    salesConnection: { totalCount: 7, pageInfo: { hasNextPage: true, endCursor: 'c' }, edges: [{ cursor: 'c1', node: { id: 1 } }] },
+    prices: [{ id: '1', amount: '10.5', keys: { x: 'a' } }, { id: '2', amount: 3, keys: { x: 'b' } }],
+    pricesConnection: { totalCount: 7, pageInfo: { hasNextPage: true, endCursor: 'c' }, edges: [{ cursor: 'c1', node: { id: 1 } }] },
     one: { id: 1, name: 'x', nested: { a: 1 } },
     agg: { totals: { n: 1 }, groups: [{ k: 'a', n: 2 }] },
     nothing: null,
@@ -191,7 +191,7 @@ test('flatten and tables: list, connection, object, nested', () => {
   };
   const tables = buildTables(data);
   const names = tables.map((t) => t.name);
-  assert.deepEqual(names, ['sales', 'salesConnection', 'one', 'agg', 'agg.groups', 'nodesConn']);
+  assert.deepEqual(names, ['prices', 'pricesConnection', 'one', 'agg', 'agg.groups', 'nodesConn']);
   assert.deepEqual(tables[0].columns.map((c) => [c.key, c.numeric]), [['id', true], ['amount', true], ['keys.x', false]]);
   assert.equal(tables[1].meta.totalCount, 7);
   assert.equal(tables[1].rows.length, 1);
@@ -265,14 +265,14 @@ test('nice ticks', () => {
   assert.ok(Number.isFinite(niceTicks(NaN, NaN).max));
 });
 test('chart config + render for bar / line / hbar / pie / stacked', () => {
-  const rows = Array.from({ length: 12 }, (_, i) => ({ month: `2024-${String(i + 1).padStart(2, '0')}-01`, revenue: String(1000 * (i + 1)), cnt: i * 3, region: 'Регіон ' + i }));
+  const rows = Array.from({ length: 12 }, (_, i) => ({ month: `2024-${String(i + 1).padStart(2, '0')}-01`, avgPrice: String(1000 * (i + 1)), cnt: i * 3, region: 'Регіон ' + i }));
   const table = buildTables({ r: rows })[0];
   const cfg = pickChartConfig(table);
   assert.equal(cfg.x, 'month');
   assert.equal(cfg.type, 'line');
-  assert.deepEqual(cfg.y, ['revenue']);
+  assert.deepEqual(cfg.y, ['avgPrice']);
   for (const type of ['bar', 'hbar', 'line', 'area', 'stacked', 'pie']) {
-    const c = { ...cfg, type, y: ['revenue', 'cnt'] };
+    const c = { ...cfg, type, y: ['avgPrice', 'cnt'] };
     const out = renderChart(buildChartData(table, c), c, { width: 640, height: 320 });
     assert.ok(out.svg.startsWith('<svg') && out.svg.endsWith('</svg>'), type);
     assert.ok(out.tips.length > 0, type);
@@ -309,32 +309,32 @@ test('chart hint is honoured and bad hint falls back', () => {
 const intro = buildIntrospection().__schema;
 const index = buildSchemaIndex(intro);
 test('type strings', () => {
-  const f = index.queryType.fields.find((x) => x.name === 'sales');
-  assert.equal(typeToString(f.type), '[Sale!]!');
-  assert.equal(unwrapType(f.type).name, 'Sale');
+  const f = index.queryType.fields.find((x) => x.name === 'prices');
+  assert.equal(typeToString(f.type), '[Price!]!');
+  assert.equal(unwrapType(f.type).name, 'Price');
   assert.ok(introspectionQueries().length === 3);
 });
 test('SDL printer', () => {
   const sdl = schemaToSdl(intro);
   assert.match(sdl, /^type Query \{/m);
-  assert.match(sdl, /first: Int = 100\n\s+skip: Int\n\s+where: SaleFilterInput\n\s+order: \[SaleSortInput!\]\n\s+\): \[Sale!\]!/);
-  assert.match(sdl, /enum Channel \{/);
-  assert.match(sdl, /MARKETPLACE @deprecated\(reason: "Використовуйте STORE або ONLINE"\)/);
+  assert.match(sdl, /first: Int = 100\n\s+skip: Int\n\s+where: PriceFilterInput\n\s+order: \[PriceSortInput!\]\n\s+\): \[Price!\]!/);
+  assert.match(sdl, /enum TermType \{/);
+  assert.match(sdl, /SPOT @deprecated\(reason: "Використовуйте ON_DEMAND або RESERVED"\)/);
   assert.match(sdl, /scalar Date @specifiedBy\(url: "https:\/\/scalars/);
   assert.match(sdl, /directive @athena\(statistics: Boolean, explain: Boolean, dryRun: Boolean\) on QUERY \| MUTATION/);
   assert.ok(!/scalar String/.test(sdl) && !/directive @include/.test(sdl));
 });
 test('starter query', () => {
-  const sales = buildStarterQuery(index, 'query', index.queryType.fields.find((x) => x.name === 'sales'));
-  assert.match(sales.query, /^query Sales \{\n {2}sales\(first: 10\) \{\n {4}id\n/);
-  const byId = buildStarterQuery(index, 'query', index.queryType.fields.find((x) => x.name === 'byId'));
-  assert.match(byId.query, /^query ById\(\$id: ID!\) \{\n {2}byId\(id: \$id\) \{/);
+  const prices = buildStarterQuery(index, 'query', index.queryType.fields.find((x) => x.name === 'prices'));
+  assert.match(prices.query, /^query Prices \{\n {2}prices\(first: 10\) \{\n {4}id\n/);
+  const byId = buildStarterQuery(index, 'query', index.queryType.fields.find((x) => x.name === 'priceById'));
+  assert.match(byId.query, /^query PriceById\(\$id: ID!\) \{\n {2}priceById\(id: \$id\) \{/);
   assert.deepEqual(byId.variables, { id: '1' });
-  const conn = buildStarterQuery(index, 'query', index.queryType.fields.find((x) => x.name === 'salesConnection'));
+  const conn = buildStarterQuery(index, 'query', index.queryType.fields.find((x) => x.name === 'pricesConnection'));
   assert.match(conn.query, /nodes \{/);
   assert.match(conn.query, /pageInfo \{ hasNextPage endCursor \}/);
-  const groups = buildStarterQuery(index, 'query', index.queryType.fields.find((x) => x.name === 'salesGroups'));
-  assert.deepEqual(groups.variables, { groupBy: ['BRANCH'] });
+  const groups = buildStarterQuery(index, 'query', index.queryType.fields.find((x) => x.name === 'priceGroups'));
+  assert.deepEqual(groups.variables, { groupBy: ['INSTANCE_TYPE'] });
 });
 
 // ---- autocomplete
@@ -342,54 +342,54 @@ const at = (src) => { const i = src.indexOf('|'); return [src.replace('|', ''), 
 const comp = (src, opts) => { const [t, c] = at(src); return computeCompletions(t, c, index, opts); };
 const labels = (r) => (r ? r.items.map((i) => i.label) : []);
 test('complete: root fields', () => {
-  const r = comp('query { sa| }');
+  const r = comp('query { pr| }');
   assert.equal(r.context, 'field');
-  assert.ok(labels(r).includes('sales') && labels(r).includes('salesConnection') && labels(r).includes('salesGroups'));
-  assert.equal(labels(r)[0].startsWith('sales'), true);
+  assert.ok(labels(r).includes('prices') && labels(r).includes('pricesConnection') && labels(r).includes('priceGroups'));
+  assert.equal(labels(r)[0].startsWith('price'), true);
   assert.equal(r.from, 8);
 });
 test('complete: nested fields use the return type', () => {
-  const r = comp('query { sales(first: 3) { am| } }');
-  assert.deepEqual(labels(r), ['amount']);
-  const r2 = comp('query { salesConnection { nodes { customer { na| } } } }');
+  const r = comp('query { prices(first: 3) { pri| } }');
+  assert.deepEqual(labels(r), ['pricePerUnit']);
+  const r2 = comp('query { pricesConnection { nodes { product { na| } } } }');
   assert.deepEqual(labels(r2), ['name']);
-  const r3 = comp('query { salesConnection { edges { node { id } cursor } pageInfo { has| } } }');
+  const r3 = comp('query { pricesConnection { edges { node { id } cursor } pageInfo { has| } } }');
   assert.deepEqual(labels(r3), ['hasNextPage', 'hasPreviousPage']);
 });
 test('complete: alias and inline fragments', () => {
-  const r = comp('query { a: sales { b: am| } }');
-  assert.deepEqual(labels(r), ['amount']);
-  const r2 = comp('query { sales { ... on Sale { cat| } } }');
+  const r = comp('query { a: prices { b: pri| } }');
+  assert.deepEqual(labels(r), ['pricePerUnit']);
+  const r2 = comp('query { prices { ... on Price { categ| } } }');
   assert.deepEqual(labels(r2), ['category']);
 });
 test('complete: arguments', () => {
-  const r = comp('query { sales(fi|) { id } }');
+  const r = comp('query { prices(fi|) { id } }');
   assert.equal(r.context, 'argument');
   assert.deepEqual(labels(r), ['first']);
-  const r2 = comp('query { sales(first: 1, |) { id } }', { force: true });
+  const r2 = comp('query { prices(first: 1, |) { id } }', { force: true });
   assert.ok(!labels(r2).includes('first') && labels(r2).includes('where') && labels(r2).includes('skip'));
 });
 test('complete: input object fields and enum values', () => {
-  const r = comp('query { sales(where: { br| }) { id } }');
-  assert.deepEqual(labels(r), ['branch']);
-  const r2 = comp('query { sales(where: { channel: { eq: ST| } }) { id } }');
-  assert.deepEqual(labels(r2), ['STORE']);
-  const r3 = comp('query { sales(order: [{ amount: D| }]) { id } }');
+  const r = comp('query { prices(where: { ins| }) { id } }');
+  assert.deepEqual(labels(r), ['instanceType']);
+  const r2 = comp('query { prices(where: { termType: { eq: ON| } }) { id } }');
+  assert.deepEqual(labels(r2), ['ON_DEMAND']);
+  const r3 = comp('query { prices(order: [{ pricePerUnit: D| }]) { id } }');
   assert.deepEqual(labels(r3), ['DESC']);
-  const r4 = comp('query { sales(where: { and: [{ amo| }] }) { id } }');
-  assert.deepEqual(labels(r4), ['amount']);
+  const r4 = comp('query { prices(where: { and: [{ pri| }] }) { id } }');
+  assert.deepEqual(labels(r4), ['pricePerUnit']);
 });
 test('complete: directives, variables, types', () => {
-  const r = comp('query Q @at| { sales { id } }');
+  const r = comp('query Q @at| { prices { id } }');
   assert.deepEqual(labels(r), ['@athena']);
-  const r2 = comp('query Q($limit: Int, $d: Date) { sales(first: $l|) { id } }');
+  const r2 = comp('query Q($limit: Int, $d: Date) { prices(first: $l|) { id } }');
   assert.deepEqual(labels(r2), ['$limit']);
-  const r3 = comp('query Q($c: Cha|) { sales { id } }');
-  assert.ok(labels(r3).includes('Channel'));
+  const r3 = comp('query Q($t: Term|) { prices { id } }');
+  assert.ok(labels(r3).includes('TermType'));
 });
 test('complete: nothing in strings and comments, nothing for empty prefix unless forced', () => {
-  assert.equal(comp('query { sales(where: {branch: {eq: "Ки|"}}) { id } }'), null);
-  assert.equal(comp('query { sales { id } } # am|'), null);
+  assert.equal(comp('query { prices(where: {instanceType: {eq: "m5|"}}) { id } }'), null);
+  assert.equal(comp('query { prices { id } } # pri|'), null);
   assert.equal(comp('query { | }'), null);
   assert.ok(labels(comp('query { | }', { force: true })).length > 3);
 });
@@ -398,9 +398,9 @@ test('complete: top level keywords and mutation without schema type', () => {
   assert.equal(comp('mutation { fo| }'), null);
 });
 test('complete: after closing a selection the parent type is restored', () => {
-  const r = comp('query { sales { id } sal| }');
-  assert.ok(labels(r).includes('salesGroups'));
-  const r2 = comp('query { salesConnection { nodes { id } to| } }');
+  const r = comp('query { prices { id } priceG| }');
+  assert.ok(labels(r).includes('priceGroups'));
+  const r2 = comp('query { pricesConnection { nodes { id } to| } }');
   assert.deepEqual(labels(r2), ['totalCount']);
 });
 
@@ -416,10 +416,10 @@ test('sql highlight', () => {
 
 // ---- prettify on multi-line input and on the real catalog
 test('prettify keeps `arg: $var` and `[{...}]` together', () => {
-  const src = 'query Q($after: String) {\n  f(\n    first: 3\n    after: $after\n    order: [{ amount: DESC }]\n    where: { branchId: { eq: 154 }, operationDate: { eq: "2009-02-14T00:00:00Z" }, b: { in: [1, 2] } }\n  ) {\n    id\n  }\n}';
+  const src = 'query Q($after: String) {\n  f(\n    first: 3\n    after: $after\n    order: [{ pricePerUnit: DESC }]\n    where: { vcpu: { eq: 4 }, effectiveDate: { eq: "2024-01-01T00:00:00Z" }, b: { in: [1, 2] } }\n  ) {\n    id\n  }\n}';
   const out = prettify(src);
   assert.match(out, /^ {4}after: \$after$/m);
-  assert.match(out, /^ {4}order: \[\{ amount: DESC \}\]$/m);
+  assert.match(out, /^ {4}order: \[\{ pricePerUnit: DESC \}\]$/m);
   assert.equal(prettify(out), out, 'idempotent');
   assert.match(prettify('{ a(x: $v, y: [{a: 1}, {b: 2}]) { b } }'), /a\(x: \$v, y: \[\{ a: 1 \}, \{ b: 2 \}\]\)/);
 });

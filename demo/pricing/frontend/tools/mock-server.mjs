@@ -99,36 +99,36 @@ function rng(seed) {
   let s = seed >>> 0 || 1;
   return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
 }
-const BRANCHES = ['Київ-Центр', 'Київ-Оболонь', 'Київ-Позняки', 'Львів-Форум', 'Львів-Центр', 'Одеса-Південь', 'Одеса-Центр', 'Харків-Сумська', 'Харків-Салтівка', 'Дніпро-Міст', 'Дніпро-Метроград', 'Запоріжжя-Центр', 'Вінниця-Мегамолл', 'Полтава-Центр', 'Чернівці-Центр', 'Івано-Франківськ', 'Тернопіль-Центр', 'Рівне-Центр', 'Луцьк-Центр', 'Житомир-Центр', 'Черкаси-Центр', 'Суми-Центр', 'Чернігів-Центр', 'Ужгород-Центр', 'Хмельницький-Центр'];
-const REGIONS = ['Київ', 'Захід', 'Південь', 'Схід', 'Центр', 'Північ', 'Дніпро', 'Закарпаття'];
-const CATEGORIES = ['Молочні продукти', 'Хліб і випічка', 'М\'ясо', 'Риба', 'Овочі', 'Фрукти', 'Напої', 'Солодощі', 'Побутова хімія', 'Догляд', 'Зоотовари', 'Інше'];
-const PRODUCTS = ['Молоко 2.5%', 'Батон нарізний', 'Куряче філе', 'Лосось', 'Помідори', 'Яблука', 'Сік апельсиновий', 'Шоколад чорний', 'Порошок пральний', 'Шампунь', 'Корм для котів', 'Свічки'];
-const CHANNELS = ['STORE', 'ONLINE', 'MARKETPLACE'];
-const SEGMENTS = ['Лояльний', 'Новий', 'Корпоративний', null];
+const INSTANCE_TYPES = ['t3.micro', 't3.large', 'm5.large', 'm5.xlarge', 'm6i.large', 'm6i.2xlarge', 'c5.large', 'c5.4xlarge', 'c6g.xlarge', 'r5.large', 'r5.2xlarge', 'r6i.xlarge', 'i3.large', 'i3en.xlarge', 'g4dn.xlarge', 'p3.2xlarge', 'x1e.xlarge', 'd3.xlarge', 'm7g.large', 'c7g.2xlarge', 'r7g.large', 'inf1.xlarge', 'a1.large', 'hpc6a.48xlarge', 'u-3tb1.56xlarge'];
+const REGIONS = ['eu-central-1', 'eu-west-1', 'eu-north-1', 'us-east-1', 'us-east-2', 'us-west-2', 'ap-southeast-1', 'ap-northeast-1'];
+const CATEGORIES = ['General purpose', 'Compute optimized', 'Memory optimized', 'Storage optimized', 'Accelerated computing', 'High performance computing'];
+const FAMILIES = ['t3', 'm5', 'c5', 'r5', 'i3', 'g4dn', 'p3', 'm6i', 'c6g', 'r6i', 'x1e', 'd3'];
+const OPERATING_SYSTEMS = ['Linux', 'Windows', 'RHEL', 'SUSE', null];
+const TERM_TYPES = ['ON_DEMAND', 'RESERVED', 'SPOT'];
 
 function row(n, role) {
   const r = rng(n * 2654435761);
-  const qty = 1 + Math.floor(r() * 12);
-  const price = 20 + r() * 800;
-  const amount = (qty * price).toFixed(2);
+  const vcpu = 1 << Math.floor(r() * 7);
+  const price = 0.01 + r() * 4;
+  const pricePerUnit = (vcpu * price / 4).toFixed(4);
   const cat = Math.floor(r() * CATEGORIES.length);
   const day = new Date(Date.UTC(2023, 0, 1) + Math.floor(r() * 730) * 86400000);
-  const customerId = String(100000000000 + Math.floor(r() * 9e9));
+  const skuNumber = String(100000000000 + Math.floor(r() * 9e9));
   const masked = role === 'viewer';
   return {
     id: String(n),
-    saleDate: day.toISOString().slice(0, 10),
-    branch: BRANCHES[Math.floor(r() * BRANCHES.length)],
+    effectiveDate: day.toISOString().slice(0, 10),
+    instanceType: INSTANCE_TYPES[Math.floor(r() * INSTANCE_TYPES.length)],
     region: REGIONS[Math.floor(r() * REGIONS.length)],
-    product: PRODUCTS[cat % PRODUCTS.length],
+    family: FAMILIES[cat % FAMILIES.length],
     category: CATEGORIES[cat],
-    quantity: qty,
-    amount,
-    cost: masked ? null : (amount * 0.7).toFixed(2),
-    customerId: masked ? null : customerId,
-    channel: CHANNELS[Math.floor(r() * 3)],
-    tags: r() > 0.6 ? ['акція', 'нове'].slice(0, 1 + Math.floor(r() * 2)) : [],
-    customer: masked ? null : { id: customerId, name: 'Клієнт №' + (n % 9973), segment: SEGMENTS[Math.floor(r() * 4)] },
+    vcpu,
+    pricePerUnit,
+    upfrontFee: masked ? null : (pricePerUnit * 8760 * 0.4).toFixed(2),
+    skuNumber: masked ? null : skuNumber,
+    termType: TERM_TYPES[Math.floor(r() * 3)],
+    features: r() > 0.6 ? ['arm', 'nvme'].slice(0, 1 + Math.floor(r() * 2)) : [],
+    product: masked ? null : { id: skuNumber, name: 'Compute Instance ' + (n % 9973), operatingSystem: OPERATING_SYSTEMS[Math.floor(r() * 5)] },
   };
 }
 
@@ -148,10 +148,10 @@ function resolveValue(v, vars) {
 
 function groupsFor(dims, first, orderBy) {
   const domains = dims.map((d) => ({
-    BRANCH: BRANCHES.map((v) => ({ branch: v })),
+    INSTANCE_TYPE: INSTANCE_TYPES.map((v) => ({ instanceType: v })),
     REGION: REGIONS.map((v) => ({ region: v })),
     CATEGORY: CATEGORIES.map((v) => ({ category: v })),
-    CHANNEL: CHANNELS.map((v) => ({ channel: v })),
+    TERM_TYPE: TERM_TYPES.map((v) => ({ termType: v })),
     MONTH: Array.from({ length: 24 }, (_, i) => ({ month: new Date(Date.UTC(2023, i, 1)).toISOString().slice(0, 10) })),
   }[d] || [{}]));
   let combos = [{}];
@@ -159,42 +159,42 @@ function groupsFor(dims, first, orderBy) {
   const groups = combos.map((keys, i) => {
     const r = rng(i * 7919 + dims.length * 31 + 5);
     const count = Math.floor(50000 + r() * 400000 / Math.sqrt(combos.length));
-    const avg = 150 + r() * 250;
-    return { keys, count: String(count), revenue: (count * avg).toFixed(2), avgPrice: avg.toFixed(2) };
+    const avg = 0.05 + r() * 2;
+    return { keys, count: String(count), maxPrice: (avg * (2 + r() * 6)).toFixed(4), avgPrice: avg.toFixed(4) };
   });
-  const sortKey = { COUNT: 'count', AVG_PRICE: 'avgPrice', REVENUE: 'revenue' }[orderBy || 'REVENUE'];
+  const sortKey = { COUNT: 'count', AVG_PRICE: 'avgPrice', MAX_PRICE: 'maxPrice' }[orderBy || 'AVG_PRICE'];
   if (!dims.includes('MONTH')) groups.sort((a, b) => Number(b[sortKey]) - Number(a[sortKey]));
   return groups.slice(0, first);
 }
 
 function matchesWhere(r, where) {
   if (!where) return true;
-  const a = where.amount;
-  const amt = Number(r.amount);
+  const a = where.pricePerUnit;
+  const price = Number(r.pricePerUnit);
   if (a) {
-    if (a.gte != null && !(amt >= Number(a.gte))) return false;
-    if (a.gt != null && !(amt > Number(a.gt))) return false;
-    if (a.lte != null && !(amt <= Number(a.lte))) return false;
-    if (a.lt != null && !(amt < Number(a.lt))) return false;
+    if (a.gte != null && !(price >= Number(a.gte))) return false;
+    if (a.gt != null && !(price > Number(a.gt))) return false;
+    if (a.lte != null && !(price <= Number(a.lte))) return false;
+    if (a.lt != null && !(price < Number(a.lt))) return false;
   }
-  if (where.branch && where.branch.eq && r.branch !== where.branch.eq) return false;
+  if (where.instanceType && where.instanceType.eq && r.instanceType !== where.instanceType.eq) return false;
   return true;
 }
 
 const TOTAL = 10_000_000;
 
 const resolvers = {
-  sales(args, { role }) {
+  prices(args, { role }) {
     const first = Math.min(args.first ?? 100, 500);
     const skip = args.skip ?? 0;
     let rows = [];
     for (let n = 1 + skip; rows.length < first && n < 5000 + skip; n++) { const r = row(n, role); if (matchesWhere(r, args.where)) rows.push(r); }
     const o = Array.isArray(args.order) ? args.order[0] : null;
-    if (o && o.amount) rows.sort((a, b) => (Number(a.amount) - Number(b.amount)) * (o.amount === 'DESC' ? -1 : 1));
-    if (o && o.saleDate) rows.sort((a, b) => a.saleDate.localeCompare(b.saleDate) * (o.saleDate === 'DESC' ? -1 : 1));
+    if (o && o.pricePerUnit) rows.sort((a, b) => (Number(a.pricePerUnit) - Number(b.pricePerUnit)) * (o.pricePerUnit === 'DESC' ? -1 : 1));
+    if (o && o.effectiveDate) rows.sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate) * (o.effectiveDate === 'DESC' ? -1 : 1));
     return rows;
   },
-  salesConnection(args, { role }) {
+  pricesConnection(args, { role }) {
     const first = Math.min(args.first ?? 20, 200);
     const offset = args.after ? Number(Buffer.from(args.after, 'base64').toString('utf8')) : 0;
     const nodes = [];
@@ -208,13 +208,13 @@ const resolvers = {
       edges: nodes.map((node, k) => ({ cursor: cursor(offset + k + 1), node })),
     };
   },
-  salesGroups(args) {
+  priceGroups(args) {
     const dims = (args.groupBy || []).map(enumName);
-    return groupsFor(dims.length ? dims : ['BRANCH'], args.first ?? 50, enumName(args.orderBy));
+    return groupsFor(dims.length ? dims : ['INSTANCE_TYPE'], args.first ?? 50, enumName(args.orderBy));
   },
-  byId(args, { role }) { return row(Number(args.id) || 1, role); },
+  priceById(args, { role }) { return row(Number(args.id) || 1, role); },
   slowReport: async (args, { role }) => { await new Promise((r) => setTimeout(r, 3000)); return [1, 2, 3, 4, 5].map((n) => row(n, role)); },
-  guardRail() { throw new GuardError('Оцінка сканування 3,2 ТБ перевищує бюджет 100 ГБ: додайте фільтр за партицією (saleDate).', 'ATHENA_SCAN_BUDGET_EXCEEDED', { estimatedScanBytes: 3.2e12, budgetBytes: 1e11, hint: 'where: { saleDate: { gte: "2024-01-01" } }' }); },
+  guardRail() { throw new GuardError('Оцінка сканування 3,2 ТБ перевищує бюджет 100 ГБ: додайте фільтр за партицією (effectiveDate).', 'ATHENA_SCAN_BUDGET_EXCEEDED', { estimatedScanBytes: 3.2e12, budgetBytes: 1e11, hint: 'where: { effectiveDate: { gte: "2024-01-01" } }' }); },
   hugeReport(args, { role }) { return Array.from({ length: 60000 }, (_, i) => row(i + 1, role)); },
 };
 
@@ -304,15 +304,15 @@ async function executeDoc(doc, vars, operationName, role) {
 const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; };
 
 function fakeSql(field, args) {
-  if (field === 'salesGroups') {
-    const dims = (args.groupBy || []).map((d) => ({ BRANCH: 'branch', REGION: 'region', CATEGORY: 'category', CHANNEL: 'channel', MONTH: "date_trunc('month', sale_date)" }[enumName(d)] || 'x'));
-    return `SELECT ${dims.join(', ')},\n       count(*) AS "count",\n       sum(amount) AS revenue,\n       avg(amount) AS avg_price\nFROM "hive"."demo"."sales" AS t\nGROUP BY ${dims.map((_, i) => i + 1).join(', ')}\nORDER BY revenue DESC\nLIMIT ${args.first ?? 50}`;
+  if (field === 'priceGroups') {
+    const dims = (args.groupBy || []).map((d) => ({ INSTANCE_TYPE: 'instance_type', REGION: 'region', CATEGORY: 'category', TERM_TYPE: 'term_type', MONTH: "date_trunc('month', effective_date)" }[enumName(d)] || 'x'));
+    return `SELECT ${dims.join(', ')},\n       count(*) AS "count",\n       max(price_per_unit) AS max_price,\n       avg(price_per_unit) AS avg_price\nFROM "hive"."demo"."price" AS t\nGROUP BY ${dims.map((_, i) => i + 1).join(', ')}\nORDER BY avg_price DESC\nLIMIT ${args.first ?? 50}`;
   }
-  return `SELECT id, sale_date, branch, region, product, category, quantity, amount, cost, customer_id, channel, tags\nFROM "hive"."demo"."sales" AS t\n${args.where ? "WHERE amount >= CAST(? AS decimal(18,2)) -- parameters: ['500']\n" : ''}ORDER BY amount DESC\nLIMIT ${args.first ?? 100}`;
+  return `SELECT id, effective_date, instance_type, region, family, category, vcpu, price_per_unit, upfront_fee, sku_number, term_type, features\nFROM "hive"."demo"."price" AS t\n${args.where ? "WHERE price_per_unit >= CAST(? AS decimal(18,4)) -- parameters: ['0.5']\n" : ''}ORDER BY price_per_unit DESC\nLIMIT ${args.first ?? 100}`;
 }
 
 function fakePlan(field) {
-  return `Fragment 0 [SINGLE]\n    Output layout: [branch, count, revenue]\n    Output partitioning: SINGLE []\n    TopN[25 by revenue DESC NULLS LAST]\n    └─ RemoteSource[sourceFragmentIds = [1]]\n\nFragment 1 [HASH]\n    Aggregate(FINAL)[branch]\n    └─ ScanProject[table = hive:demo:sales]   -- ${field}\n           Estimates: {rows: 10000000, cpu: 2.4G, memory: 0B, network: 0B}`;
+  return `Fragment 0 [SINGLE]\n    Output layout: [instance_type, count, avg_price]\n    Output partitioning: SINGLE []\n    TopN[25 by avg_price DESC NULLS LAST]\n    └─ RemoteSource[sourceFragmentIds = [1]]\n\nFragment 1 [HASH]\n    Aggregate(FINAL)[instance_type]\n    └─ ScanProject[table = hive:demo:price]   -- ${field}\n           Estimates: {rows: 10000000, cpu: 2.4G, memory: 0B, network: 0B}`;
 }
 
 // ---------------------------------------------------------------------------------------------

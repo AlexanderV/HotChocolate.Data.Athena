@@ -10,48 +10,48 @@ const DEFS = {
   Query: {
     kind: 'OBJECT', description: 'Корінь запитів демо-шлюзу.',
     fields: {
-      sales: ['[Sale!]!', { first: ['Int', '100', 'Скільки рядків повернути'], skip: 'Int', where: 'SaleFilterInput', order: '[SaleSortInput!]' }, 'Плоский список продажів із фільтром і сортуванням.'],
-      salesConnection: ['SaleConnection', { first: 'Int', after: 'String', where: 'SaleFilterInput', order: '[SaleSortInput!]' }, 'Продажі зі сторінками (курсорна пагінація).'],
-      salesGroups: ['[SaleGroup!]!', { groupBy: '[SaleDimension!]!', where: 'SaleFilterInput', first: 'Int', orderBy: ['GroupMeasure', 'REVENUE', 'За чим впорядкувати групи'] }, 'Агрегат за вимірами: кількість, виручка, середній чек.'],
-      byId: ['Sale', { id: 'ID!' }, 'Один рядок за ідентифікатором.'],
-      slowReport: ['[Sale!]!', {}, 'Навмисно повільний запит (3 с) — щоб перевірити «Скасувати».'],
-      guardRail: ['[Sale!]!', { where: 'SaleFilterInput' }, 'Завжди відповідає помилкою охоронного механізму.'],
+      prices: ['[Price!]!', { first: ['Int', '100', 'Скільки рядків повернути'], skip: 'Int', where: 'PriceFilterInput', order: '[PriceSortInput!]' }, 'Плоский список цін із фільтром і сортуванням.'],
+      pricesConnection: ['PriceConnection', { first: 'Int', after: 'String', where: 'PriceFilterInput', order: '[PriceSortInput!]' }, 'Ціни зі сторінками (курсорна пагінація).'],
+      priceGroups: ['[PriceGroup!]!', { groupBy: '[PriceDimension!]!', where: 'PriceFilterInput', first: 'Int', orderBy: ['GroupMeasure', 'AVG_PRICE', 'За чим впорядкувати групи'] }, 'Агрегат за вимірами: кількість, середня й найбільша ціна.'],
+      priceById: ['Price', { id: 'ID!' }, 'Один рядок за ідентифікатором.'],
+      slowReport: ['[Price!]!', {}, 'Навмисно повільний запит (3 с) — щоб перевірити «Скасувати».'],
+      guardRail: ['[Price!]!', { where: 'PriceFilterInput' }, 'Завжди відповідає помилкою охоронного механізму.'],
     },
   },
-  Sale: {
-    kind: 'OBJECT', description: 'Один рядок продажу (чек-позиція).',
+  Price: {
+    kind: 'OBJECT', description: 'Одна ціна EC2 за годину.',
     fields: {
-      id: ['ID!', {}, 'Ключ рядка.'], saleDate: ['Date!', {}, 'Дата продажу.'], branch: ['String!', {}, 'Філія.'], region: ['String!', {}, 'Регіон.'],
-      product: ['String!', {}, 'Товар.'], category: ['String!', {}, 'Категорія.'], quantity: ['Int!', {}, 'Кількість.'], amount: ['Decimal!', {}, 'Сума продажу.'],
-      cost: ['Decimal', {}, 'Собівартість.'], customerId: ['Long', {}, 'Ідентифікатор покупця.'], channel: ['Channel!', {}, 'Канал продажу.'], tags: ['[String!]', {}, 'Мітки.'],
-      customer: ['Customer', {}, 'Покупець (вкладений об\'єкт).'],
+      id: ['ID!', {}, 'Ключ рядка.'], effectiveDate: ['Date!', {}, 'Дата, з якої діє ціна.'], instanceType: ['String!', {}, 'Тип інстанса.'], region: ['String!', {}, 'Регіон AWS.'],
+      family: ['String!', {}, 'Сімейство типів.'], category: ['String!', {}, 'Категорія типів.'], vcpu: ['Int!', {}, 'Кількість vCPU.'], pricePerUnit: ['Decimal!', {}, 'Ціна за годину, USD.'],
+      upfrontFee: ['Decimal', {}, 'Разовий платіж за резервування, USD.'], skuNumber: ['Long', {}, 'Числовий номер SKU.'], termType: ['TermType!', {}, 'Тип угоди.'], features: ['[String!]', {}, 'Особливості типу.'],
+      product: ['Product', {}, 'Продукт (вкладений об\'єкт).'],
     },
   },
-  Customer: { kind: 'OBJECT', description: 'Покупець.', fields: { id: ['Long!', {}], name: ['String!', {}], segment: ['String', {}] } },
-  SaleConnection: {
-    kind: 'OBJECT', description: 'Сторінка продажів.',
-    fields: { nodes: ['[Sale!]', {}], edges: ['[SaleEdge!]', {}], pageInfo: ['PageInfo!', {}], totalCount: ['Int!', {}] },
+  Product: { kind: 'OBJECT', description: 'Продукт, до якого належить ціна.', fields: { id: ['Long!', {}], name: ['String!', {}], operatingSystem: ['String', {}] } },
+  PriceConnection: {
+    kind: 'OBJECT', description: 'Сторінка цін.',
+    fields: { nodes: ['[Price!]', {}], edges: ['[PriceEdge!]', {}], pageInfo: ['PageInfo!', {}], totalCount: ['Int!', {}] },
   },
-  SaleEdge: { kind: 'OBJECT', fields: { cursor: ['String!', {}], node: ['Sale!', {}] } },
+  PriceEdge: { kind: 'OBJECT', fields: { cursor: ['String!', {}], node: ['Price!', {}] } },
   PageInfo: { kind: 'OBJECT', fields: { hasNextPage: ['Boolean!', {}], hasPreviousPage: ['Boolean!', {}], startCursor: ['String', {}], endCursor: ['String', {}] } },
-  SaleGroup: {
+  PriceGroup: {
     kind: 'OBJECT', description: 'Група агрегату.',
-    fields: { keys: ['SaleKeys!', {}, 'Значення вимірів групи.'], count: ['Long!', {}, 'Кількість рядків.'], revenue: ['Decimal!', {}, 'Сума amount.'], avgPrice: ['Decimal', {}, 'Середній чек.'] },
+    fields: { keys: ['PriceKeys!', {}, 'Значення вимірів групи.'], count: ['Long!', {}, 'Кількість рядків.'], maxPrice: ['Decimal!', {}, 'Найбільша ціна.'], avgPrice: ['Decimal', {}, 'Середня ціна.'] },
   },
-  SaleKeys: { kind: 'OBJECT', fields: { branch: ['String', {}], region: ['String', {}], category: ['String', {}], channel: ['Channel', {}], month: ['Date', {}] } },
-  Channel: { kind: 'ENUM', description: 'Канал продажу.', values: { STORE: 'Роздрібний магазин', ONLINE: 'Інтернет-магазин', MARKETPLACE: ['Маркетплейс', 'Використовуйте STORE або ONLINE'] } },
-  SaleDimension: { kind: 'ENUM', values: { BRANCH: 'Філія', REGION: 'Регіон', CATEGORY: 'Категорія', CHANNEL: 'Канал', MONTH: 'Місяць' } },
-  GroupMeasure: { kind: 'ENUM', values: { REVENUE: '', COUNT: '', AVG_PRICE: '' } },
+  PriceKeys: { kind: 'OBJECT', fields: { instanceType: ['String', {}], region: ['String', {}], category: ['String', {}], termType: ['TermType', {}], month: ['Date', {}] } },
+  TermType: { kind: 'ENUM', description: 'Тип угоди.', values: { ON_DEMAND: 'За запитом', RESERVED: 'Резервування', SPOT: ['Спот', 'Використовуйте ON_DEMAND або RESERVED'] } },
+  PriceDimension: { kind: 'ENUM', values: { INSTANCE_TYPE: 'Тип інстанса', REGION: 'Регіон', CATEGORY: 'Категорія', TERM_TYPE: 'Тип угоди', MONTH: 'Місяць' } },
+  GroupMeasure: { kind: 'ENUM', values: { AVG_PRICE: '', COUNT: '', MAX_PRICE: '' } },
   SortDirection: { kind: 'ENUM', values: { ASC: '', DESC: '' } },
-  SaleFilterInput: {
-    kind: 'INPUT_OBJECT', description: 'Фільтр продажів.',
-    inputFields: { and: '[SaleFilterInput!]', or: '[SaleFilterInput!]', branch: 'StringOperationFilterInput', region: 'StringOperationFilterInput', category: 'StringOperationFilterInput', amount: 'DecimalOperationFilterInput', saleDate: 'DateOperationFilterInput', channel: 'ChannelOperationFilterInput' },
+  PriceFilterInput: {
+    kind: 'INPUT_OBJECT', description: 'Фільтр цін.',
+    inputFields: { and: '[PriceFilterInput!]', or: '[PriceFilterInput!]', instanceType: 'StringOperationFilterInput', region: 'StringOperationFilterInput', category: 'StringOperationFilterInput', pricePerUnit: 'DecimalOperationFilterInput', effectiveDate: 'DateOperationFilterInput', termType: 'TermTypeOperationFilterInput' },
   },
   StringOperationFilterInput: { kind: 'INPUT_OBJECT', inputFields: { eq: 'String', neq: 'String', in: '[String!]', contains: 'String', startsWith: 'String' } },
   DecimalOperationFilterInput: { kind: 'INPUT_OBJECT', inputFields: { eq: 'Decimal', gt: 'Decimal', gte: 'Decimal', lt: 'Decimal', lte: 'Decimal' } },
   DateOperationFilterInput: { kind: 'INPUT_OBJECT', inputFields: { eq: 'Date', gt: 'Date', gte: 'Date', lt: 'Date', lte: 'Date' } },
-  ChannelOperationFilterInput: { kind: 'INPUT_OBJECT', inputFields: { eq: 'Channel', in: '[Channel!]' } },
-  SaleSortInput: { kind: 'INPUT_OBJECT', inputFields: { saleDate: 'SortDirection', amount: 'SortDirection', branch: 'SortDirection' } },
+  TermTypeOperationFilterInput: { kind: 'INPUT_OBJECT', inputFields: { eq: 'TermType', in: '[TermType!]' } },
+  PriceSortInput: { kind: 'INPUT_OBJECT', inputFields: { effectiveDate: 'SortDirection', pricePerUnit: 'SortDirection', instanceType: 'SortDirection' } },
 };
 
 function parseTypeRef(str, kinds) {
