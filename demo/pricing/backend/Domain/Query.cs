@@ -17,7 +17,7 @@ public class Query
     [UseAthenaArguments]
     [UseFiltering]
     [UseSorting]
-    [GraphQLDescription("The prices of the AWS price list (the table prices, 6.6 million rows). `where`, `order`, `skip`, `take`, `distinct`, `sample` come from the request.")]
+    [GraphQLDescription("The prices of the AWS price list (the table prices, 7.8 million rows). `where`, `order`, `skip`, `take`, `distinct`, `sample` come from the request.")]
     public IExecutable<Price> GetPrices(IResolverContext context) => context.AthenaQuery<Price>(PricesTable);
 
     [UseOffsetPaging(IncludeTotalCount = true)]
@@ -49,7 +49,7 @@ public class Query
     [UseAthenaArguments]
     [UseFiltering]
     [UseSorting]
-    [GraphQLDescription("The price list of Frankfurt: one row per SKU with the attributes of the product and the prices of the main terms side by side (the table offers, 63 thousand rows).")]
+    [GraphQLDescription("The price list of Frankfurt: one row per SKU with the attributes of the product and the prices of the main terms side by side (the table offers, 95 thousand rows).")]
     public IExecutable<Offer> GetOffers(IResolverContext context) => context.AthenaQuery<Offer>(OffersTable);
 
     [UseOffsetPaging(IncludeTotalCount = true)]

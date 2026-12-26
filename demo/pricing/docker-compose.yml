@@ -2,9 +2,12 @@ name: athena-demo-pricing
 
 services:
   # Trino 435 is the engine behind Athena v3: the gateway sends it the same SQL it would send to Athena.
-  # The two parquet files in ./tmp (the prices and the products) are read in place as external Hive tables (see backend/Bootstrap).
+  # The image is built with the data in it: the two parquet files of ./tmp (the prices and the products, which start.bat gets from AWS)
+  # are copied into it and read as external Hive tables (see trino/Dockerfile and backend/Bootstrap). New files make a new image.
   trino:
-    image: trinodb/trino:435
+    build:
+      context: .
+      dockerfile: trino/Dockerfile
     mem_limit: 5g
     ports:
       - "8181:8080"
@@ -12,11 +15,9 @@ services:
       - ./trino/catalog/hive.properties:/etc/trino/catalog/hive.properties:ro
       - ./trino/jvm.config:/etc/trino/jvm.config:ro
       - ./trino/config.properties:/etc/trino/config.properties:ro
-      - ./tmp/prices:/data/prices:ro
-      - ./tmp/products:/data/products:ro
-      # The data directory of the node, where the file metastore of Hive lives (the schema and the two directories): it has to outlive a
-      # recreated container. It is mounted at /data/trino because the image makes that directory writable for the user of Trino.
-      - trino-data:/data/trino
+      # The file metastore of Hive (/data/trino/metastore: the schema, the tables and the table of offers computed from the data) lives
+      # in the container and nowhere else, so a container made from a new image starts with no tables of the old data, and the API
+      # lays them out again (see DemoBootstrap).
     healthcheck:
       test: ["CMD-SHELL", "trino --execute 'SELECT 1' >/dev/null 2>&1"]
       interval: 5s
@@ -53,6 +54,3 @@ services:
         condition: service_healthy
     ports:
       - "8180:80"
-
-volumes:
-  trino-data:

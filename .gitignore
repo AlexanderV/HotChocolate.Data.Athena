@@ -481,5 +481,5 @@ $RECYCLE.BIN/
 # Vim temporary swap files
 *.swp
 
-# the data files of the pricing demo are put here by the user and are not committed (80 MB)
+# the data files of the pricing demo are fetched here by its start.bat and are not committed (about 100 MB)
 demo/pricing/tmp/

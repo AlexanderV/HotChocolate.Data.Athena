@@ -19,6 +19,6 @@ import transport from './blocks/transport.js';
 export { roles };
 
 // The text under the heading of the catalog page.
-export const lead = 'Готові GraphQL-запити до прайс-листа AWS на EC2: 6,6 мільйона цін і 63 тисячі продуктів Франкфурта. Кожен блок показує окремі можливості бібліотеки: оберіть запит, прочитайте пояснення, виконайте його і подивіться на результат, згенерований SQL та статистику сканування.';
+export const lead = 'Готові GraphQL-запити до прайс-листа AWS на EC2: 7,8 мільйона цін і 95 тисяч продуктів Франкфурта. Кожен блок показує окремі можливості бібліотеки: оберіть запит, прочитайте пояснення, виконайте його і подивіться на результат, згенерований SQL та статистику сканування.';
 
 export const blocks = [start, reservations, instances, relations, filters, graphql, paging, safety, security, ops, transport];

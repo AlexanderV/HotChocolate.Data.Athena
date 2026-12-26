@@ -1,0 +1,5 @@
+# The build context is demo/pricing, but the image of Trino needs only the two parquet files of the data
+# (the Python environment, the downloads, the backup of an earlier snapshot and the temporary files of the script stay out).
+*
+!tmp/prices/*.parquet
+!tmp/products/*.parquet

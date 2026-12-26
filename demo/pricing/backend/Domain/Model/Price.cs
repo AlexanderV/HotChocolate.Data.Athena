@@ -5,9 +5,9 @@ namespace Demo.Api.Domain.Model;
 
 /// <summary>
 /// One price of the AWS price list for EC2: the price of one SKU under one term of one kind of charge, in US dollars.
-/// The table is the file price_pricing_temp.parquet (6.6 million rows, 1.47 million SKUs) read in place by the engine. The SKUs of the
+/// The table is the file price_pricing_temp.parquet (7.8 million rows, 2.26 million SKUs) read in place by the engine. The SKUs of the
 /// price list cover many regions; the attributes of a SKU (instance type, system, tenancy) are in <see cref="Product"/>, and only for
-/// the 63 thousand SKUs of Frankfurt.
+/// the 95 thousand SKUs of Frankfurt.
 /// </summary>
 public class Price
 {

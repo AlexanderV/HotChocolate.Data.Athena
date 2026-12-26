@@ -6,7 +6,7 @@ namespace Demo.Api.Domain.Model;
 
 /// <summary>
 /// The attributes of an EC2 product of the price list: the instance type with the system, the tenancy and the capacity status. The table is
-/// the file price_products_temp.parquet (63,153 products of one region, eu-central-1, Frankfurt); every attribute is text in the file, so the
+/// the file price_products_temp.parquet (95,079 products of one region, eu-central-1, Frankfurt); every attribute is text in the file, so the
 /// numbers (vCPU, memory) are read from the text by the engine.
 /// </summary>
 [AthenaTable("products")]
@@ -62,7 +62,7 @@ public class Product
     public string OperatingSystem { get; set; } = string.Empty;
 
     [AthenaColumn("licensemodel")]
-    [GraphQLDescription("No License required, Bring your own license, or NA.")]
+    [GraphQLDescription("No License required, Bring your own license, License Included - Infrastructure, or NA.")]
     public string LicenseModel { get; set; } = string.Empty;
 
     [AthenaColumn("preinstalledsw")]

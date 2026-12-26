@@ -68,7 +68,7 @@ public class Offer
     public string Software { get; set; } = string.Empty;
 
     [AthenaColumn("license_model")]
-    [GraphQLDescription("No License required or Bring your own license.")]
+    [GraphQLDescription("No License required, Bring your own license, License Included - Infrastructure or NA.")]
     public string LicenseModel { get; set; } = string.Empty;
 
     [AthenaColumn("capacity_status")]
